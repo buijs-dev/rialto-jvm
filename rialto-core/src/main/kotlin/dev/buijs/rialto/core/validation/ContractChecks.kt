@@ -52,7 +52,7 @@ internal class CheckContext(
 
 /**
  * One set of checks over the contract model, run after the JSON Schema: the format's own (references and names,
- * K1.2, K1.3, K2.1), or the rules of one profile. Each profile adds its set to [ContractValidator.checks].
+ * K1.2, K1.3, K2.12), or the rules of one profile. Each profile adds its set to [ContractValidator.checks].
  *
  * This keeps the rules of the specification apart from the plumbing of reading and reporting: a set of checks
  * only looks at the model and reports findings; it does not read files or decide whether the run fails.
@@ -60,4 +60,7 @@ internal class CheckContext(
 internal fun interface ContractChecks {
     /** Checks the contract of [context] and reports every finding there; it never throws for an invalid contract. */
     fun run(context: CheckContext)
+
+    /** Whether the checks read the sources, so they only run when every source loaded without error. */
+    val needsSources: Boolean get() = false
 }

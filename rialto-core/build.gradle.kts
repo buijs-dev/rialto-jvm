@@ -12,6 +12,9 @@ dependencies {
     implementation(libs.jackson.dataformat.yaml)
     implementation(libs.jackson.module.kotlin)
     implementation(libs.json.schema.validator)
+    // ECMA-262 regular expressions for `pattern` (K2.6), in the JSON Schema and for defaults: the version the
+    // validator is built against.
+    implementation("org.jruby.joni:joni:2.2.6")
 
     testImplementation(libs.bundles.test)
     testImplementation(kotlin("test"))

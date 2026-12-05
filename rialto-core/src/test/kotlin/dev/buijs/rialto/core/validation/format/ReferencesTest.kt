@@ -29,7 +29,7 @@ class ReferencesTest {
         val references =
             collectReferences {
                 type(name = null, at = Pointer("/a"))
-                external(reference = null, at = Pointer("/b"))
+                external(reference = null, at = Pointer("/b"), use = SourceUse.OPENAPI)
                 column(table = "db#t", column = null, at = Pointer("/c"))
             }
 
@@ -38,14 +38,14 @@ class ReferencesTest {
     }
 
     @Test
-    fun `a column is located in its table, a list by index, and a name with # in a source`() {
+    fun `a column is located in its table, a list by index, and a name with # in a schema source`() {
         // when
         val references =
             collectReferences {
                 column(table = "db#t", column = "c", at = Pointer("/c"))
                 each(kind = Kind.EVENT, names = listOf("A", "B"), at = Pointer("/emits"))
-                dataOrExternal(reference = "api#/components/schemas/X", at = Pointer("/source"))
-                dataOrExternal(reference = "Shape", at = Pointer("/target"))
+                dataOrSchema(reference = "api#/components/schemas/X", at = Pointer("/source"))
+                dataOrSchema(reference = "Shape", at = Pointer("/target"))
             }
 
         // then
@@ -53,7 +53,7 @@ class ReferencesTest {
             externalAt("db#t.c", "/c"),
             nameAt(Kind.EVENT, "A", "/emits/0"),
             nameAt(Kind.EVENT, "B", "/emits/1"),
-            externalAt("api#/components/schemas/X", "/source"),
+            externalAt("api#/components/schemas/X", "/source", SourceUse.SCHEMA),
             nameAt(Kind.DATA, "Shape", "/target"),
         )
     }

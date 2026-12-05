@@ -18,6 +18,7 @@ import dev.buijs.rialto.core.model.Info
 import dev.buijs.rialto.core.model.Property
 import dev.buijs.rialto.core.model.Shape
 import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.TypeExpression
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
@@ -49,6 +50,7 @@ class ContractTypesTest {
             "Tag" to entity("id" to "uuid", "name" to "string"),
             "Broken" to entity("id" to "list<>"),
             "Address" to TypeDecl.Value(properties = mapOf("city" to Property("string"))),
+            "Codes" to TypeDecl.Value(wraps = "list<string>"),
             "Status" to TypeDecl.Enum(listOf("open")),
             "Party" to TypeDecl.Union("kind", mapOf("p" to "Person", "c" to "Company")),
             "Person" to entity("id" to "uuid", "name" to "string", identity = listOf("id", "name")),
@@ -61,6 +63,13 @@ class ContractTypesTest {
             "Orphan" to TypeDecl.Projection("Nope", mapOf("id" to "id")),
             "CycleA" to TypeDecl.Projection("CycleB", mapOf("id" to "id")),
             "CycleB" to TypeDecl.Projection("CycleA", mapOf("id" to "id")),
+            "Shipment" to
+                TypeDecl.Entity(
+                    identity = listOf("id"),
+                    properties = mapOf("id" to Property("uuid"), "address" to Property("Address", nullable = true)),
+                ),
+            "ShipmentCity" to TypeDecl.Projection("Shipment", mapOf("city" to "address.city")),
+            "CityOfCity" to TypeDecl.Projection("ShipmentCity", mapOf("c" to "city")),
         )
 
     private val lookup =
@@ -159,6 +168,15 @@ class ContractTypesTest {
     }
 
     @Test
+    fun `a scalar stands for itself, a wrapper for the scalar it wraps, and anything else for none`() {
+        // expect
+        assertThat(lookup.scalarOf(TypeExpression.parse("string")!!)).isEqualTo(TypeExpression.parse("string"))
+        assertThat(lookup.scalarOf(TypeExpression.Named("Codes"))).isNull()
+        assertThat(lookup.scalarOf(TypeExpression.Named("Address"))).isNull()
+        assertThat(lookup.scalarOf(TypeExpression.parse("list<string>")!!)).isNull()
+    }
+
+    @Test
     fun `a shape has the properties of its source, and an enum or unknown name none`() {
         // expect
         assertThat(lookup.propertiesOf("CreateOrder")!!.keys).contains("lines")
@@ -170,10 +188,22 @@ class ContractTypesTest {
     @Test
     fun `a path resolves through named types and tells whether it crossed a list or a set`() {
         // expect
-        assertThat(lookup.resolvePath("Order", "note")).isEqualTo(ContractTypes.ResolvedPath(Property("string"), false))
+        assertThat(lookup.resolvePath("Order", "note"))
+            .isEqualTo(ContractTypes.ResolvedPath(Property("string"), crossesCollection = false, nullable = false))
         assertThat(lookup.resolvePath("Order", "lines.quantity"))
-            .isEqualTo(ContractTypes.ResolvedPath(Property("int32"), true))
+            .isEqualTo(ContractTypes.ResolvedPath(Property("int32"), crossesCollection = true, nullable = false))
         assertThat(lookup.resolvePath("Order", "tags.name")!!.crossesCollection).isTrue()
+    }
+
+    @Test
+    fun `a path through a nullable property can end in null, also through a chain of projections`() {
+        // expect
+        val city = lookup.resolvePath("Shipment", "address.city")!!
+        assertThat(city.property.nullable).isFalse()
+        assertThat(city.nullable).isTrue()
+        assertThat(lookup.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
+        assertThat(lookup.propertiesOf("CityOfCity")!!.getValue("c").nullable).isTrue()
+        assertThat(lookup.resolvePath("Shipment", "id")!!.nullable).isFalse()
     }
 
     @Test

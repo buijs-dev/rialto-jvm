@@ -1,0 +1,43 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.core.validation.mapping
+
+import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.validation.CheckContext
+import dev.buijs.rialto.core.validation.ContractChecks
+import dev.buijs.rialto.core.validation.format.Pointer
+
+/**
+ * The checks of the mapping profile (M) over `mappings`, per entry: its names and coverage ([MappingCoverage]), its
+ * presence flags ([PresenceChecks]) and the enum members and union variants that correspond only as declared
+ * ([ValueMappingChecks]).
+ *
+ * They run on a contract whose format checks found no error: both sides of each entry resolve, an external side to
+ * a schema in a loaded source.
+ */
+internal object MappingChecks : ContractChecks {
+    /** An external side is a schema in a source, so the mapping checks wait for the sources to load. */
+    override val needsSources: Boolean = true
+
+    override fun run(context: CheckContext) {
+        context.contract.mappings.forEachIndexed { index, mapping ->
+            val source = MappingSide.of(mapping.source, context.contract, context.sources)
+            val target = MappingSide.of(mapping.target, context.contract, context.sources)
+            val at = Pointer.of(Keys.MAPPINGS, index)
+            MappingCoverage(context, mapping, source, target, at).run()
+            PresenceChecks(context, mapping, source, target, at).run()
+            ValueMappingChecks(context, mapping, source, target, at).run()
+        }
+    }
+}

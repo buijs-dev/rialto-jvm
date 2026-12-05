@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.validation
 
+import dev.buijs.rialto.core.validation.format.DialectChecks
 import dev.buijs.rialto.core.validation.format.NameChecks
 import dev.buijs.rialto.core.validation.format.PropertyPathChecks
 import dev.buijs.rialto.core.validation.format.ReferenceChecks
@@ -32,8 +33,10 @@ import dev.buijs.rialto.core.validation.format.viewReferences
 
 /**
  * The checks of the contract format itself, over every section: each reference to a contract element resolves
- * (K1.2, `RIALTO-K004`), and so does each external reference into a source (`RIALTO-S002`); no name is both a type
- * and a shape (K1.3, `RIALTO-K005`); and each type expression is valid (K2.1, `RIALTO-K006`).
+ * (K1.2, `RIALTO-K004`), and so does each external reference into a source (`RIALTO-S002`), of a kind its key
+ * accepts (K1.13, `RIALTO-S007`) and reaching only `$ref`s a tool follows (K1.12, `RIALTO-S006`); each `jsonschema`
+ * source has a supported dialect (K1.14, `RIALTO-S008`); no name is both a type and a shape (K1.3, `RIALTO-K005`);
+ * and each type expression is valid (K2.12, `RIALTO-K006`).
  *
  * The JSON Schema only checks the structure of each element on its own; it cannot see that a name used in one
  * place is declared in another. These checks close that gap for slice 0, so a valid contract is a connected
@@ -71,5 +74,6 @@ internal object FormatChecks : ContractChecks {
 
         contract.authReferences().forEach(references::check)
         contract.sourceReferences().forEach(references::check)
+        DialectChecks.run(context)
     }
 }

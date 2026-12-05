@@ -18,7 +18,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The type expressions of properties, wrappers and view slots (K2.1, K2.11), and the named types they use (K1.2). */
+/** The type expressions of properties, wrappers and view slots (K2.12, K2.11), and the named types they use (K1.2). */
 class TypeExpressionChecksTest {
     @TempDir
     lateinit var work: Path
@@ -28,7 +28,8 @@ class TypeExpressionChecksTest {
         ShipmentExample(work).invalid(INVALID)
 
     @TestFactory
-    fun `a map keyed by an enum is valid`(): List<DynamicTest> = ShipmentExample(work).valid(VALID)
+    fun `a map keyed by an enum, and a binary that is no property, are valid`(): List<DynamicTest> =
+        ShipmentExample(work).valid(VALID)
 
     companion object {
         private const val NOTE = "/types/Shipment/properties/note/type"
@@ -55,11 +56,18 @@ class TypeExpressionChecksTest {
                 Case(FILE, "list<binary>", Code.BINARY),
                 Case(FILE, "set<binary>", Code.BINARY),
                 Case(FILE, "map<string, binary?>", Code.BINARY),
+                // A binary property declares maxSize (K2.11).
+                Case(FILE.removeSuffix("/type"), mapOf("type" to "binary"), Code.BINARY, at = FILE),
                 // The context of a view slot is a type expression too.
                 ref(SLOT),
                 Case(SLOT, "list<list<Shipment>>", Code.TYPE_EXPRESSION),
             )
 
-        private val VALID = listOf(mapOf(NOTE to "map<Status, string>"))
+        private val VALID =
+            listOf(
+                mapOf(REASON to "map<Status, string>"),
+                // maxSize is a key of a property only: a slot has none to declare.
+                mapOf(SLOT to "binary"),
+            )
     }
 }

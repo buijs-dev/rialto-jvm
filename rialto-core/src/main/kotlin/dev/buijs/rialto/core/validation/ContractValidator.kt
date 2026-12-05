@@ -17,15 +17,19 @@ import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.diagnostics.Diagnostic
 import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.diagnostics.Severity
+import dev.buijs.rialto.core.diagnostics.hasErrors
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.files.ContractFiles
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.schema.ContractSchema
+import dev.buijs.rialto.core.sources.RemoteAccess
 import dev.buijs.rialto.core.sources.RemoteMode
 import dev.buijs.rialto.core.sources.Sources
 import dev.buijs.rialto.core.utilities.JsonPointer
+import dev.buijs.rialto.core.validation.domain.DomainChecks
+import dev.buijs.rialto.core.validation.mapping.MappingChecks
 import tools.jackson.core.JacksonException
 import tools.jackson.module.kotlin.treeToValue
 import java.nio.file.Path
@@ -58,8 +62,10 @@ class ValidContract(
  * 3. check the JSON Schema (K1.7), so the document has the structure the model expects;
  * 4. map the tree onto the [Contract] model ([model]);
  * 5. load the OpenAPI, AsyncAPI and SQL sources ([Sources], K1.9, K4), local or remote;
- * 6. run each set of [checks] over the model: the references and names of the format (K1.2, K1.3, K2.1), and,
- *    from slice 1 on, the rules of each profile.
+ * 6. run the checks of the format over the model ([FormatChecks]): references, names, sources and type expressions
+ *    (K1.2, K1.3, K1.12 to K1.14, K2.12);
+ * 7. when those found no error, run the [checks] of each profile, which rely on every reference resolving; a
+ *    profile that reads the sources ([ContractChecks.needsSources]) only runs when they loaded without error.
  *
  * Every finding is a [Diagnostic] with the file and line it is about, returned in the [Outcome]; [validate] does
  * not throw on an invalid contract.
@@ -69,12 +75,15 @@ object ContractValidator {
     const val SUPPORTED_VERSION = ContractSchema.VERSION
 
     /**
-     * The checks over the contract model, in order; each profile adds its own set. This list is the extension
-     * point of the validator: a new rule is a new [ContractChecks], not a change to [validate].
+     * The checks of the profiles over the contract model, in order; each profile adds its own set. This list is the
+     * extension point of the validator: a new rule is a new [ContractChecks], not a change to [validate]. They run
+     * after [FormatChecks], and only when those found no error: a profile rule can look up every name it meets. A
+     * set that reads the sources also waits for them to load without error.
      */
     internal val checks: List<ContractChecks> =
         listOf(
-            FormatChecks,
+            DomainChecks,
+            MappingChecks,
         )
 
     /**
@@ -82,12 +91,14 @@ object ContractValidator {
      *
      * @param remote how remote sources are read: [RemoteMode.LOCKED] for a normal run, [RemoteMode.OFFLINE] for
      *   `--offline`; a run may write the lock of the contract when it pins a new remote source
+     * @param access how remote sources are fetched, and how long a run waits for the lock of the contract
      * @return [Outcome.Ok] with the valid contract and any warnings, or [Outcome.Nok] with every finding, in the
      *   order the steps made them
      */
     fun validate(
         file: Path,
         remote: RemoteMode = RemoteMode.LOCKED,
+        access: RemoteAccess = RemoteAccess(),
     ): Outcome<ValidContract> {
         val findings = mutableListOf<Diagnostic>()
 
@@ -121,14 +132,19 @@ object ContractValidator {
                 }
             }
 
-        // 5. The sources. One that cannot be loaded is a finding, but the checks still run, so the author sees
-        // every mistake in one run.
-        val sources = Sources.load(contract, document, remote)
+        // 5. The sources. One that cannot be loaded is a finding, but the checks that do not read the sources still
+        // run, so the author sees every other mistake in the same run.
+        val sources = Sources.load(contract, document, remote, access)
         findings += sources.diagnostics
 
-        // 6. The checks over the model.
+        // 6 and 7. The checks over the model: the format's, then, when those pass, each profile's.
         val context = CheckContext(contract, document, sources)
-        checks.forEach { it.run(context) }
+        FormatChecks.run(context)
+        if (!context.diagnostics.hasErrors()) {
+            val sourcesLoaded = !sources.diagnostics.hasErrors()
+            checks.filter { sourcesLoaded || !it.needsSources }.forEach { it.run(context) }
+        }
+
         findings += context.diagnostics
         return Outcome.of(ValidContract(contract, document, sources), findings)
     }

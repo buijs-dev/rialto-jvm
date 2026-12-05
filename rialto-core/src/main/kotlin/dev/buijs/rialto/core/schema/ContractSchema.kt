@@ -17,6 +17,7 @@ import com.networknt.schema.Schema
 import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SchemaRegistryConfig
 import com.networknt.schema.SpecificationVersion
+import com.networknt.schema.Error as SchemaError
 import com.networknt.schema.path.PathType
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.diagnostics.Diagnostic
@@ -24,6 +25,7 @@ import dev.buijs.rialto.core.diagnostics.Severity
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.utilities.Ecma262
 import tools.jackson.databind.JsonNode
 
 /**
@@ -45,7 +47,10 @@ internal object ContractSchema {
         }
     }
 
-    /** The JSON Schema dialect of the contract schema (2020-12), with format assertions and JSON Pointer locations. */
+    /**
+     * The JSON Schema dialect of the contract schema (2020-12), with format assertions, JSON Pointer locations and
+     * ECMA-262 regular expressions, as JSON Schema defines `pattern` and `format: regex`.
+     */
     private val registry: SchemaRegistry =
         SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12) {
             it.schemaRegistryConfig(
@@ -53,6 +58,7 @@ internal object ContractSchema {
                     .builder()
                     .formatAssertionsEnabled(true)
                     .pathType(PathType.JSON_POINTER)
+                    .regularExpressionFactory(Ecma262.factory)
                     .build(),
             )
         }
@@ -105,6 +111,46 @@ internal object ContractSchema {
     }
 
     /**
+     * The kinds of type in the order of the `oneOf` of `$defs/type`: `entity` for `#/$defs/entityType`, and so on.
+     */
+    private val kinds: List<String> by lazy {
+        tree.path($$"$defs").path("type").path("oneOf").values().map {
+            it.path($$"$ref").asString().removePrefix($$"#/$defs/").removeSuffix("Type")
+        }
+    }
+
+    /**
+     * A type that fails the `oneOf` of the kinds fails it in every branch, so the validator also says why it is no
+     * entity, no enum, no union and so on. When the type names one of the kinds, only the findings of that branch
+     * are its mistakes: the others, and the summary of the `oneOf`, are left out. A type without a known `kind` keeps
+     * them all.
+     */
+    private fun ofItsKind(
+        findings: List<SchemaError>,
+        node: JsonNode,
+    ): List<SchemaError> {
+        val branches =
+            findings
+                .filter { it.schemaLocation.toString().endsWith(TYPE_KINDS) }
+                .mapNotNull { summary ->
+                    val kind = node.at(summary.instanceLocation.toString()).path(Keys.KIND).asString("")
+                    val index = kinds.indexOf(kind).takeIf { it >= 0 } ?: return@mapNotNull null
+                    summary to "${summary.evaluationPath}/$index/"
+                }
+
+        return findings.filterNot { finding ->
+            val path = finding.evaluationPath.toString()
+            branches.any { (summary, kept) ->
+                val otherKind = path.startsWith("${summary.evaluationPath}/") && !path.startsWith(kept)
+                finding === summary || otherKind
+            }
+        }
+    }
+
+    /** Where the `oneOf` of the kinds of type is in the schema. */
+    private const val TYPE_KINDS = $$"#/$defs/type/oneOf"
+
+    /**
      * Validates [node] against [schema] and returns each finding as a `RIALTO-K002` error at its place in
      * [document]; [at] is the pointer of [node] in [document]. An empty list means [node] is valid.
      */
@@ -114,7 +160,7 @@ internal object ContractSchema {
         document: LocatedDocument,
         at: String = "",
     ): List<Diagnostic> {
-        val findings = schema.validate(node).sortedBy { it.instanceLocation.toString() }
+        val findings = ofItsKind(schema.validate(node), node).sortedBy { it.instanceLocation.toString() }
 
         // With JSON Pointer locations the root is the empty pointer, so a location appends to [at] as it is.
         return findings.map { message ->

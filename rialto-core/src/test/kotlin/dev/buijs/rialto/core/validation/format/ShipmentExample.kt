@@ -137,8 +137,9 @@ internal fun nameAt(
     pointer: String,
 ) = Reference.Name(kind = kind, name = name, pointer = Pointer(pointer))
 
-/** An external reference at [pointer], as a section lists it. */
+/** An external reference at [pointer] into a source [use] accepts, by default an SQL source, as a section lists it. */
 internal fun externalAt(
     reference: String,
     pointer: String,
-) = Reference.External(reference = reference, pointer = Pointer(pointer))
+    use: SourceUse = SourceUse.SQL,
+) = Reference.External(reference = reference, pointer = Pointer(pointer), use = use)

@@ -56,8 +56,8 @@ enum class Code(
     ),
     TYPE_EXPRESSION(
         id = "RIALTO-K006",
-        requirement = "K2.1",
-        summary = "invalid type expression",
+        requirement = "K2.12",
+        summary = "invalid type expression or wraps scalar",
     ),
     INCLUDE_NO_MATCH(
         id = "RIALTO-K007",
@@ -104,6 +104,23 @@ enum class Code(
         requirement = "K4.4",
         summary = "remote source does not use https",
     ),
+    SOURCE_REF_FORM(
+        id = "RIALTO-S006",
+        requirement = "K1.12",
+        summary =
+            "a reference reaches a \$ref that is not a JSON Pointer within the document, a \$dynamicRef or " +
+                "\$recursiveRef, or a \$id below the root",
+    ),
+    SOURCE_KIND(
+        id = "RIALTO-S007",
+        requirement = "K1.13",
+        summary = "reference points into a source of a kind its key does not accept, or a mapping side is no schema",
+    ),
+    SCHEMA_DIALECT(
+        id = "RIALTO-S008",
+        requirement = "K1.14",
+        summary = "jsonschema source names a \$schema that is not a supported dialect",
+    ),
     MISSING_IDENTITY(
         id = "RIALTO-P001",
         requirement = "D2.2",
@@ -112,7 +129,9 @@ enum class Code(
     UNION_VARIANTS(
         id = "RIALTO-P002",
         requirement = "D2.6",
-        summary = "union variants are not all entities or all value objects",
+        summary =
+            "union variants are not all entities or all value objects, a variant is a union, or entity variants " +
+                "do not share one identity type",
     ),
     QUERY_FIELD(
         id = "RIALTO-P003",
@@ -162,7 +181,8 @@ enum class Code(
     DISCRIMINATOR(
         id = "RIALTO-P012",
         requirement = "K2.8",
-        summary = "a variant declares the discriminator with a type other than string",
+        summary =
+            "a variant declares the discriminator with a type other than string, or is the variant of two values",
     ),
     LIST_KIND(
         id = "RIALTO-P013",
@@ -232,8 +252,8 @@ enum class Code(
         id = "RIALTO-P025",
         requirement = "M2.8",
         summary =
-            "mapping names a property neither side has, leaves a required property uncovered, or " +
-                "uses version: stored without a stored version",
+            "mapping key is not a property of its target, a source path or ignore names no property of its side, " +
+                "a required property of the output is uncovered, or version: stored has no stored version",
     ),
     STORAGE_COLUMN(
         id = "RIALTO-P026",
@@ -329,9 +349,10 @@ enum class Code(
         id = "RIALTO-P038",
         requirement = "D3.6",
         summary =
-            "requiredWhen or absentWhen does not name another enum property and its members, or is " +
-                "on a non-nullable property; minimumOf or maximumOf does not name another property " +
-                "with the same ordered scalar; or uniqueItems is not on a list",
+            "requiredWhen or absentWhen does not name another enum property and its members, is on a " +
+                "non-nullable property, or both name different properties or one member; minimumOf or " +
+                "maximumOf does not name another property with the same ordered scalar; or uniqueItems is not on " +
+                "a list",
     ),
     PRESENCE(
         id = "RIALTO-P039",
@@ -382,5 +403,36 @@ enum class Code(
         summary =
             "list under children or links declares neither or both of order and orderBy, a set " +
                 "declares one, or an orderBy entry is not a sortable property of the element type",
+    ),
+    CREATE_COVERAGE(
+        id = "RIALTO-P046",
+        requirement = "D4.2",
+        summary = "create shape leaves a required property of its source uncovered, and storage does not supply it",
+    ),
+    CONTRADICTORY_PROPERTY(
+        id = "RIALTO-P047",
+        requirement = "D3.1",
+        summary = "lower bound above upper bound, or a default the property's type, nullability or constraints reject",
+    ),
+    OWNERSHIP(
+        id = "RIALTO-P048",
+        requirement = "D3.4",
+        summary =
+            "owned property of a value object, entity owned through more than one type, ownership cycle, or " +
+                "owned aggregate root",
+    ),
+    RELATION_TYPE(
+        id = "RIALTO-P049",
+        requirement = "D3.9",
+        summary =
+            "relation on a type that is not an entity, a union of entities or, for reference, the identity type " +
+                "of exactly one entity",
+    ),
+    VALUE_MAPPING(
+        id = "RIALTO-P050",
+        requirement = "M3.5",
+        summary =
+            "enum mapping leaves a value without a counterpart or names a member a side lacks, or union mapping " +
+                "lacks variants or leaves a discriminator value without a counterpart",
     ),
 }

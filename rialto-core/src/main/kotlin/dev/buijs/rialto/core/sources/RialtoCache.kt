@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.sources
 
 import dev.buijs.rialto.core.utilities.sha256
 import dev.buijs.rialto.core.utilities.writeAtomically
+import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -43,11 +44,21 @@ object RialtoCache {
     /** The directory of the file locks. */
     internal fun locks(): Path = dir().resolve("locks")
 
-    /** The cached document [name] with [hash], or null when it is missing or its content no longer has [hash]. */
+    /**
+     * The cached document [name] with [hash], or null when it is missing, cannot be read or its content no longer
+     * has [hash]: then it is fetched again.
+     */
     internal fun cached(
         hash: String,
         name: String,
-    ): Path? = document(hash, name).takeIf { it.exists() && sha256(it.readBytes()) == hash }
+    ): Path? {
+        val file = document(hash, name)
+        return try {
+            file.takeIf { it.exists() && sha256(it.readBytes()) == hash }
+        } catch (_: IOException) {
+            null
+        }
+    }
 
     /** Stores [body] as the document [name] with [hash], atomically, and returns its file. */
     internal fun store(

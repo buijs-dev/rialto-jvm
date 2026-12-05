@@ -38,9 +38,10 @@ data class Position(
 )
 
 /**
- * A YAML or JSON document as a tree, with the file, line and column of every element, so
- * diagnostics can point at the place a JSON Pointer refers to. For a contract over several files
- * ([ContractFiles][dev.buijs.rialto.core.files.ContractFiles]) [file] is the root and every position keeps the fragment it came from.
+ * A YAML or JSON document as a tree, with the file, line and column of every element, so diagnostics can point at the
+ * place a JSON Pointer refers to. For a contract over several files
+ * ([ContractFiles][dev.buijs.rialto.core.files.ContractFiles]) [file] is the root and every position keeps the fragment
+ * it came from.
  *
  * Jackson's own trees forget where an element was read, and the JSON Schema and the checks report their
  * findings as JSON Pointers. This class keeps both together, so a finding such as `#/types/Order/properties/id`
@@ -71,7 +72,9 @@ class LocatedDocument internal constructor(
         }
     }
 
-    /** The element at [pointer], or null when there is none, also when [pointer] is no JSON Pointer (no leading `/`). */
+    /**
+     * The element at [pointer], or null when there is none, also when [pointer] is no JSON Pointer (no leading `/`).
+     */
     fun at(pointer: String): JsonNode? =
         if (pointer.isNotEmpty() && !pointer.startsWith("/")) {
             null
@@ -81,6 +84,9 @@ class LocatedDocument internal constructor(
 
     companion object {
         private val nodes = JsonNodeFactory.instance
+
+        /** Whether [file] holds JSON: its name ends in `.json`. Any other file holds YAML. */
+        fun isJson(file: Path): Boolean = file.extension.equals("json", ignoreCase = true)
 
         /** Reads [file] as JSON when it ends in `.json`, otherwise as YAML, like [parse]. */
         fun read(file: Path): LocatedDocument = parse(file, file.readText())
@@ -105,9 +111,8 @@ class LocatedDocument internal constructor(
             text: String,
             contract: Boolean,
         ): LocatedDocument {
-            val json = file.extension.equals("json", ignoreCase = true)
             val factory =
-                if (json) {
+                if (isJson(file)) {
                     ContractMapper.jsonFactory
                 } else {
                     ContractMapper.yamlFactory
@@ -137,7 +142,7 @@ class LocatedDocument internal constructor(
                         "column ${location.columnNr}"
                 }
 
-                if (contract && !json) {
+                if (contract && !isJson(file)) {
                     JsonYaml.check(text)
                 }
 

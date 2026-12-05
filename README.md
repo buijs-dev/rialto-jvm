@@ -5,7 +5,7 @@
 [![CodeScene Average Code Health](https://codescene.io/projects/88437/status-badges/average-code-health)](https://codescene.io/projects/88437)
 [![CodeScene System Mastery](https://codescene.io/projects/88437/status-badges/system-mastery)](https://codescene.io/projects/88437)
 
-The JVM tooling for [Rialto](https://github.com/buijs-dev/rialto-spec): a library, a command line tool and a Gradle plugin
+The JVM tooling for [Rialto](https://rialto.buijs.dev/): a library, a command line tool and a Gradle plugin
 that read, check and bundle Rialto contracts.
 
 A **Rialto contract** describes a service once: its domain types, its operations, its events, how it is stored and how
@@ -94,9 +94,10 @@ storage:
 2. the JSON Schema of the contract format;
 3. the sources the contract refers to;
 4. every reference: to types, shapes, operations, events and views, and into the sources (`api#/paths/…`,
-   `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`).
+   `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`);
+5. the rules of the domain and mapping profiles, when steps 1–4 found no error.
 
-From slice 1 on, each profile adds its own rules to this list (see [Roadmap](#roadmap)).
+Each later profile adds its own rules to this list (see [Roadmap](#roadmap)).
 
 For tools, `--format json` prints one JSON document instead of text:
 
@@ -167,7 +168,7 @@ command line, share the cache and change the lock under a file lock, replacing i
 own lock, which names it under `contract`, so contracts in one directory never touch each other's pins. A lock that
 cannot be read, or belongs to another contract, is an error (`RIALTO-K010`); it is never treated as an empty lock.
 
-More: the guide [Remote sources and the lock](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/remote-sources.md)
+More: the guide [Remote sources and the lock](https://rialto.buijs.dev/docs/guides/remote-sources/)
 (scenarios and edge cases) and [docs/internals/remote-sources.md](docs/internals/remote-sources.md) (how this
 implementation works).
 
@@ -317,8 +318,8 @@ tooling and to the generators.
 
 | Slice | Scope | Adds to this repository | Status |
 |---|---|---|---|
-| 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ current |
-| 1 | Domain and mapping | Profile checks, annotations, `export` | planned |
+| 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ done |
+| 1 | Domain and mapping | Profile checks, annotations, `export` | ✅ current |
 | 2 | REST and errors | Profile checks | planned |
 | 3 | Persistence | Profile checks | planned |
 | 4 | Query | Profile checks | planned |

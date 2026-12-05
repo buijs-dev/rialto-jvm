@@ -26,17 +26,20 @@ data class Converter(
     val scope: String? = null,
 )
 
-/** The source of a mapped property: a path, or a path per form of `[identity, command]` (L1.7). */
-sealed interface PropertyFrom {
+/**
+ * The `source` of a mapped property: the path on the source side that corresponds to the target property, whatever
+ * the direction (M2.8); or a path per form of `[identity, command]` (L1.7).
+ */
+sealed interface SourcePath {
     data class Path(
         @get:JsonValue
         val path: String,
-    ) : PropertyFrom
+    ) : SourcePath
 
     data class Forms(
         val identity: String,
         val command: String,
-    ) : PropertyFrom
+    ) : SourcePath
 
     /** Every source path: one, or that of each form. */
     @get:JsonIgnore
@@ -49,7 +52,7 @@ sealed interface PropertyFrom {
     companion object {
         @JvmStatic
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
-        fun of(node: JsonNode): PropertyFrom =
+        fun of(node: JsonNode): SourcePath =
             if (node.isString) {
                 Path(node.asString())
             } else {
@@ -58,8 +61,12 @@ sealed interface PropertyFrom {
     }
 }
 
+/**
+ * The entry of one target property under `properties` of a mapping (M2.8): where its value comes from on the source
+ * side, and how it converts.
+ */
 data class PropertyMapping(
-    val from: PropertyFrom? = null,
+    val source: SourcePath? = null,
 
     /** Only ever written as `true` (the schema has no `custom: false`). */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
@@ -68,6 +75,8 @@ data class PropertyMapping(
     val converter: Converter? = null,
     val members: Map<String, String> = emptyMap(),
     val fallback: String? = null,
+    /** `keep`: an enum value outside [members] is carried over unchanged (M3.5). */
+    val unknown: String? = null,
     val nullAs: String? = null,
     val onDuplicate: String? = null,
     /** `stored`: the property carries the stored version of the entity on the other side (M2.9). */
@@ -77,11 +86,15 @@ data class PropertyMapping(
 ) {
     /** Whether the property carries the stored version (`version: stored`, M2.9). */
     @get:JsonIgnore
-    val storedVersion: Boolean get() = version == "stored"
+    val storedVersion: Boolean get() = version == Values.STORED
 
-    /** The path of [from] in its path form; null without [from] or for `{identity, command}`. */
+    /** Whether other enum values are carried over unchanged (`unknown: keep`, M3.5). */
     @get:JsonIgnore
-    val fromPath: String? get() = (from as? PropertyFrom.Path)?.path
+    val keepsUnknown: Boolean get() = unknown == Values.KEEP
+
+    /** The path of [source] in its path form; null without [source] or for `{identity, command}`. */
+    @get:JsonIgnore
+    val sourcePath: String? get() = (source as? SourcePath.Path)?.path
 }
 
 /**

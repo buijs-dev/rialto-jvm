@@ -1,0 +1,520 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.core.validation.mapping
+
+import dev.buijs.rialto.core.validation.InlineContract
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+
+/**
+ * The checks of the mapping profile on small contracts, beside the shared test contracts: each case adds its
+ * `mappings` to the types, storage and OpenAPI document below.
+ */
+class MappingChecksTest {
+    @TempDir
+    lateinit var work: Path
+
+    private val contract by lazy { InlineContract(work = work, files = mapOf("api.json" to API, "schema.sql" to SQL)) }
+
+    /** One test per case: the mappings, YAML list entries, give exactly the expected findings. */
+    private fun cases(vararg cases: Pair<String, List<String>>): List<DynamicTest> =
+        contract.cases(
+            cases = cases.associate { (mappings, expected) ->
+                TYPES + "mappings:\n" + mappings.trimIndent() to
+                    expected
+            },
+        )
+
+    @TestFactory
+    fun `the sides of a mapping are entities, values, projections, shapes, unions and schemas (M2_8)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: api#/components/schemas/Diamond
+              target: Holder
+              direction: toTarget
+              properties:
+                name.first: {source: first}
+            - source: api#/components/schemas/Thing
+              target: Holder
+              direction: toTarget
+              properties:
+                name.first: {source: id}
+              ignore: [id]
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0",
+                    "RIALTO-P025 /mappings/1",
+                ),
+            """
+            - {source: api#/components/schemas/Thing, target: ViewOfView, direction: toTarget}
+            - source: ThingView
+              target: api#/components/schemas/Versioned
+              direction: toTarget
+              properties:
+                count: {version: stored}
+            - {source: api#/components/schemas/Base, target: PatchName, direction: toTarget}
+            """ to emptyList(),
+            """
+            - {source: api#/components/schemas/Base, target: Status, direction: toTarget}
+            """ to emptyList(),
+            """
+            - source: api#/components/schemas/Thing
+              target: api#/components/schemas/Versioned
+              direction: toTarget
+              properties:
+                count: {version: stored}
+            - source: api#/components/schemas/Thing
+              target: Child
+              direction: toTarget
+              properties:
+                id: {version: stored}
+            - {source: PA, target: api#/components/schemas/Variant, direction: toTarget}
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/count",
+                    "RIALTO-P025 /mappings/1/properties/id",
+                    "RIALTO-P025 /mappings/1",
+                ),
+        )
+
+    @TestFactory
+    fun `toward the source, two entries never fill the same path, nor one a path inside the other's (C5_2)`():
+        List<DynamicTest> =
+        cases(
+            """
+            - source: Holder
+              target: api#/components/schemas/Thing
+              direction: toSource
+              properties:
+                id: {source: name}
+                child: {source: name.first}
+            - source: Holder
+              target: api#/components/schemas/Thing
+              direction: toSource
+              properties:
+                child: {source: name.first}
+                id: {source: name}
+            - source: Child
+              target: api#/components/schemas/Thing
+              direction: both
+              properties:
+                count: {source: name}
+                child: {source: name}
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/child",
+                    "RIALTO-P025 /mappings/1/properties/id",
+                    "RIALTO-P025 /mappings/2/properties/child",
+                ),
+            // Toward the target only, one source property may feed several.
+            """
+            - source: Child
+              target: api#/components/schemas/Thing
+              direction: toTarget
+              properties:
+                count: {source: name}
+                child: {source: name}
+            """ to emptyList(),
+        )
+
+    @TestFactory
+    fun `a mapping side in an OpenAPI document is one of its schemas, itself an object (K1_13)`(): List<DynamicTest> =
+        cases(
+            """
+            - {source: api#/components/schemas/Thing/properties, target: Thing, direction: toTarget}
+            - {source: api#/components/schemas/Anything, target: Thing, direction: toTarget}
+            """ to listOf("RIALTO-S007 /mappings/0/source", "RIALTO-S007 /mappings/1/source"),
+            // A $ref it reaches that points at nothing does not resolve (K1.2).
+            """
+            - {source: api#/components/schemas/Broken, target: Thing, direction: toTarget}
+            """ to listOf("RIALTO-S002 /mappings/0/source"),
+        )
+
+    @TestFactory
+    fun `a union with a variant of another kind has the properties of its value variants`(): List<DynamicTest> =
+        contract.cases(
+            cases = mapOf(
+                TYPES.replace(
+                    oldValue = "types:\n",
+                    newValue = "types:\n  Odd: {kind: union, discriminator: kind, variants: {n: Name, s: Status}}\n",
+                ) +
+                    "mappings:\n- {source: api#/components/schemas/Pay, target: Odd, direction: toTarget, variants: {a: n, b: s}}"
+                    to listOf("RIALTO-P002 /types/Odd/variants"),
+            ),
+        )
+
+    @TestFactory
+    fun `a presence flag is a non-nullable boolean of the target (M3_11)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: PatchName
+              target: api#/components/schemas/Flags
+              direction: toTarget
+              properties:
+                flag: {presence: first}
+                nflag: {presence: first}
+                lflag: {presence: first}
+                oflag: {presence: first}
+                aflag: {presence: first}
+            - source: PatchName
+              target: FlagView
+              direction: toTarget
+              properties:
+                set: {presence: first}
+            """ to
+                listOf(
+                    "RIALTO-P039 /mappings/0/properties/nflag",
+                    "RIALTO-P039 /mappings/0/properties/lflag",
+                    "RIALTO-P039 /mappings/0/properties/oflag",
+                    "RIALTO-P039 /mappings/0/properties/aflag",
+                    "RIALTO-P039 /mappings/1/properties/set",
+                ),
+            // A property of one variant is no flag of the union: a finding, not a failure.
+            """
+            - source: PatchName
+              target: Pay
+              direction: toTarget
+              properties:
+                x: {presence: first}
+              variants: {a: a}
+            """ to listOf("RIALTO-P039 /mappings/0/properties/x"),
+        )
+
+    @TestFactory
+    fun `enum members correspond only as declared (M3_5)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: both
+              properties:
+                state: {members: {a: a, b: a, c: c}}
+              ignore: [open, nstate, three, num]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/properties/state",
+                    "RIALTO-P050 /mappings/0/properties/state/members",
+                ),
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {members: {a: a, b: b, c: c}, unknown: keep}
+                open: {unknown: keep}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/properties/state/unknown",
+                ),
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                open: {members: {x: z}, fallback: a}
+              ignore: [state]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/properties/open/members/x",
+                ),
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: nstate}
+              ignore: [nstate, open]
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: nstate, members: {a: a, b: b, c: c}}
+              ignore: [open]
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: three}
+              ignore: [open]
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: num}
+              ignore: [open]
+            - source: api#/components/schemas/Levels
+              target: api#/components/schemas/Levels
+              direction: toTarget
+              properties:
+                state: {members: {a: a, b: b, c: c}}
+                nstate: {members: {a: a, b: b, c: c}}
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: one}
+              ignore: [open]
+            - source: Levels
+              target: api#/components/schemas/Levels
+              direction: toTarget
+              properties:
+                state: {members: {a: a, b: b, c: c}}
+                open: {fallback: a}
+            """ to emptyList(),
+            // From 2019-09 on, the keywords next to a $ref count: the state of Narrowed is only a.
+            """
+            - source: api#/components/schemas/Narrowed
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {members: {a: a}}
+            """ to emptyList(),
+            // Two string schemas with enum are an enum mapping too: equal names do not correspond.
+            """
+            - {source: api#/components/schemas/Levels, target: api#/components/schemas/Levels, direction: toTarget}
+            """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/0"),
+        )
+
+    @TestFactory
+    fun `a contract string is open, and enums are judged where a key or source path ends (M3_5, M2_10)`():
+        List<DynamicTest> =
+        cases(
+            """
+            - {source: Texts, target: Levels, direction: toTarget, ignore: [open]}
+            - source: api#/components/schemas/Levels
+              target: Nest
+              direction: toTarget
+              properties:
+                inner.state: {source: state}
+            - source: api#/components/schemas/Nested
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: inner.state, members: {a: a, b: b, c: c}}
+                open: {source: inner.nope}
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                nope.x: {source: state}
+              ignore: [open, state]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/1/properties/inner.state",
+                    "RIALTO-P025 /mappings/3/properties/nope.x",
+                ),
+        )
+
+    @TestFactory
+    fun `union variants correspond only as declared (M3_10)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: api#/components/schemas/NoMap
+              target: Pay
+              direction: toTarget
+              variants: {a: a, q: b, b: z}
+            - source: Pay
+              target: PA
+              direction: toTarget
+              variants: {a: a, b: b, c: c}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/variants/b",
+                    "RIALTO-P050 /mappings/1/variants/c",
+                ),
+        )
+
+    @TestFactory
+    fun `keys, source paths and ignore name properties of the sides (M2_8, M2_10)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: api#/components/schemas/Thing
+              target: Thing
+              direction: toTarget
+              properties:
+                count: {source: nope.x}
+                parent.first: {source: id}
+                note.x: {source: id}
+                child.nope: {source: id}
+                code.x: {source: id}
+                parent.nope: {source: id}
+              ignore: [nope, state]
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/count/source",
+                    "RIALTO-P025 /mappings/0/properties/note.x",
+                    "RIALTO-P025 /mappings/0/properties/child.nope",
+                    "RIALTO-P025 /mappings/0/properties/code.x",
+                    "RIALTO-P025 /mappings/0/properties/parent.nope",
+                    "RIALTO-P025 /mappings/0/ignore/0",
+                ),
+            """
+            - source: Thing
+              target: api#/components/schemas/Thing
+              direction: toTarget
+              properties:
+                state.x: {source: id}
+            """ to listOf("RIALTO-P025 /mappings/0/properties/state.x"),
+            """
+            - source: api#/components/schemas/Thing
+              target: Thing
+              direction: toTarget
+              properties:
+                child: {source: {identity: id, command: nope}}
+            """ to listOf("RIALTO-P025 /mappings/0/properties/child/source/command"),
+        )
+
+    @TestFactory
+    fun `version stored names a property of the external side, toward an entity with a stored version (M2_9)`():
+        List<DynamicTest> =
+        cases(
+            """
+            - source: Thing
+              target: Item
+              direction: toTarget
+              properties:
+                count: {version: stored}
+            """ to listOf("RIALTO-P025 /mappings/0/properties/count"),
+            """
+            - source: api#/components/schemas/Thing
+              target: Item
+              direction: toTarget
+              properties:
+                nope: {version: stored}
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/nope",
+                    "RIALTO-P025 /mappings/0/properties/nope",
+                ),
+            """
+            - source: api#/components/schemas/Thing
+              target: Thing
+              direction: toTarget
+              properties:
+                count: {version: stored}
+            """ to emptyList(),
+        )
+
+    private companion object {
+        const val TYPES = """
+sources:
+  api: {kind: openapi, path: api.json, version: 1.0.0, status: current}
+  db: {kind: sql, path: schema.sql, dialect: postgresql}
+types:
+  Status: {kind: enum, members: [a, b]}
+  Code: {kind: value, wraps: string}
+  Name: {kind: value, properties: {first: {type: string, nullable: true}}}
+  Child: {kind: entity, identity: [id], properties: {id: {type: uuid}, name: {type: string}}}
+  Thing:
+    kind: entity
+    identity: [id]
+    properties:
+      id: {type: uuid}
+      state: {type: Status, nullable: true}
+      count: {type: int32, nullable: true}
+      note: {type: string, nullable: true}
+      code: {type: Code, nullable: true}
+      parent: {type: Name, nullable: true}
+      child: {type: Child, relation: reference, nullable: true}
+  Item: {kind: value, properties: {count: {type: int32, nullable: true}}}
+  Holder: {kind: value, properties: {name: {type: Name}, id: {type: string}}}
+  ThingView: {kind: projection, source: Thing, properties: [id, count]}
+  ViewOfView: {kind: projection, source: ThingView, properties: [id]}
+  Level: {kind: enum, members: [a, b, c]}
+  Open: {kind: enum, members: [a, b], extensible: true}
+  Levels: {kind: value, properties: {state: {type: Level, nullable: true}, open: {type: Open, nullable: true}}}
+  Texts: {kind: value, properties: {state: {type: string, nullable: true}}}
+  Nest: {kind: value, properties: {inner: {type: Levels, nullable: true}}}
+  FlagView: {kind: value, properties: {set: {type: boolean, nullable: true}}}
+  PA: {kind: value, properties: {x: {type: string, nullable: true}}}
+  PB: {kind: value, properties: {y: {type: string, nullable: true}}}
+  Pay: {kind: union, discriminator: kind, variants: {a: PA, b: PB}}
+shapes:
+  PatchName: {source: Name, partial: true, properties: {first: {role: caller}}}
+storage:
+  Thing:
+    table: db#thing
+    columns: {id: id, count: count}
+    version: version
+"""
+
+        const val SQL = "CREATE TABLE thing (id UUID PRIMARY KEY, count INT, version INT);\n"
+
+        const val API = """
+{
+  "openapi": "3.1.0",
+  "info": {"title": "api", "version": "1.0.0"},
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Thing": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string"},
+          "count": {"type": "integer"},
+          "child": {"type": "string"}
+        }
+      },
+      "Versioned": {"type": "object", "properties": {"count": {"type": "integer"}}},
+      "Variant": {
+        "type": "object",
+        "required": ["kind", "x"],
+        "properties": {"kind": {"type": "string"}, "x": {"type": "string"}}
+      },
+      "Flags": {
+        "type": "object",
+        "properties": {
+          "flag": {"type": "boolean"},
+          "oflag": {"type": "boolean", "nullable": true},
+          "nflag": {"type": ["boolean", "null"]},
+          "aflag": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+          "lflag": {"${'$'}ref": "#/components/schemas/Loop"}
+        }
+      },
+      "Loop": {"${'$'}ref": "#/components/schemas/Loop"},
+      "Base": {"type": "object", "properties": {"first": {"type": "string"}}},
+      "Diamond": {"allOf": [{"${'$'}ref": "#/components/schemas/Base"}, {"${'$'}ref": "#/components/schemas/Base"}]},
+      "StateEnum": {"type": "string", "enum": ["a", "b", "c"]},
+      "Narrowed": {"type": "object", "properties": {"state": {"${'$'}ref": "#/components/schemas/StateEnum", "enum": ["a"]}}},
+      "Anything": true,
+      "Broken": {"type": "object", "properties": {"x": {"${'$'}ref": "#/components/schemas/Gone"}}},
+      "Levels": {
+        "type": "object",
+        "properties": {
+          "state": {"type": "string", "enum": ["a", "b", "c"]},
+          "open": {"type": "string"},
+          "nstate": {"anyOf": [{"${'$'}ref": "#/components/schemas/StateEnum"}, {"type": "null"}]},
+          "three": {"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}]},
+          "one": {"anyOf": [{"${'$'}ref": "#/components/schemas/StateEnum"}]},
+          "num": {"type": "integer"}
+        }
+      },
+      "Pay": {
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {"a": "#/components/schemas/Base", "b": "#/components/schemas/Base"}
+        }
+      },
+      "NoMap": {"discriminator": {"propertyName": "kind"}},
+      "Nested": {"type": "object", "properties": {"inner": {"${'$'}ref": "#/components/schemas/Levels"}}}
+    }
+  }
+}
+"""
+    }
+}

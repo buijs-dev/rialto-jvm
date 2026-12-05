@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -63,8 +64,9 @@ class RialtoLockTest {
     /** [FileLocks.exclusive] with its lock files in the cache, as [RialtoLock] keeps them. */
     private fun <T> exclusive(
         file: Path,
+        timeout: Duration = FileLocks.TIMEOUT,
         action: () -> T,
-    ): T = FileLocks.exclusive(file, RialtoCache.locks(), action)
+    ): T = FileLocks.exclusive(file, RialtoCache.locks(), timeout, action)
 
     private companion object {
         val A = sha256("a".toByteArray())
@@ -303,13 +305,15 @@ class RialtoLockTest {
     }
 
     @Test
-    fun `a cache that cannot be written leaves the atomic rename as the only protection`() {
+    fun `a cache that cannot be written fails the change instead of risking another process`() {
         // given
         val notADirectory = work.resolve("cache").createFile()
         System.setProperty("rialto.cache", notADirectory.toString())
 
         // expect
-        assertThat(exclusive(file) { "ran" }).isEqualTo("ran")
+        assertThatThrownBy { exclusive(file) { "ran" } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageContaining("cannot create a lock file in")
     }
 
     @Test
@@ -348,21 +352,14 @@ class RialtoLockTest {
 
     @Test
     fun `a lock another run holds too long is given up with a timeout`() {
-        // given
-        val original = FileLocks.timeout
-        FileLocks.timeout = Duration.ofMillis(100)
-        try {
-            FileChannel.open(lockFileOf(file), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                channel.lock().use {
-                    // expect
-                    assertThatThrownBy {
-                        CompletableFuture.supplyAsync { exclusive(file) { "ran" } }.join()
-                    }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
-                        .hasMessageContaining("another run held it for more than 0 s")
-                }
+        FileChannel.open(lockFileOf(file), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use {
+                // expect
+                assertThatThrownBy {
+                    CompletableFuture.supplyAsync { exclusive(file, Duration.ofMillis(100)) { "ran" } }.join()
+                }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
+                    .hasMessageContaining("another run held it for more than 0 s")
             }
-        } finally {
-            FileLocks.timeout = original
         }
     }
 
@@ -414,7 +411,6 @@ class RialtoLockTest {
     @Test
     fun `a thread of this process that holds a lock too long is given up with a timeout`() {
         // given
-        val original = FileLocks.timeout
         val release = CountDownLatch(1)
         val holding = CountDownLatch(1)
         val holder =
@@ -427,15 +423,15 @@ class RialtoLockTest {
             }
 
         holding.await()
-        FileLocks.timeout = Duration.ofMillis(100)
 
         // expect
         try {
             assertThatThrownBy {
-                CompletableFuture.supplyAsync { exclusive(file) { "ran" } }.get(5, TimeUnit.SECONDS)
+                CompletableFuture
+                    .supplyAsync { exclusive(file, Duration.ofMillis(100)) { "ran" } }
+                    .get(5, TimeUnit.SECONDS)
             }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
         } finally {
-            FileLocks.timeout = original
             release.countDown()
         }
 

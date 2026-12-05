@@ -29,11 +29,11 @@ internal fun Contract.authReferences(): List<Reference> =
         }
 
         auth.scopes.forEach { (scope, declaration) ->
-            external(declaration.scheme, at / Keys.SCOPES / scope / Keys.SCHEME)
+            external(declaration.scheme, at / Keys.SCOPES / scope / Keys.SCHEME, SourceUse.OPENAPI)
         }
 
         auth.apiKeys.forEach { (key, declaration) ->
-            external(declaration.scheme, at / Keys.API_KEYS / key / Keys.SCHEME)
+            external(declaration.scheme, at / Keys.API_KEYS / key / Keys.SCHEME, SourceUse.OPENAPI)
         }
     }
 
