@@ -37,8 +37,9 @@ internal class RemoteSession(
     private val contractFile: Path,
     private val mode: RemoteMode,
     private val diagnostics: Diagnostics,
+    private val access: RemoteAccess,
 ) {
-    private val rialtoLock = RialtoLock.of(contractFile)
+    private val rialtoLock = RialtoLock.of(contractFile, access.lockTimeout)
     private val lockFile = rialtoLock.file
     private val lockName = lockFile.fileName.toString()
 
@@ -124,14 +125,23 @@ internal class RemoteSession(
             return rejectChanged(source)
         }
 
-        accepted[source.url] = hash
-        return RialtoCache.store(hash, source.name, body)
+        return try {
+            RialtoCache.store(hash, source.name, body).also { accepted[source.url] = hash }
+        } catch (e: IOException) {
+            diagnostics.error(
+                code = Code.REMOTE_UNAVAILABLE,
+                message = "Cannot store ${source.url} in the cache: ${e.message}",
+                location = source.location,
+                hint = "Make the cache writable, or point rialto.cache or RIALTO_CACHE at another directory",
+            )
+            null
+        }
     }
 
     /** The body of [source], or null when it cannot be fetched (RIALTO-S003). */
     private fun fetchBody(source: Remote): ByteArray? =
         try {
-            RemoteSources.fetch(URI.create(source.url))
+            access.fetch(URI.create(source.url))
         } catch (e: Exception) {
             diagnostics.error(
                 code = Code.REMOTE_UNAVAILABLE,

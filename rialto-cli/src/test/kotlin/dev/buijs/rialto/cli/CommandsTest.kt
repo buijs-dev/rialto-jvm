@@ -18,7 +18,7 @@ import dev.buijs.rialto.core.diagnostics.Diagnostic
 import dev.buijs.rialto.core.diagnostics.Location
 import dev.buijs.rialto.core.diagnostics.Severity
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.sources.RemoteSources
+import dev.buijs.rialto.core.sources.RemoteAccess
 import dev.buijs.rialto.core.sources.RialtoCache
 import dev.buijs.rialto.core.utilities.sha256
 import dev.buijs.rialto.core.validation.ContractValidator
@@ -47,7 +47,7 @@ class CommandsTest {
     private fun run(vararg args: String): Triple<Int, String, String> {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val code = run(args.toList(), PrintStream(out), PrintStream(err))
+        val code = run(args.toList(), PrintStream(out), PrintStream(err), RemoteAccess(fetch = { fetch(it) }))
         return Triple(code, out.toString(), err.toString())
     }
 
@@ -118,7 +118,7 @@ class CommandsTest {
         mockkObject(ContractValidator)
         try {
             // given
-            every { ContractValidator.validate(any(), any()) } throws IllegalStateException("boom")
+            every { ContractValidator.validate(any(), any(), any()) } throws IllegalStateException("boom")
             val contract = contracts.resolve("valid/minimal.yaml").toString()
 
             // when
@@ -152,13 +152,13 @@ class CommandsTest {
     @TempDir
     lateinit var cache: Path
 
-    private val originalFetch = RemoteSources.fetch
+    /** What a remote source is served as: nothing, unless a test says otherwise. */
+    private var fetch: (URI) -> ByteArray = { error("offline") }
     private val url = "https://x.example/api.json"
     private val api = """{"openapi": "3.1.0", "paths": {}}"""
 
     @AfterEach
     fun tearDown() {
-        RemoteSources.fetch = originalFetch
         System.clearProperty("rialto.cache")
     }
 
@@ -247,7 +247,7 @@ class CommandsTest {
     ) {
         // given
         val contract = remote(work).toString()
-        RemoteSources.fetch = { error("offline") }
+        fetch = { error("offline") }
 
         // when
         val (code, _, err) = run("validate", "--offline", contract)
@@ -257,14 +257,14 @@ class CommandsTest {
         assertThat(err).contains("error[RIALTO-S003]").contains("cannot be fetched offline")
 
         // given
-        RemoteSources.fetch =
+        fetch =
             { uri: URI -> if (uri.toString() == url) api.toByteArray() else error("404") }
 
         // expect
         assertThat(run("validate", contract).first).isZero()
 
         // given
-        RemoteSources.fetch = { error("offline") }
+        fetch = { error("offline") }
 
         // expect
         assertThat(run("validate", "--offline", contract).first).isZero()
@@ -277,7 +277,7 @@ class CommandsTest {
     ) {
         // given
         val contract = remote(work)
-        RemoteSources.fetch = { api.toByteArray() }
+        fetch = { api.toByteArray() }
 
         // when
         val (code, out, _) = run("sources", "update", contract.toString())
@@ -289,7 +289,7 @@ class CommandsTest {
         assertThat(work.resolve("contract.rialto.lock").readText()).contains(url)
 
         // given
-        RemoteSources.fetch = { error("down") }
+        fetch = { error("down") }
 
         // when
         val (failed, failedOut, err) = run("sources", "update", contract.toString())

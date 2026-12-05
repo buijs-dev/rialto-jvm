@@ -28,7 +28,8 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature
 import tools.jackson.module.kotlin.kotlinModule
 
 /**
- * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.Contract] model, configured in one place.
+ * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.Contract] model, configured in
+ * one place.
  *
  * Every reader and writer in this package uses these, so a contract reads the same everywhere: in the
  * validator, the bundle and the lock of a contract.

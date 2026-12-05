@@ -26,6 +26,8 @@ import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.codePointOrder
 import tools.jackson.databind.JsonNode
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.math.BigInteger
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -40,7 +42,7 @@ sealed class LoadedSource {
     abstract val name: String
     abstract val file: Path
 
-    /** An OpenAPI or AsyncAPI document, addressed by JSON Pointer. */
+    /** An OpenAPI, AsyncAPI or JSON Schema document, addressed by JSON Pointer. */
     data class Document(
         override val name: String,
         override val file: Path,
@@ -167,16 +169,17 @@ class Sources(
         /**
          * Loads every source of [contract]. The ones that cannot be read are findings in [Sources.diagnostics],
          * which the caller hands on. A local path is relative to the contract; an `https` path is read through
-         * [RemoteSources] in the given [remote] mode; a SQL path with `*` reads all migrations it matches as one
-         * schema.
+         * [RemoteSources] in the given [remote] mode, through [access]; a SQL path with `*` reads all migrations it
+         * matches as one schema.
          */
         fun load(
             contract: Contract,
             contractDocument: LocatedDocument,
             remote: RemoteMode = RemoteMode.LOCKED,
+            access: RemoteAccess = RemoteAccess(),
         ): Sources {
             val diagnostics = Diagnostics()
-            val session = RemoteSession(contractDocument.file, remote, diagnostics)
+            val session = RemoteSession(contractDocument.file, remote, diagnostics, access)
             val loader = SourceLoader(contractDocument, session, diagnostics)
 
             val loaded = mutableMapOf<String, LoadedSource>()
@@ -218,22 +221,32 @@ private class SourceLoader(
         }
     }
 
-    /** A service's migrations (K1.9): the schema is the result of all of them, in version order. */
+    /**
+     * A service's migrations (K1.9): the schema is the result of all of them, in version order. A directory or
+     * migration that cannot be read is a finding (`RIALTO-S001`), like any other source that cannot be read.
+     */
     private fun loadMigrations(
         name: String,
         source: Source,
         location: Location,
-    ): LoadedSource? {
-        val files = migrations(base, source.path)
-        return if (files.isEmpty()) {
-            unreadable("Source '$name' matches no migration: ${source.path}", location)
+    ): LoadedSource? =
+        try {
+            val files = migrations(base, source.path)
+            if (files.isEmpty()) {
+                unreadable("Source '$name' matches no migration: ${source.path}", location)
+                null
+            } else {
+                // One statement never spans two files.
+                val sql = files.joinToString(";\n") { it.readText() }
+                LoadedSource.Sql(name, files.first().parent, SqlSchema.read(sql))
+            }
+        } catch (e: IOException) {
+            unreadable("Source '$name' cannot be read: ${e.message}", location)
             null
-        } else {
-            // One statement never spans two files.
-            val sql = files.joinToString(";\n") { it.readText() }
-            LoadedSource.Sql(name, files.first().parent, SqlSchema.read(sql))
+        } catch (e: UncheckedIOException) {
+            unreadable("Source '$name' cannot be read: ${e.message}", location)
+            null
         }
-    }
 
     /** The file of [source]: the cached copy of a remote source, or the local file; null when a remote one failed. */
     private fun fileOf(

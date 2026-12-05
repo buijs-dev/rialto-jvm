@@ -30,10 +30,27 @@ internal class PropertyPathChecks(
     private val contract = context.contract
     private val lookup = ContractTypes(contract)
 
-    /** Each path of a projection resolves on its source; the list form is located by index, the map form by name. */
+    /**
+     * Each path of a projection resolves on its source; the list form is located by index, the map form by name. A
+     * projection whose sources lead back to itself has no properties at all (K1.2).
+     */
     fun projections() {
         contract.types.forEach { (name, type) ->
-            if (type !is TypeDecl.Projection || lookup.propertiesOf(type.source) == null) {
+            if (type !is TypeDecl.Projection) {
+                return@forEach
+            }
+
+            if (lookup.circularSource(name)) {
+                context.error(
+                    code = Code.UNRESOLVED_REFERENCE,
+                    message =
+                        "The sources of '$name' go round in a circle from '${type.source}', so it has no properties",
+                    pointer = Pointer.of(Keys.TYPES, name, Keys.SOURCE).text,
+                )
+                return@forEach
+            }
+
+            if (lookup.propertiesOf(type.source) == null) {
                 return@forEach
             }
 

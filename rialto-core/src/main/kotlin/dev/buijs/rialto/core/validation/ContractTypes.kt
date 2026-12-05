@@ -36,6 +36,24 @@ internal class ContractTypes(
     fun propertiesOf(name: String): Map<String, Property>? = propertiesOf(name, open = emptySet())
 
     /**
+     * Whether following the source of the projection [name], and that of its source, goes round in a circle. The
+     * source of a projection is a type (K1.2), so the way only leads through projections.
+     */
+    fun circularSource(name: String): Boolean {
+        val seen = mutableSetOf<String>()
+        var current: String? = name
+        while (current != null) {
+            if (!seen.add(current)) {
+                return true
+            }
+
+            current = (contract.types[current] as? TypeDecl.Projection)?.source
+        }
+
+        return false
+    }
+
+    /**
      * [open] holds what is being looked up, so that a circle ends where it meets itself: a projection or shape by
      * its name while its source is followed, and a projection property as `Type.property` while its path is
      * resolved.
@@ -97,7 +115,8 @@ internal class ContractTypes(
      * The property [property] of the type [owner]. For a projection it resolves the path of that property only, not
      * of every property: a path may pass through a type that refers back to the projection (`parent.id`, where
      * `parent` is the projection itself), and only a property whose path leads back to that same property is a
-     * circle.
+     * circle. A projection property is nullable when its path can end in null: `address.city` through a nullable
+     * `address` is.
      */
     private fun propertyOf(
         owner: String,
@@ -113,14 +132,40 @@ internal class ContractTypes(
         return if (key in open) {
             null
         } else {
-            resolve(projection.source, path, crossed = false, open + key)?.property
+            resolve(projection.source, path, crossed = false, nullable = false, open + key)?.let { resolved ->
+                resolved.property.copy(nullable = resolved.nullable)
+            }
         }
     }
+
+    /**
+     * The scalar [type] stands for: a scalar itself, or the scalar a value object wraps. Null for any other type,
+     * also for a collection, and for a `wraps` that is no scalar (K2.12 reports it).
+     */
+    fun scalarOf(type: TypeExpression): TypeExpression.Scalar? =
+        when (type) {
+            is TypeExpression.Scalar -> {
+                type
+            }
+            is TypeExpression.Named -> {
+                val wraps = (contract.types[type.name] as? TypeDecl.Value)?.wraps
+                wraps?.let { TypeExpression.parse(it) as? TypeExpression.Scalar }
+            }
+            else -> {
+                null
+            }
+        }
+
+    /** The declaration of the named type [type] is, or null for a scalar, a collection or an unknown name. */
+    fun declarationOf(type: TypeExpression): TypeDecl? =
+        (type as? TypeExpression.Named)?.let { contract.types[it.name] }
 
     /** A resolved property path: its final property and whether it crossed a collection. */
     data class ResolvedPath(
         val property: Property,
         val crossesCollection: Boolean,
+        /** Whether a property on the path is nullable, the last one included: then the path can end in null. */
+        val nullable: Boolean,
     )
 
     /**
@@ -130,15 +175,17 @@ internal class ContractTypes(
     fun resolvePath(
         root: String,
         path: String,
-    ): ResolvedPath? = resolve(root, path, crossed = false, open = emptySet())
+    ): ResolvedPath? = resolve(root, path, crossed = false, nullable = false, open = emptySet())
 
     private fun resolve(
         owner: String,
         path: String,
         crossed: Boolean,
+        nullable: Boolean,
         open: Set<String>,
     ): ResolvedPath? {
         val property = propertyOf(owner, path.substringBefore('.'), open) ?: return null
+        val canBeNull = nullable || property.nullable
         val expression = TypeExpression.parse(property.type) ?: return null
         val element =
             when (expression) {
@@ -149,11 +196,11 @@ internal class ContractTypes(
 
         val crosses = crossed || element != expression
         if ('.' !in path) {
-            return ResolvedPath(property, crosses)
+            return ResolvedPath(property, crosses, canBeNull)
         }
 
         // A scalar has no properties: a further segment does not resolve.
         val next = (element as? TypeExpression.Named)?.name ?: return null
-        return resolve(next, path.substringAfter('.'), crosses, open)
+        return resolve(next, path.substringAfter('.'), crosses, canBeNull, open)
     }
 }

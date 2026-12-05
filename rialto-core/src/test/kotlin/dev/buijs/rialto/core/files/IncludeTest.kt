@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 
@@ -391,6 +392,22 @@ class IncludeTest {
         assertThat(types).containsExactly("Thing")
         assertThat(bundled.at("/sources/api/path").asString()).isEqualTo("../../api.json")
         assertThat(bundled.at("/sources/remote/path").asString()).isEqualTo("https://x.example/api.json")
+    }
+
+    @Test
+    fun `bundle writes JSON to a file whose name ends in json, so it reads back the same`() {
+        // given
+        write("$ROOT$THING")
+        val output = work.resolve("copy.rialto.json")
+
+        // when
+        val outcome = ContractFiles.bundle(contract, output)
+
+        // then
+        assertThat(outcome).isEqualTo(Outcome.Ok(output))
+        assertThat(output.readText()).startsWith("{")
+        assertThat(LocatedDocument.read(output).root).isEqualTo(LocatedDocument.read(contract).root)
+        assertThat(ContractValidator.validate(output)).isInstanceOf(Outcome.Ok::class.java)
     }
 
     @Test

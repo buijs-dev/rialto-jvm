@@ -1,0 +1,202 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.core.validation.domain
+
+import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.model.Property
+import dev.buijs.rialto.core.validation.format.contractOf
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.TestFactory
+
+/** [DefaultValues]: whether a default fits the type and the constraints of its property (D3.1). */
+class DefaultValuesTest {
+    private val values =
+        DefaultValues(
+            contract = contractOf(
+                sections = """
+                types:
+                  Status: {kind: enum, members: [open, closed]}
+                  Code: {kind: value, wraps: int32}
+                  Price: {kind: value, wraps: 'decimal(5,2)'}
+                  Open: {kind: enum, extensible: true, members: [known]}
+                  Point: {kind: value, properties: {x: {type: int32}, label: {type: string, nullable: true}}}
+                  Thing: {kind: entity, identity: [id], properties: {id: {type: uuid}, owner: {type: Thing, relation: reference, nullable: true}}}
+                  Labelled: {kind: entity, identity: [id], properties: {id: {type: uuid}, note: {type: string, default: {value: x, phase: decode}}}}
+                  Shape: {kind: union, discriminator: kind, variants: {point: Point, thing: Thing}}
+                  PointView: {kind: projection, source: Point, properties: [x]}
+                  Circle: {kind: projection, source: Round, properties: [a]}
+                  Round: {kind: projection, source: Circle, properties: [a]}
+                """,
+            ),
+        )
+
+    /** A property of [type] with the [constraints], given as the inside of a YAML flow mapping. */
+    private fun property(
+        type: String,
+        constraints: String = "",
+    ): Property =
+        ContractMapper.json.treeToValue(
+            ContractMapper.yaml.readTree("{type: '$type'$constraints}"),
+            Property::class.java,
+        )
+
+    /** Each case: the type, its constraints, a default in JSON, and why it does not fit, or null when it fits. */
+    private val cases =
+        listOf(
+            Triple("string", ", nullable: true", "null") to null,
+            Triple("string", "", "null") to "null, but the property is not nullable",
+            Triple("boolean", "", "true") to null,
+            Triple("boolean", "", "1") to "1 is not a boolean",
+            Triple("int32", "", "2147483648") to "2147483648 is not a int32",
+            Triple("int64", "", "2147483648") to null,
+            Triple("int64", "", "1.5") to "1.5 is not a int64",
+            Triple("int64", "", "9223372036854775808") to "9223372036854775808 is not a int64",
+            Triple("float64", "", "1.5") to null,
+            Triple("float64", "", "1e1000") to "the number is too large for a float64",
+            Triple("decimal", "", "-1e1000") to "the number is too large for a decimal",
+            Triple("uuid", "", "\"1b4e28ba-2fa1-11d2-883f-0016d3cca427\"") to null,
+            Triple("uuid", "", "\"1B4E28BA-2FA1-11D2-883F-0016D3CCA427\"") to null,
+            Triple("uuid", "", "\"1-1-1-1-1\"") to "'1-1-1-1-1' is not a uuid",
+            Triple("uuid", "", "\"nope\"") to "'nope' is not a uuid",
+            Triple("date", "", "\"2026-01-31\"") to null,
+            Triple("date", "", "20260131") to "20260131 is not a date",
+            Triple("time", "", "\"10:15:30\"") to null,
+            Triple("localDateTime", "", "\"2026-01-31T10:15:30\"") to null,
+            Triple("instant", "", "\"2026-01-31T10:15:30Z\"") to null,
+            // K2.3: an instant is written in UTC with Z.
+            Triple("instant", "", "\"2026-01-31T10:15:30+01:00\"") to "'2026-01-31T10:15:30+01:00' is not a instant",
+            Triple("instant", "", "\"nope\"") to "'nope' is not a instant",
+            Triple("offsetDateTime", "", "\"2026-01-31T10:15:30+01:00\"") to null,
+            Triple("zonedDateTime", "", "\"2026-01-31T10:15:30+01:00[Europe/Amsterdam]\"") to null,
+            Triple("duration", "", "\"PT1H\"") to null,
+            Triple("period", "", "\"P1D\"") to null,
+            Triple("bytes", "", "\"aGk=\"") to null,
+            Triple("bytes", "", "\"%%\"") to "'%%' is not a bytes",
+            Triple("json", "", "{}") to null,
+            Triple("binary", "", "\"x\"") to "'x' is not a binary",
+            Triple("decimal", "", "\"12.345\"") to null,
+            Triple("decimal(5,2)", "", "123.45") to null,
+            Triple("decimal(5,2)", "", "\"123.450\"") to null,
+            Triple("decimal(5,2)", "", "1.234") to "1.234 is not a decimal",
+            Triple("decimal(5,2)", "", "1234.5") to "1234.5 is not a decimal",
+            Triple("decimal(5,2)", "", "\"x\"") to "'x' is not a decimal",
+            Triple("decimal(5,2)", "", "true") to "true is not a decimal",
+            // Zero has no digits before the point.
+            Triple("decimal(2,2)", "", "0") to null,
+            Triple("decimal(2,2)", "", "\"0.00\"") to null,
+            Triple("decimal(2,2)", "", "1") to "1 is not a decimal",
+            // A decimal written as a string meets the numeric constraints too, also through a wrapper.
+            Triple("decimal(5,2)", ", maximum: 10", "\"999\"") to "999 is above the maximum",
+            Triple("decimal(5,2)", ", multipleOf: 2", "\"3\"") to "3 is not a multiple of 2",
+            Triple("Price", ", minimum: 1", "\"0.5\"") to "0.5 is below the minimum",
+            Triple("string", ", maxLength: 3, maximum: 10", "\"999\"") to null,
+            Triple("Status", "", "\"open\"") to null,
+            Triple("Status", "", "\"draft\"") to "'draft' is not a member of 'Status'",
+            Triple("Status", "", "1") to "1 is not a member of 'Status'",
+            Triple("Code", "", "7") to null,
+            Triple("Code", "", "\"7\"") to "'7' is not a int32",
+            Triple("Point", "", "{\"x\": 1}") to null,
+            Triple("Point", "", "1") to "1 is not an object of 'Point'",
+            // D3.1: the default of an enum property is one of its members, also of an extensible enum.
+            Triple("Open", "", "\"known\"") to null,
+            Triple("Open", "", "\"other\"") to "'other' is not a member of 'Open'",
+            // A structured value fits property by property; a nullable property or one with a default may be left out.
+            Triple("Point", "", "{\"x\": \"zero\"}") to "'x' of 'Point': 'zero' is not a int32",
+            Triple("Point", "", "{\"x\": 1, \"y\": 2}") to "'y' is not a property of 'Point'",
+            Triple("Point", "", "{}") to "'x' of 'Point' is missing",
+            Triple("Point", "", "{\"x\": 1, \"label\": null}") to null,
+            Triple("Labelled", "", "{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\"}") to null,
+            // A reference is written as the identity of its target, which is not looked into.
+            Triple("Thing", "", "{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\", \"owner\": 1}") to null,
+            Triple("Thing", "", "{}") to "'id' of 'Thing' is missing",
+            // A union value is one of the variant its discriminator names.
+            Triple("Shape", "", "{\"kind\": \"point\", \"x\": 1}") to null,
+            Triple("Shape", "", "{\"kind\": \"circle\", \"x\": 1}") to
+                "{\"kind\":\"circle\",\"x\":1} names no variant of 'Shape' in 'kind'",
+            Triple("Shape", "", "{\"kind\": 1}") to "{\"kind\":1} names no variant of 'Shape' in 'kind'",
+            Triple("Shape", "", "{\"kind\": \"point\"}") to "'x' of 'Point' is missing",
+            Triple("Shape", "", "[]") to "[] names no variant of 'Shape' in 'kind'",
+            // A projection has the properties its paths end in; one that goes round in a circle has none.
+            Triple("PointView", "", "{\"x\": 1}") to null,
+            Triple("PointView", "", "{\"x\": \"a\"}") to "'x' of 'PointView': 'a' is not a int32",
+            Triple("Circle", "", "{}") to null,
+            Triple("list<int32>", "", "[1, 2]") to null,
+            Triple("list<int32>", "", "{}") to "{} is not a list",
+            Triple("list<int32>", "", "[null]") to "null, but the elements are not nullable",
+            Triple("list<int32?>", "", "[null]") to null,
+            Triple("set<string>", "", "[\"a\", 1]") to "1 is not a string",
+            // The elements of a set differ: of an entity, its identity.
+            Triple("set<string>", "", "[\"a\", \"a\"]") to "it has two equal items",
+            Triple("set<string>", "", "[\"a\", \"b\"]") to null,
+            Triple("map<string, int32>", "", "{\"a\": 1}") to null,
+            Triple("map<string, int32>", "", "[]") to "[] is not a map",
+            Triple("map<string, int32>", "", "1") to "1 is not a map",
+            // A key is written as its string form, and fits the key type.
+            Triple("map<int32, string>", "", "{\"7\": \"a\"}") to null,
+            Triple("map<int32, string>", "", "{\"07\": \"a\"}") to "the key '07' does not fit the key type",
+            Triple("map<int32, string>", "", "{\"x\": \"a\"}") to "the key 'x' does not fit the key type",
+            Triple("map<int64, string>", "", "{\"9223372036854775807\": \"a\"}") to null,
+            Triple("map<int64, string>", "", "{\"x\": \"a\"}") to "the key 'x' does not fit the key type",
+            Triple("map<uuid, string>", "", "{\"nope\": \"a\"}") to "the key 'nope' does not fit the key type",
+            Triple("map<Status, string>", "", "{\"open\": \"a\"}") to null,
+            Triple("map<Status, string>", "", "{\"draft\": \"a\"}") to "the key 'draft' does not fit the key type",
+            Triple("map<string, int32?>", "", "{\"a\": null}") to null,
+            Triple("string", ", minLength: 2", "\"a\"") to "'a' is shorter than minLength",
+            Triple("string", ", maxLength: 2", "\"abc\"") to "'abc' is longer than maxLength",
+            Triple("string", ", minLength: 1, maxLength: 2", "\"ab\"") to null,
+            Triple("string", ", pattern: '^a'", "\"ba\"") to "'ba' does not match the pattern",
+            Triple("string", ", pattern: '^a'", "\"ab\"") to null,
+            // ECMA-262: \d is a digit, and a pattern matches anywhere in the text.
+            Triple("string", ", pattern: '\\d{2}'", "\"a12\"") to null,
+            Triple("int32", ", minimum: 2", "1") to "1 is below the minimum",
+            Triple("int32", ", maximum: 2", "3") to "3 is above the maximum",
+            Triple("int32", ", exclusiveMinimum: 2", "2") to "2 is not above the exclusiveMinimum",
+            Triple("int32", ", exclusiveMaximum: 2", "2") to "2 is not below the exclusiveMaximum",
+            Triple("int32", ", multipleOf: 2", "3") to "3 is not a multiple of 2",
+            // Bounds are exact: no rounding through a binary floating point number.
+            Triple("int64", ", minimum: 9007199254740993", "9007199254740992") to
+                "9007199254740992 is below the minimum",
+            Triple("decimal", ", multipleOf: 0.1", "0.3") to null,
+            Triple("int32", ", minimum: 1, maximum: 3, exclusiveMinimum: 0, exclusiveMaximum: 4, multipleOf: 2", "2")
+                to null,
+            Triple("list<int32>", ", minItems: 2", "[1]") to "it has fewer items than minItems",
+            Triple("list<int32>", ", maxItems: 1", "[1, 2]") to "it has more items than maxItems",
+            Triple("list<int32>", ", uniqueItems: true", "[1, 1]") to "it has two equal items",
+            Triple("list<int32>", ", minItems: 1, maxItems: 2, uniqueItems: true", "[1, 2]") to null,
+            // Two entities are equal when their identities are (D3.8).
+            Triple("list<Labelled>", ", uniqueItems: true", SAME_IDENTITY) to "it has two equal items",
+            Triple("Point", ", minLength: 1", "{\"x\": 1}") to null,
+        )
+
+    @TestFactory
+    fun `a default fits its type and constraints, or the finding says why not`() =
+        cases.map { (case, expected) ->
+            val (type, constraints, json) = case
+            DynamicTest.dynamicTest("$type$constraints: $json") {
+                // when
+                val misfit = values.misfit(ContractMapper.json.readTree(json), property(type, constraints))
+
+                // then
+                assertThat(misfit).isEqualTo(expected)
+            }
+        }
+
+    private companion object {
+        /** Two entities with the same identity and different notes. */
+        private const val SAME_IDENTITY =
+            "[{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\", \"note\": \"a\"}, " +
+                "{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\", \"note\": \"b\"}]"
+    }
+}

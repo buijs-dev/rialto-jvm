@@ -22,13 +22,17 @@ import dev.buijs.rialto.core.document.ContractMapper
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.treeToValue
+import java.math.BigDecimal
 
-enum class Relation {
+/** The `relation` of a property (D3.9); [label] as written in the contract. */
+enum class Relation(
+    val label: String,
+) {
     @JsonProperty(Values.OWNED)
-    OWNED,
+    OWNED(Values.OWNED),
 
     @JsonProperty(Values.REFERENCE)
-    REFERENCE,
+    REFERENCE(Values.REFERENCE),
 }
 
 enum class DefaultPhase {
@@ -43,7 +47,8 @@ enum class DefaultPhase {
 }
 
 data class Default(
-    val value: JsonNode?,
+    /** The value; a JSON `null` is a null node. */
+    val value: JsonNode,
     val phase: DefaultPhase,
 )
 
@@ -57,11 +62,11 @@ data class Property(
     val nullable: Boolean = false,
     val minLength: Int? = null,
     val maxLength: Int? = null,
-    val minimum: Double? = null,
-    val maximum: Double? = null,
-    val exclusiveMinimum: Double? = null,
-    val exclusiveMaximum: Double? = null,
-    val multipleOf: Double? = null,
+    val minimum: BigDecimal? = null,
+    val maximum: BigDecimal? = null,
+    val exclusiveMinimum: BigDecimal? = null,
+    val exclusiveMaximum: BigDecimal? = null,
+    val multipleOf: BigDecimal? = null,
     val minItems: Int? = null,
     val maxItems: Int? = null,
 
@@ -360,11 +365,11 @@ data class ShapeProperty(
     val shape: String? = null,
     val minLength: Int? = null,
     val maxLength: Int? = null,
-    val minimum: Double? = null,
-    val maximum: Double? = null,
-    val exclusiveMinimum: Double? = null,
-    val exclusiveMaximum: Double? = null,
-    val multipleOf: Double? = null,
+    val minimum: BigDecimal? = null,
+    val maximum: BigDecimal? = null,
+    val exclusiveMinimum: BigDecimal? = null,
+    val exclusiveMaximum: BigDecimal? = null,
+    val multipleOf: BigDecimal? = null,
     val minItems: Int? = null,
     val maxItems: Int? = null,
 

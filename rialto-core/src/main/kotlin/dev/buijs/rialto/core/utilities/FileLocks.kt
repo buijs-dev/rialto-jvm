@@ -47,20 +47,21 @@ internal object FileLocks {
     /** The locks the current thread holds, by real path. */
     private val heldByThread = ThreadLocal.withInitial { mutableSetOf<Path>() }
 
-    /** How long [exclusive] waits for a lock another run holds; replaceable in tests. */
-    var timeout: Duration = Duration.ofSeconds(60)
+    /** How long [exclusive] waits by default for a lock another run holds. */
+    val TIMEOUT: Duration = Duration.ofSeconds(60)
 
-    /** Another run held a lock longer than [timeout]. */
+    /** Another run held a lock longer than the timeout of [exclusive]. */
     class Timeout(
         message: String,
     ) : IOException(message)
 
     /**
-     * Runs [action] holding the lock of [file]: first the lock of this process, then its lock file in [locks].
-     * When [locks] cannot be written, only threads of this process take turns. The wait for other threads and other
-     * processes together is bounded by [timeout].
+     * Runs [action] holding the lock of [file]: first the lock of this process, then its lock file in [locks]. The
+     * wait for other threads and other processes together is bounded by [timeout].
      *
-     * Throws [Timeout] when another run holds the lock longer than that, and [IllegalStateException] when this
+     * Throws an [IOException] when the lock file cannot be created in [locks]: without it another process could
+     * change [file] at the same time, so [action] does not run. Throws [Timeout] when another run holds the lock
+     * longer than [timeout], and [IllegalStateException] when this
      * thread already holds it: a change nested in another change of the same file would be overwritten by it.
      * Throws [InterruptedException] when the thread is interrupted while it waits, without taking the lock.
      * Whatever [action] throws passes through, after the lock is released.
@@ -68,6 +69,7 @@ internal object FileLocks {
     fun <T> exclusive(
         file: Path,
         locks: Path,
+        timeout: Duration,
         action: () -> T,
     ): T {
         val key = realPath(file)
@@ -77,12 +79,14 @@ internal object FileLocks {
             val deadline = System.nanoTime() + timeout.toNanos()
             val threadLock = inProcess.computeIfAbsent(key) { ReentrantLock() }
             if (!threadLock.tryLock(deadline - System.nanoTime(), NANOSECONDS)) {
-                throw timedOut()
+                throw timedOut(timeout)
             }
 
             try {
-                val channel = openLockFile(key, locks) ?: return action()
-                return channel.use { acquire(it, deadline).use { action() } }
+                return openLockFile(key, locks).use { channel ->
+                    val lock = acquire(channel, deadline) ?: throw timedOut(timeout)
+                    lock.use { action() }
+                }
             } finally {
                 threadLock.unlock()
             }
@@ -91,16 +95,18 @@ internal object FileLocks {
         }
     }
 
-    /** The lock file in [locks] of the file at [realPath], opened for writing; null when [locks] cannot be written. */
+    /**
+     * The lock file in [locks] of the file at [realPath], opened for writing; throws when [locks] cannot be written.
+     */
     private fun openLockFile(
         realPath: Path,
         locks: Path,
-    ): FileChannel? =
+    ): FileChannel =
         try {
             val name = sha256(realPath.toString().toByteArray()) + ".lck"
             FileChannel.open(locks.createDirectories().resolve(name), CREATE, WRITE)
-        } catch (_: IOException) {
-            null
+        } catch (e: IOException) {
+            throw IOException("cannot create a lock file in $locks: ${e.message}", e)
         }
 
     /**
@@ -119,12 +125,13 @@ internal object FileLocks {
 
     /**
      * Takes the lock on [channel], trying again a moment later while another run holds it: another process, or
-     * another class loader in this JVM (a second plugin class path). Gives up at [deadline], in [System.nanoTime].
+     * another class loader in this JVM (a second plugin class path). Gives up at [deadline], in [System.nanoTime],
+     * with null.
      */
     private fun acquire(
         channel: FileChannel,
         deadline: Long,
-    ): FileLock {
+    ): FileLock? {
         while (true) {
             val lock =
                 try {
@@ -138,13 +145,13 @@ internal object FileLocks {
             }
 
             if (System.nanoTime() >= deadline) {
-                throw timedOut()
+                return null
             }
 
             Thread.sleep(RETRY_MILLIS)
         }
     }
 
-    private fun timedOut() = Timeout("another run held it for more than ${timeout.toSeconds()} s")
+    private fun timedOut(timeout: Duration) = Timeout("another run held it for more than ${timeout.toSeconds()} s")
 
 }
