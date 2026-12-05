@@ -18,6 +18,7 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * Checks that the properties a projection or shape takes exist on its source (K1.2, `RIALTO-K004`). Unlike a
@@ -30,22 +31,48 @@ internal class PropertyPathChecks(
     private val contract = context.contract
     private val lookup = ContractTypes(contract)
 
-    /** Each path of a projection resolves on its source; the list form is located by index, the map form by name. */
+    /**
+     * Each path of a projection resolves on its source; the list form is located by index, the map form by name. A
+     * projection whose sources lead back to itself has no properties at all (K1.2).
+     */
     fun projections() {
         contract.types.forEach { (name, type) ->
-            if (type !is TypeDecl.Projection || lookup.propertiesOf(type.source) == null) {
-                return@forEach
+            if (type is TypeDecl.Projection) {
+                projection(name, type)
             }
+        }
+    }
 
-            val at = Pointer.of(Keys.TYPES, name, Keys.PROPERTIES)
-            type.paths.entries.forEachIndexed { index, (property, path) ->
-                if (lookup.resolvePath(type.source, path) == null) {
-                    context.error(
-                        code = Code.UNRESOLVED_REFERENCE,
-                        message = "'$path' is not a property of '${type.source}'",
-                        pointer = (at / if (type.listed) index else property).text,
-                    )
-                }
+    private fun projection(
+        name: String,
+        type: TypeDecl.Projection,
+    ) {
+        if (lookup.circularSource(name)) {
+            context.error(
+                code = Code.UNRESOLVED_REFERENCE,
+                message = "The sources of '$name' go round in a circle from '${type.source}', so it has no properties",
+                pointer = Pointer.of(Keys.TYPES, name, Keys.SOURCE).text,
+            )
+            return
+        }
+
+        if (lookup.propertiesOf(type.source) != null) {
+            paths(Pointer.of(Keys.TYPES, name, Keys.PROPERTIES), type)
+        }
+    }
+
+    /** Each path of [type] resolves on its source. */
+    private fun paths(
+        at: Pointer,
+        type: TypeDecl.Projection,
+    ) {
+        type.paths.entries.forEachIndexed { index, (property, path) ->
+            if (lookup.resolvePath(type.source, path) == null) {
+                context.error(
+                    code = Code.UNRESOLVED_REFERENCE,
+                    message = "'$path' is not a property of '${type.source}'",
+                    pointer = (at / if (type.listed) index else property).text,
+                )
             }
         }
     }

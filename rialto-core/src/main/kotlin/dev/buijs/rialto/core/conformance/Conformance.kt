@@ -165,7 +165,10 @@ object Conformance {
             .sortedBy { it.name }
     }
 
-    /** [command] with its program as an absolute path when it is a relative path to a file: every run has its own directory. */
+    /**
+     * [command] with its program as an absolute path when it is a relative path to a file: every run has its own
+     * directory.
+     */
     private fun withAbsoluteProgram(command: List<String>): List<String> {
         val program = Path.of(command.first())
         if ("/" !in command.first() || !program.exists()) {

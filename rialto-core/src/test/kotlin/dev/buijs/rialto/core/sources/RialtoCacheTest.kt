@@ -18,6 +18,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeBytes
 
@@ -61,6 +62,20 @@ class RialtoCacheTest {
             assertThat(file).isEqualTo(cache.resolve("sha256/$hash/api.json"))
             assertThat(file.readBytes()).isEqualTo(body)
             assertThat(RialtoCache.cached(hash, "api.json")).isEqualTo(file)
+        }
+    }
+
+    @Test
+    fun `a cached document that cannot be read is not found, so it is fetched again`() {
+        // given
+        val hash = sha256("{}".toByteArray())
+
+        inCache {
+            // when: a directory where the document should be
+            cache.resolve("sha256/$hash/api.json").createDirectories()
+
+            // then
+            assertThat(RialtoCache.cached(hash, "api.json")).isNull()
         }
     }
 

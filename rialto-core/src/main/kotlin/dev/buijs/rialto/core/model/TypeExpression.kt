@@ -14,12 +14,12 @@
 package dev.buijs.rialto.core.model
 
 /**
- * A parsed type expression of the contract format, such as `decimal(8,3)` or `list<string?>` (K2.1).
+ * A parsed type expression of the contract format, such as `decimal(8,3)` or `list<string?>` (K2.12).
  *
  * In the document the `type` of a property is a plain string, which the JSON Schema cannot check. This class is
- * the one parser of that small language: [FormatChecks][dev.buijs.rialto.core.validation.FormatChecks] uses it to reject invalid types and find the named types
- * they refer to, and checks and generators use [Property.typeExpression] to reason about a type instead of
- * taking the string apart themselves.
+ * the one parser of that small language: [FormatChecks][dev.buijs.rialto.core.validation.FormatChecks] uses it
+ * to reject invalid types and find the named types they refer to, and checks and generators use
+ * [Property.typeExpression] to reason about a type instead of taking the string apart themselves.
  */
 sealed class TypeExpression {
     /** A built-in type from [SCALARS]; only `decimal` carries a [precision] and [scale]. */
@@ -27,7 +27,36 @@ sealed class TypeExpression {
         val name: String,
         val precision: Int? = null,
         val scale: Int? = null,
-    ) : TypeExpression()
+    ) : TypeExpression() {
+        /** The names of the scalars, as a contract writes them (K2). */
+        companion object {
+            const val BOOLEAN = "boolean"
+            const val INT32 = "int32"
+            const val INT64 = "int64"
+            const val DECIMAL = "decimal"
+            const val FLOAT64 = "float64"
+            const val STRING = "string"
+            const val UUID = "uuid"
+            const val DATE = "date"
+            const val TIME = "time"
+            const val LOCAL_DATE_TIME = "localDateTime"
+            const val INSTANT = "instant"
+            const val OFFSET_DATE_TIME = "offsetDateTime"
+            const val ZONED_DATE_TIME = "zonedDateTime"
+            const val DURATION = "duration"
+            const val PERIOD = "period"
+            const val BYTES = "bytes"
+            const val JSON = "json"
+            const val BINARY = "binary"
+
+            /** The scalars that are numbers. */
+            val NUMERIC = setOf(INT32, INT64, DECIMAL, FLOAT64)
+
+            /** The scalars with an order (D3.7). */
+            val ORDERED =
+                NUMERIC + setOf(DATE, TIME, LOCAL_DATE_TIME, INSTANT, OFFSET_DATE_TIME, ZONED_DATE_TIME, DURATION)
+        }
+    }
 
     /** A type declared under `types` of the contract, by its name; whether it exists is checked elsewhere. */
     data class Named(
@@ -46,12 +75,25 @@ sealed class TypeExpression {
         val nullableElements: Boolean,
     ) : TypeExpression()
 
-    /** `map<K, V>`: the key is one of [MAP_KEYS] or an enum, the value any type, nullable with `?`. */
+    /**
+     * `map<K, V>`: the key is one of [MAP_KEYS] or a named type, which must be an enum (checked against the contract);
+     * the value any type, nullable with `?`.
+     */
     data class MapOf(
         val key: TypeExpression,
         val value: TypeExpression,
         val nullableValues: Boolean,
     ) : TypeExpression()
+
+    /** The type of one value: the element of a list or set, the value of a map, or this type itself. */
+    val single: TypeExpression
+        get() =
+            when (this) {
+                is ListOf -> element
+                is SetOf -> element
+                is MapOf -> value
+                else -> this
+            }
 
     /** The named types this expression refers to. */
     fun names(): List<String> =
@@ -64,38 +106,42 @@ sealed class TypeExpression {
         }
 
     companion object {
-        private val DECIMAL = Regex("""decimal\((\d+),(\d+)\)""")
+        /** `decimal(p,s)`, both written without leading zeros. */
+        private val DECIMAL = Regex("""decimal\((0|[1-9]\d*),(0|[1-9]\d*)\)""")
+
+        /** The largest precision of a `decimal(p,s)` (K2.12). */
+        const val MAX_PRECISION = 38
         private val NAME = Regex("[A-Z][A-Za-z0-9]*")
         private val COLLECTION = Regex("""(list|set|map)<(.+)>""")
 
         /** Scalars that can be the key of a map. */
-        val MAP_KEYS = setOf("string", "uuid", "int32", "int64", "date")
+        val MAP_KEYS = setOf(Scalar.STRING, Scalar.UUID, Scalar.INT32, Scalar.INT64, Scalar.DATE)
 
         /** The built-in types of the format (K2), which every generator maps onto a type of its language. */
         val SCALARS =
             setOf(
-                "boolean",
-                "int32",
-                "int64",
-                "decimal",
-                "float64",
-                "string",
-                "uuid",
-                "date",
-                "time",
-                "localDateTime",
-                "instant",
-                "offsetDateTime",
-                "zonedDateTime",
-                "duration",
-                "period",
-                "bytes",
-                "json",
-                "binary",
+                Scalar.BOOLEAN,
+                Scalar.INT32,
+                Scalar.INT64,
+                Scalar.DECIMAL,
+                Scalar.FLOAT64,
+                Scalar.STRING,
+                Scalar.UUID,
+                Scalar.DATE,
+                Scalar.TIME,
+                Scalar.LOCAL_DATE_TIME,
+                Scalar.INSTANT,
+                Scalar.OFFSET_DATE_TIME,
+                Scalar.ZONED_DATE_TIME,
+                Scalar.DURATION,
+                Scalar.PERIOD,
+                Scalar.BYTES,
+                Scalar.JSON,
+                Scalar.BINARY,
             )
 
         /**
-         * Parses [text], or returns null when it is not a valid type expression (K2.1, `RIALTO-K006`). Collections
+         * Parses [text], or returns null when it is not a valid type expression (K2.12, `RIALTO-K006`). Collections
          * do not nest: the element, key and value of a collection are a scalar or a named type. The text is taken
          * as written: no space around it or inside, except the one space a map may have after its comma.
          */
@@ -170,23 +216,18 @@ sealed class TypeExpression {
         }
 
         /**
-         * `decimal(p,s)` from a [match] of [DECIMAL]. Null when the scale is larger than the precision, or when
-         * either has more digits than an integer holds: the JSON Schema allows any number of digits there.
+         * `decimal(p,s)` from a [match] of [DECIMAL]. Null unless the precision is 1 to [MAX_PRECISION] and the scale
+         * 0 to the precision (K2.12). A number with more digits than an integer holds is out of range too: the type
+         * of a property is any string in the JSON Schema.
          */
         private fun parseDecimal(match: MatchResult): TypeExpression? {
             val (precisionText, scaleText) = match.destructured
-            val precision =
-                precisionText.toIntOrNull()
-                    ?: return null
-
-            val scale =
-                scaleText.toIntOrNull()
-                    ?: return null
-
-            return if (scale > precision) {
+            val precision = precisionText.toIntOrNull() ?: 0
+            val scale = scaleText.toIntOrNull() ?: Int.MAX_VALUE
+            return if (precision !in 1..MAX_PRECISION || scale > precision) {
                 null
             } else {
-                Scalar("decimal", precision, scale)
+                Scalar(Scalar.DECIMAL, precision, scale)
             }
         }
     }

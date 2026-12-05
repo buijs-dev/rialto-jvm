@@ -6,7 +6,8 @@ All notable changes for users of this project are documented in this file. The f
 
 ## [Unreleased]
 
-The first release, slice 0: the whole Rialto contract format 1.0.0, without the rules of the profiles.
+The first release, slices 0 and 1: the whole Rialto contract format 1.0.0, with the rules of the domain and mapping
+profiles.
 
 ### Requirements
 
@@ -25,8 +26,8 @@ The first release, slice 0: the whole Rialto contract format 1.0.0, without the 
   `RemoteSources.update`.
 - The checks, in order: the format version, the JSON Schema of the specification, the sources, then every reference
   (types, shapes, operations, events, views, and into sources), unique names and valid type expressions, also the
-  `context` of a view slot. An invalid type is `RIALTO-K006` at the property, a `binary` in a collection
-  `RIALTO-P021`.
+  `context` of a view slot. An invalid type is `RIALTO-K006` at the property, a `binary` in a collection or without
+  `maxSize` `RIALTO-P021`, and a projection whose sources go round in a circle `RIALTO-K004`.
 - A YAML contract or fragment with a tag beyond the core schema, an anchor, an alias or a key that is not a string is
   `RIALTO-K001` at its line (K1.11). OpenAPI and AsyncAPI sources may use all of YAML.
 - Fragments and migrations without a version are read in code point order, as the specification says.
@@ -38,24 +39,67 @@ The first release, slice 0: the whole Rialto contract format 1.0.0, without the 
   message, an optional hint and a location: file, line, column and JSON Pointer. The codes are the specification's. See
   [docs/diagnostics.md](docs/diagnostics.md).
 
+**Domain and mapping profiles** (`rialto-core`)
+
+- The rules of the domain profile: identities, union variants and discriminators, contradictory bounds and defaults,
+  property rules, relations and ownership, shape constraints and the coverage of create shapes (`RIALTO-P001`,
+  `P002`, `P012`, `P014`, `P038`, `P046` to `P049`).
+- The rules of the mapping profile: keys, `source` paths and coverage per direction, `version: stored`, path keys,
+  presence flags, and enum members and union variants that correspond only as declared (`RIALTO-P025`, `P039`,
+  `P050`).
+- They run when the format checks found no error; the mapping rules, which read the sources, also wait for every
+  source to load.
+- Defaults are checked against the declared type: a `decimal` written as a string meets the numeric bounds too, an
+  `instant` is in UTC with `Z`, a `zonedDateTime` names its zone (`…+01:00[Europe/Amsterdam]`), and an enum default
+  is a member, also of an extensible enum. A structured default
+  fits property by property, a union default through its discriminator; a set has no equal elements, map keys fit
+  the key type, and `uniqueItems` compares entities by identity. A number beyond binary64, such as `1e1000`, is no
+  default of any type. Numeric bounds and `multipleOf` are exact `BigDecimal` values in the model.
+- On a shape property `minItems` and `maxItems` apply to a `list` or a `set` only: on a `map`, which is a JSON
+  object, they are `RIALTO-P014`.
+- `pattern` is an ECMA-262 regular expression (joni): the JSON Schema rejects one that is not (`RIALTO-K002`), and
+  defaults are matched with the same engine.
+- A type of a known `kind` that fails the JSON Schema gets only the findings of its kind, not those of every other
+  kind.
+- A mapping side in an OpenAPI or AsyncAPI document is one of `#/components/schemas`, itself an object
+  (`RIALTO-S007`). A `$ref` a reference reaches that points at nothing is `RIALTO-S002`; a `$ref` in data, such as a
+  `default` or an `example`, is not followed. From JSON Schema 2019-09 on the keywords next to a `$ref` count.
+- Mappings: two string schemas with `enum` are an enum mapping too (`RIALTO-P050`). An `enum` of another type, such
+  as integers, is not, and `null` in an `enum` is no member. A shape as a side has the properties it selects, not
+  every property of its source. A nullable boolean, also through `anyOf` with null, is no presence flag
+  (`RIALTO-P039`); toward the source two entries never fill the same path (C5.2, `RIALTO-P025`). A projection
+  property is nullable when its path can end in null, also through other projections.
+- `jsonschema` sources, with their dialect (`RIALTO-S008`); references that reach a `$ref` a tool does not follow
+  (`RIALTO-S006`), and references into a source of the wrong kind or a mapping side that is not a schema
+  (`RIALTO-S007`).
+- `Requirements.of(contract)` lists the capabilities and strategies a contract uses, per profile, as the
+  `# capabilities:` line of the shared test contracts names them. A projection or shape needs what the properties it
+  takes from its source need.
+
 **Contracts over several files**
 
 - A root lists its fragments under `include` (`*` and `**`). Every command reads the merged document, and findings
   name the fragment and line they are in.
-- `ContractFiles.bundle` writes that merged document and moves local source paths along with it.
+- `ContractFiles.bundle` writes that merged document, as JSON for an output ending in `.json` and YAML otherwise, and
+  moves local source paths along with it.
 - `ContractFiles.inputs` lists every file a result depends on, for build tools.
 
 **Sources**
 
-- References into OpenAPI and AsyncAPI documents (by JSON Pointer) and into SQL schemas (`table` or `table.column`).
+- References into OpenAPI, AsyncAPI and JSON Schema documents (by JSON Pointer) and into SQL schemas (`table` or
+  `table.column`).
 - A SQL source can be a glob over migrations, applied in version order. No database is needed.
 - Remote sources over `https`, pinned by SHA-256 in the lock of the contract (`shipment.rialto.lock` next to
   `shipment.rialto.yaml`, naming the contract it belongs to) and cached in
   `~/.cache/rialto` (or `RIALTO_CACHE`). A changed upstream document fails until `RemoteSources.update` (or
-  `rialto sources update`) accepts it. `RemoteMode.OFFLINE` reads only the cache.
+  `rialto sources update`) accepts it. `RemoteMode.OFFLINE` reads only the cache. A `RemoteAccess` passed to
+  `ContractValidator.validate` and `RemoteSources.update` sets how sources are fetched and how long a run waits for
+  the lock.
 - Runs that work on the same contract change its lock under a file lock and replace it atomically. Contracts in one
   directory each have their own lock. A lock that cannot be read, or belongs to another contract, is an error
-  (`RIALTO-K010`), never an empty lock.
+  (`RIALTO-K010`), never an empty lock. When no file lock can be created in the cache, the lock is not changed.
+- A migration or cached document that cannot be read, and a cache that cannot store a fetched source, are findings
+  (`RIALTO-S001`, `RIALTO-S003`); an unreadable cached copy is fetched again.
 
 **Model**
 

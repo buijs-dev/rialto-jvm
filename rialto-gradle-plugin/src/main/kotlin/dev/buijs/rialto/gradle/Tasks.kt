@@ -112,7 +112,9 @@ abstract class ValidateTask : DefaultTask() {
     }
 }
 
-/** Writes the bundled form of the contract (`rialtoBundle`): one document, also for a contract over several files (K5). */
+/**
+ * Writes the bundled form of the contract (`rialtoBundle`): one document, also for a contract over several files (K5).
+ */
 @CacheableTask
 abstract class BundleTask : DefaultTask() {
     @get:Internal

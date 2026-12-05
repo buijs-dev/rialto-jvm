@@ -10,8 +10,10 @@ mappings:
   target: Shipment
   direction: both
   properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
     note:
-      from: note
+      source: note
     label:
       custom: true
     serviceCodes:
@@ -33,6 +35,9 @@ mappings:
 - source: apiV1#/components/schemas/ShipmentSummary
   target: ShipmentSummary
   direction: toSource
+  properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
 - source: apiV1#/components/schemas/CreateShipmentLine
   target: CreateShipmentLine
   direction: toTarget
@@ -95,6 +100,9 @@ mappings:
 - source: apiV1#/components/schemas/HandlingUnit
   target: HandlingUnit
   direction: both
+  variants:
+    pallet: pallet
+    container: container
 - source: apiV1#/components/schemas/Pallet
   target: Pallet
   direction: both
@@ -104,6 +112,9 @@ mappings:
 - source: apiV1#/components/schemas/CountShipments
   target: CountShipments
   direction: toTarget
+  properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
 - source: api#/components/schemas/Address
   target: Address
   direction: both
@@ -114,8 +125,10 @@ mappings:
   target: Shipment
   direction: both
   properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
     note:
-      from: deliveryNote
+      source: deliveryNote
     label:
       custom: true
     serviceCodes:
@@ -140,6 +153,9 @@ mappings:
 - source: api#/components/schemas/ShipmentSummary
   target: ShipmentSummary
   direction: toSource
+  properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
 - source: api#/components/schemas/CreateShipmentLine
   target: CreateShipmentLine
   direction: toTarget
@@ -204,6 +220,9 @@ mappings:
 - source: api#/components/schemas/HandlingUnit
   target: HandlingUnit
   direction: both
+  variants:
+    pallet: pallet
+    container: container
 - source: api#/components/schemas/Pallet
   target: Pallet
   direction: both
@@ -216,6 +235,9 @@ mappings:
 - source: api#/components/schemas/CountShipments
   target: CountShipments
   direction: toTarget
+  properties:
+    state:
+      members: {draft: draft, approved: approved, rejected: rejected}
 - source: api#/components/schemas/Warehouse
   target: Warehouse
   direction: both

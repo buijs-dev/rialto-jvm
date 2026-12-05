@@ -18,10 +18,12 @@ import dev.buijs.rialto.core.diagnostics.Location
 import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.utilities.FileLocks
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.httpFetch
 import java.net.URI
 import java.nio.file.Path
+import java.time.Duration
 
 /**
  * How remote sources are read (K4). Each mode is a policy: whether a pinned source is read from the cache, whether
@@ -74,9 +76,6 @@ data class SourceChange(
  * accepts it with [update], and a build without network can still run from the cache.
  */
 object RemoteSources {
-    /** Fetches the body of a URL; throws on a failure or a status other than 200. Replaceable in tests. */
-    var fetch: (URI) -> ByteArray = ::httpFetch
-
     /** Whether a source path is a URL rather than a local file; a URL that is not `https` is rejected later. */
     fun isRemote(path: String): Boolean = "://" in path
 
@@ -86,7 +85,10 @@ object RemoteSources {
      * It is [Outcome.Nok] when the contract cannot be read, a source cannot be fetched, or the lock cannot be
      * read or written; then the lock is left as it was.
      */
-    fun update(contractFile: Path): Outcome<List<SourceChange>> {
+    fun update(
+        contractFile: Path,
+        access: RemoteAccess = RemoteAccess(),
+    ): Outcome<List<SourceChange>> {
         val document =
             when (val read = LocatedDocument.readMapping(contractFile)) {
                 is Outcome.Nok -> return read
@@ -94,7 +96,7 @@ object RemoteSources {
             }
 
         val diagnostics = Diagnostics()
-        val session = RemoteSession(contractFile, RemoteMode.UPDATE, diagnostics)
+        val session = RemoteSession(contractFile, RemoteMode.UPDATE, diagnostics, access)
         remoteSourcesOf(document).forEach { (url, location) -> session.resolve(url, location) }
         return Outcome.of(session.finish(), diagnostics.all)
     }
@@ -110,3 +112,12 @@ object RemoteSources {
                 url to document.locate("/${Keys.SOURCES}/${JsonPointer.segment(name)}/${Keys.PATH}")
             }
 }
+
+/**
+ * How a run reaches its remote sources: [fetch] reads the body of a URL and throws on a failure or a status other
+ * than 200, and a run waits at most [lockTimeout] for another run that is changing the lock of the contract.
+ */
+data class RemoteAccess(
+    val fetch: (URI) -> ByteArray = ::httpFetch,
+    val lockTimeout: Duration = FileLocks.TIMEOUT,
+)

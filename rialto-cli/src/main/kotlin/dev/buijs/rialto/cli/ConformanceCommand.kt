@@ -72,7 +72,10 @@ internal class ConformanceArguments(
     val command: List<String>,
 ) {
     companion object {
-        /** Reads [args], or returns null on wrong usage: no `--spec`, no command after `--`, or an option it does not know. */
+        /**
+         * Reads [args], or returns null on wrong usage: no `--spec`, no command after `--`, or an option it does not
+         * know.
+         */
         fun of(args: List<String>): ConformanceArguments? {
             val separator = args.indexOf("--")
             if (separator < 0) {

@@ -54,14 +54,17 @@ class RemoteSourcesTest {
     private var served: ByteArray? = null
     private var fetched = 0
     private lateinit var contract: Path
-    private lateinit var originalFetch: (URI) -> ByteArray
+    private lateinit var fetch: (URI) -> ByteArray
+    private var lockTimeout = FileLocks.TIMEOUT
+
+    /** Remote sources served by [fetch], with no network. */
+    private val access get() = RemoteAccess(fetch = { fetch(it) }, lockTimeout = lockTimeout)
 
     @BeforeEach
     fun setUp() {
         System.setProperty("rialto.cache", cache.toString())
         served = shipment.resolve("openapi.json").readBytes()
-        originalFetch = RemoteSources.fetch
-        RemoteSources.fetch =
+        fetch =
             { uri: URI ->
                 fetched++
                 if (uri.toString() == url) served ?: error("offline") else error("404")
@@ -86,12 +89,11 @@ class RemoteSourcesTest {
     @AfterEach
     fun tearDown() {
         System.clearProperty("rialto.cache")
-        RemoteSources.fetch = originalFetch
         work.toFile().setWritable(true)
     }
 
     private fun codes(remote: RemoteMode = RemoteMode.LOCKED) =
-        ContractValidator.validate(contract, remote).diagnostics.map { it.code.id }
+        ContractValidator.validate(contract, remote, access).diagnostics.map { it.code.id }
 
     private val lockFile: Path get() = RialtoLock.of(contract).file
 
@@ -124,7 +126,7 @@ class RemoteSourcesTest {
         assertThat(lock()).isEqualTo(before)
 
         // when
-        val update = RemoteSources.update(contract)
+        val update = RemoteSources.update(contract, access)
 
         // then
         assertThat(update.diagnostics).isEmpty()
@@ -156,7 +158,7 @@ class RemoteSourcesTest {
         val local = shipment.resolve("shipment.rialto.yaml")
 
         // expect
-        assertThat(ContractValidator.validate(local)).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(ContractValidator.validate(local, access = access)).isInstanceOf(Outcome.Ok::class.java)
         assertThat(RialtoLock.of(local).file.toFile()).doesNotExist()
     }
 
@@ -182,12 +184,27 @@ class RemoteSourcesTest {
     }
 
     @Test
-    fun `a fetch that fails without a message names the exception`() {
+    fun `a fetched source the cache cannot store is RIALTO-S003, with a hint at the cache`() {
         // given
-        RemoteSources.fetch = { throw java.io.IOException() }
+        val notADirectory = work.resolve("cache-file").also { it.writeText("") }
+        System.setProperty("rialto.cache", notADirectory.toString())
 
         // when
-        val diagnostic = ContractValidator.validate(contract).diagnostics.single()
+        val diagnostic = ContractValidator.validate(contract, access = access).diagnostics.single()
+
+        // then
+        assertThat(diagnostic.code).isEqualTo(Code.REMOTE_UNAVAILABLE)
+        assertThat(diagnostic.message).startsWith("Cannot store $url in the cache: ")
+        assertThat(diagnostic.hint).contains("RIALTO_CACHE")
+    }
+
+    @Test
+    fun `a fetch that fails without a message names the exception`() {
+        // given
+        fetch = { throw java.io.IOException() }
+
+        // when
+        val diagnostic = ContractValidator.validate(contract, access = access).diagnostics.single()
 
         // then
         assertThat(diagnostic.code).isEqualTo(Code.REMOTE_UNAVAILABLE)
@@ -216,7 +233,7 @@ class RemoteSourcesTest {
         served = null
 
         // when
-        val unavailable = RemoteSources.update(contract)
+        val unavailable = RemoteSources.update(contract, access)
 
         // then
         assertThat(unavailable).isInstanceOf(Outcome.Nok::class.java)
@@ -227,7 +244,7 @@ class RemoteSourcesTest {
         contract.writeText("- a list\n")
 
         // when
-        val unreadable = RemoteSources.update(contract)
+        val unreadable = RemoteSources.update(contract, access)
 
         // then
         assertThat(unreadable).isInstanceOf(Outcome.Nok::class.java)
@@ -249,7 +266,7 @@ class RemoteSourcesTest {
         fetched = 0
 
         // when
-        val diagnostics = ContractValidator.validate(contract).diagnostics
+        val diagnostics = ContractValidator.validate(contract, access = access).diagnostics
         val error = diagnostics.single { it.code == Code.LOCK_UNUSABLE }
 
         // then
@@ -282,7 +299,7 @@ class RemoteSourcesTest {
             .createDirectory(lock)
 
         // when
-        val diagnostic = ContractValidator.validate(contract).diagnostics.single()
+        val diagnostic = ContractValidator.validate(contract, access = access).diagnostics.single()
 
         // then
         assertThat(diagnostic.code).isEqualTo(Code.LOCK_UNUSABLE)
@@ -290,7 +307,7 @@ class RemoteSourcesTest {
         assertThat(fetched).isZero()
 
         // when
-        val update = RemoteSources.update(contract)
+        val update = RemoteSources.update(contract, access)
 
         // then
         assertThat(update).isInstanceOf(Outcome.Nok::class.java)
@@ -306,10 +323,17 @@ class RemoteSourcesTest {
         val lock = RialtoLock.of(local).file
         lock.writeText("- a\n")
 
-        // when
+        // when: without remote sources nothing is fetched, so the default access is never used
         val diagnostic = ContractValidator.validate(local).diagnostics.single()
 
         // then
+        assertThat(
+            RemoteSources
+                .update(local)
+                .diagnostics
+                .single()
+                .message,
+        ).isEqualTo(diagnostic.message)
         assertThat(diagnostic.message).isEqualTo("Cannot read the lock $lock: not a mapping")
         assertThat(diagnostic.location).isEqualTo(Location(local))
     }
@@ -328,7 +352,7 @@ class RemoteSourcesTest {
             )
         try {
             // when
-            val diagnostic = ContractValidator.validate(contract).diagnostics.single()
+            val diagnostic = ContractValidator.validate(contract, access = access).diagnostics.single()
 
             // then
             assertThat(diagnostic.message)
@@ -351,7 +375,7 @@ class RemoteSourcesTest {
         val lock = lockFile
 
         // when
-        val diagnostic = ContractValidator.validate(contract).diagnostics.single()
+        val diagnostic = ContractValidator.validate(contract, access = access).diagnostics.single()
 
         // then
         assertThat(diagnostic.code).isEqualTo(Code.LOCK_UNUSABLE)
@@ -361,7 +385,7 @@ class RemoteSourcesTest {
         assertThat(diagnostic.hint).isEqualTo(hint)
 
         // when
-        val update = RemoteSources.update(contract)
+        val update = RemoteSources.update(contract, access)
 
         // then
         assertThat(update).isInstanceOf(Outcome.Nok::class.java)
@@ -372,7 +396,7 @@ class RemoteSourcesTest {
     fun `a source another run pinned while this run ran stays in the lock`() {
         // given
         val other = "https://example.com/other.json"
-        RemoteSources.fetch = { uri ->
+        fetch = { uri ->
             anotherRunPins(other to otherVersion)
             if (uri.toString() == url) served!! else error("404")
         }
@@ -386,13 +410,13 @@ class RemoteSourcesTest {
     @Test
     fun `a source another run pinned to another hash while this run ran is a conflict, not overwritten`() {
         // given
-        RemoteSources.fetch = { uri ->
+        fetch = { uri ->
             anotherRunPins(url to otherVersion)
             if (uri.toString() == url) served!! else error("404")
         }
 
         // when
-        val diagnostics = ContractValidator.validate(contract, RemoteMode.LOCKED).diagnostics
+        val diagnostics = ContractValidator.validate(contract, RemoteMode.LOCKED, access).diagnostics
 
         // then
         val error = diagnostics.single { it.code == Code.LOCK_UNUSABLE }
@@ -409,21 +433,16 @@ class RemoteSourcesTest {
         val real = work.toRealPath().resolve("shipment.rialto.lock")
         val lockFile =
             cache.resolve("locks").createDirectories().resolve(sha256(real.toString().toByteArray()) + ".lck")
-        val original = FileLocks.timeout
-        FileLocks.timeout = Duration.ofMillis(100)
+        lockTimeout = Duration.ofMillis(100)
 
         // when
         val diagnostics =
-            try {
-                FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                    channel.lock().use {
-                        CompletableFuture
-                            .supplyAsync { ContractValidator.validate(contract, RemoteMode.LOCKED).diagnostics }
-                            .join()
-                    }
+            FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+                channel.lock().use {
+                    CompletableFuture
+                        .supplyAsync { ContractValidator.validate(contract, RemoteMode.LOCKED, access).diagnostics }
+                        .join()
                 }
-            } finally {
-                FileLocks.timeout = original
             }
 
         // then
@@ -444,7 +463,7 @@ class RemoteSourcesTest {
         val other = "https://pay.example.com/openapi.json"
         // other bytes than the API of shipment, so the two never share a cached copy
         val payments = shipment.resolve("openapi.json").readBytes() + "\n".toByteArray()
-        RemoteSources.fetch = { uri ->
+        fetch = { uri ->
             fetched++
             when (uri.toString()) {
                 url -> served ?: error("offline")
@@ -455,7 +474,7 @@ class RemoteSourcesTest {
 
         val billing = work.resolve("billing.rialto.yaml")
         billing.writeText(contract.readText().replace(url, other))
-        assertThat(ContractValidator.validate(billing).diagnostics).isEmpty()
+        assertThat(ContractValidator.validate(billing, access = access).diagnostics).isEmpty()
         val billingLock = RialtoLock.of(billing).file.readText()
 
         // when
@@ -471,11 +490,12 @@ class RemoteSourcesTest {
         // given: the API of billing changes upstream
         val changed = payments + " ".toByteArray()
         cache.resolve("sha256").toFile().deleteRecursively()
-        RemoteSources.fetch = { uri -> if (uri.toString() == other) changed else served!! }
+        fetch = { uri -> if (uri.toString() == other) changed else served!! }
 
         // expect: a build of the other contract leaves it alone, and billing still sees the change
         assertThat(codes()).isEmpty()
-        assertThat(ContractValidator.validate(billing).diagnostics.map { it.id }).containsExactly("RIALTO-S004")
+        assertThat(ContractValidator.validate(billing, access = access).diagnostics.map { it.id })
+            .containsExactly("RIALTO-S004")
     }
 
     @Test
@@ -488,7 +508,7 @@ class RemoteSourcesTest {
         fetched = 0
 
         // when
-        val diagnostic = ContractValidator.validate(twin).diagnostics.single()
+        val diagnostic = ContractValidator.validate(twin, access = access).diagnostics.single()
 
         // then
         assertThat(RialtoLock.of(twin).file).isEqualTo(lockFile)

@@ -10,13 +10,14 @@ about the code. All classes are in `rialto-core`, package `dev.buijs.rialto.core
 
 | Class | Role |
 |---|---|
-| `RemoteSources` (`RemoteSources.kt`) | The entry point: `update` (the command), `isRemote`, and `fetch`, the hook tests replace |
+| `RemoteSources` (`RemoteSources.kt`) | The entry point: `update` (the command) and `isRemote` |
+| `RemoteAccess` (`RemoteSources.kt`) | How a run reaches remote sources: `fetch` and `lockTimeout`, passed to `validate`, `update` and the CLI's `run`; tests pass their own instead of the network |
 | `RemoteMode` (`RemoteSources.kt`) | `LOCKED` (a normal run), `OFFLINE`, `UPDATE`; each mode is a policy (see below) |
 | `RemoteSession` (`RemoteSession.kt`) | One run: resolves each remote source, then pins the result in the lock and reports what failed |
 | `RialtoLock` | Reads and writes the lock file: its name (`of`, `fileName`), its owner (`contract`), `read`, `update`, `text`, and `merge` with `rebase` for runs side by side |
 | `FileLocks` (`core.utilities`) | Exclusive locks on a file, across threads and processes, with the lock files in a directory the caller names |
 | `RialtoCache` | The cache directory: documents by hash under `sha256/` with the name `nameOf(url)`, file locks under `locks/` |
-| `httpFetch` (`core.utilities`) | The default of `RemoteSources.fetch`: a GET over HTTP, 200 or an exception |
+| `httpFetch` (`core.utilities`) | The default of `RemoteAccess.fetch`: a GET over HTTP, 200 or an exception |
 | `SourceChange` | One changed pin, as `rialto sources update` and `rialtoSourcesUpdate` report it |
 
 ### Modes
@@ -92,10 +93,11 @@ the order of the sources, and `finish` sees every error of the run, not only tho
 Builds on one checkout run side by side: a Gradle daemon and the command line, parallel Gradle tasks, or two plugin
 class loaders in one JVM. `RialtoLock.update(change)` makes every change of the lock one step:
 
-1. **Take the file lock** (`FileLocks.exclusive(file, RialtoCache.locks())`). First a `ReentrantLock` per real path, so threads of this class
-   loader take turns per file; then a `FileChannel.tryLock` on `<cache>/locks/<sha256 of the real path>.lck`, retried
-   every 20 ms, for other processes and other class loaders. The wait is bounded by `FileLocks.timeout` (60 s), after
-   which it throws `FileLocks.Timeout`.
+1. **Take the file lock** (`FileLocks.exclusive(file, RialtoCache.locks(), timeout)`). First a `ReentrantLock` per
+   real path, so threads of this class loader take turns per file; then a `FileChannel.tryLock` on
+   `<cache>/locks/<sha256 of the real path>.lck`, retried every 20 ms, for other processes and other class loaders.
+   The wait is bounded by `RemoteAccess.lockTimeout` (`FileLocks.TIMEOUT`, 60 s), after which it throws
+   `FileLocks.Timeout`.
 2. **Read the lock again** under the file lock, so the change never starts from a stale copy.
 3. **Apply the change** and write only when the result differs.
 4. **Write atomically** (`writeAtomically`): a temporary file and a rename, so a reader never sees half a file. Where
