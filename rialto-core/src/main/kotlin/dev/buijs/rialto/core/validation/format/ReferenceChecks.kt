@@ -14,14 +14,19 @@
 package dev.buijs.rialto.core.validation.format
 
 import dev.buijs.rialto.core.diagnostics.Code
+import dev.buijs.rialto.core.model.SourceKind
 import dev.buijs.rialto.core.sources.ExternalRef
+import dev.buijs.rialto.core.sources.LoadedSource
 import dev.buijs.rialto.core.sources.RestOperation
+import dev.buijs.rialto.core.sources.SchemaRefs
 import dev.buijs.rialto.core.sources.Sources
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
  * Checks that each [Reference] resolves (K1.2): a name must be declared (`RIALTO-K004`), and a
- * `<source>#<location>` must land in a declared source (`RIALTO-K004`) at a location it has (`RIALTO-S002`).
+ * `<source>#<location>` must land in a declared source (`RIALTO-K004`) of a kind its key accepts (K1.13,
+ * `RIALTO-S007`), at a location it has (`RIALTO-S002`), that reaches only `$ref`s a tool follows (K1.12,
+ * `RIALTO-S006`).
  */
 internal class ReferenceChecks(
     private val context: CheckContext,
@@ -77,9 +82,25 @@ internal class ReferenceChecks(
         }
     }
 
-    /** A declared source that could not be loaded was reported when loading, so it is not reported again here. */
+    /**
+     * A declared source that could not be loaded was reported when loading, so it is not reported again here. A
+     * source of a kind the key does not accept is reported once (K1.13); its location is not looked up then.
+     */
     private fun external(reference: Reference.External) {
         val ref = ExternalRef.of(reference.reference)
+        val kind = contract.sources[ref.source]?.kind
+        if (kind != null && kind !in reference.use.kinds) {
+            context.error(
+                code = Code.SOURCE_KIND,
+                message =
+                    "'${reference.reference}' points into the ${kind.label} source '${ref.source}', but this key " +
+                        "accepts ${reference.use.label}",
+                pointer = reference.pointer.text,
+                requirement = "K1.13",
+            )
+            return
+        }
+
         val resolution = context.sources.resolve(reference.reference, contract.sources.keys)
         when (resolution) {
             Sources.Resolution.UnknownSource -> {
@@ -102,6 +123,8 @@ internal class ReferenceChecks(
 
         if (resolution == Sources.Resolution.Resolved) {
             operation(reference, ref)
+            schema(reference, ref)
+            reached(reference, ref)
         }
     }
 
@@ -117,5 +140,73 @@ internal class ReferenceChecks(
                 pointer = reference.pointer.text,
             )
         }
+    }
+
+    /**
+     * A mapping side points at a schema (K1.13): in an OpenAPI or AsyncAPI document one of `#/components/schemas`,
+     * itself and not a place inside it; in a JSON Schema document any object, the root included.
+     */
+    private fun schema(
+        reference: Reference.External,
+        ref: ExternalRef,
+    ) {
+        if (reference.use != SourceUse.SCHEMA) {
+            return
+        }
+
+        val named = ref.location.startsWith(SCHEMAS) && '/' !in ref.location.removePrefix(SCHEMAS)
+        val jsonSchema = contract.sources.getValue(ref.source).kind == SourceKind.JSONSCHEMA
+        val schemaSource = jsonSchema || named
+        val schema = schemaSource && context.sources.element(reference.reference)!!.isObject
+
+        if (!schema) {
+            context.error(
+                code = Code.SOURCE_KIND,
+                message = "'${reference.reference}' is not a schema: a mapping side points at a schema",
+                pointer = reference.pointer.text,
+                hint =
+                    "Point at a schema under #$SCHEMAS in an OpenAPI or AsyncAPI document, or at an object in a " +
+                        "JSON Schema document",
+                requirement = "K1.13",
+            )
+        }
+    }
+
+    /**
+     * What a reference reaches in its document has only `$ref`s a tool follows (K1.12, `RIALTO-S006`), and each of
+     * those resolves (K1.2, `RIALTO-S002`).
+     */
+    private fun reached(
+        reference: Reference.External,
+        ref: ExternalRef,
+    ) {
+        val source = context.sources.loaded.getValue(ref.source) as? LoadedSource.Document ?: return
+        SchemaRefs.reached(source.document, ref.location).forEach { finding ->
+            val at = "${finding.keyword} '${finding.value}' at ${source.file.fileName}#${finding.pointer}"
+            when (finding) {
+                is SchemaRefs.Finding.Unsupported -> {
+                    context.error(
+                        code = Code.SOURCE_REF_FORM,
+                        message = "'${reference.reference}' reaches $at, which a tool does not follow",
+                        pointer = reference.pointer.text,
+                        hint =
+                            $$"Only a $ref '#' or '#/…' within the same document is followed; bundle other schemas " +
+                                "into it",
+                    )
+                }
+                is SchemaRefs.Finding.Dangling -> {
+                    context.error(
+                        code = Code.SOURCE_REFERENCE,
+                        message = "'${reference.reference}' reaches $at, which points at nothing in the document",
+                        pointer = reference.pointer.text,
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Where the schemas of an OpenAPI or AsyncAPI document are. */
+        const val SCHEMAS = "/components/schemas/"
     }
 }

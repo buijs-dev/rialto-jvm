@@ -12,7 +12,10 @@
  */
 package dev.buijs.rialto.core.validation.format
 
+import dev.buijs.rialto.core.diagnostics.Code
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -30,12 +33,35 @@ class PropertyPathChecksTest {
     fun `paths that resolve through unions, projections and collections give nothing`(): List<DynamicTest> =
         ShipmentExample(work).valid(VALID)
 
+    @Test
+    fun `projections whose sources go round in a circle give K004 at each source, also one that only reaches it`() {
+        // given: CycleA and CycleB are each other's source; Outside reaches that circle without being in it
+        val changes =
+            mapOf(
+                "/types/CycleA" to projection("CycleB", "a" to "a"),
+                "/types/CycleB" to projection("CycleA", "a" to "a"),
+                "/types/Outside" to projection("CycleA", "a" to "a"),
+            )
+
+        // when
+        val found = ShipmentExample(work).findings(changes)
+
+        // then
+        assertThat(found).containsExactlyInAnyOrder(
+            Code.UNRESOLVED_REFERENCE to "/types/CycleA/source",
+            Code.UNRESOLVED_REFERENCE to "/types/CycleB/source",
+            Code.UNRESOLVED_REFERENCE to "/types/Outside/source",
+        )
+    }
+
     companion object {
         private val INVALID =
             listOf(
                 // A shape over a union has the identity its variants share; a projection over a projection its paths.
                 ref("/shapes/Nope", shape("HandlingUnit", "seal"), "/shapes/Nope/properties/seal"),
                 ref("/types/Nope", projection("ShipmentCity", "x" to "nope"), "/types/Nope/properties/x"),
+                // A projection of itself has no properties at all.
+                ref("/types/Nope", projection("Nope", "x" to "x"), "/types/Nope/source"),
                 ref("/types/ShipmentCity/properties/city", "destination.nope"),
                 ref("/types/ShipmentCity/properties/city", "destination.city.deeper"),
                 // The list form is located by index.
@@ -48,13 +74,8 @@ class PropertyPathChecksTest {
                 mapOf("/shapes/Nope" to shape("HandlingUnit", "id")),
                 mapOf("/types/Nope" to projection("ShipmentCity", "c" to "city")),
                 mapOf("/types/Nope" to projection("Shipment", "q" to "lines.quantity", "t" to "tags.name")),
-                // A union of value objects has no shared identity, and projections that go round in a circle have
-                // no properties: neither has paths to check.
+                // A union of value objects has no shared identity: it has no paths to check.
                 mapOf("/types/Nope" to projection("Recipient", "n" to "name")),
-                mapOf(
-                    "/types/CycleA" to projection("CycleB", "a" to "a"),
-                    "/types/CycleB" to projection("CycleA", "a" to "a"),
-                ),
             )
 
         /** A projection of [source] with [paths], by property name. */

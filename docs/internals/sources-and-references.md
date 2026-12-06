@@ -14,17 +14,20 @@ of the specification; this document is about the code. Remote sources have their
 |---|---|
 | `Sources` | The sources of one contract: `load` reads them, `resolve` resolves a reference, `table` and `element` give what a reference points at |
 | `Sources.Resolution` | The result of `resolve`: `Resolved`, `UnknownSource`, `Unloaded` or `Missing(source)` |
-| `LoadedSource` | A source that could be read: `Document` (OpenAPI or AsyncAPI, a `LocatedDocument`) or `Sql` (tables by lower-case name) |
+| `LoadedSource` | A source that could be read: `Document` (OpenAPI, AsyncAPI or JSON Schema, a `LocatedDocument`) or `Sql` (tables by lower-case name) |
 | `ExternalRef` | A reference taken apart: `source` before `#`, `location` after it; for SQL `table` and `column`, in lower case |
 | `RestOperation` | A REST binding taken apart: the `source`, the `path` template and the `method` of `<source>#/paths/<path>/<method>` |
 | `SourceLoader` | Loads one source at a time and reports `RIALTO-S001`; private to `Sources.kt` |
 | `migrations(base, path)` | The files a migrations path matches, in version order |
 | `SqlSchema`, `SqlTable`, `SqlColumn` | A reader of DDL, and the tables and columns it gives |
-| `LocatedDocument` (`core.document`) | Reads an OpenAPI or AsyncAPI document as a tree with the position of every element |
+| `SchemaDialect` | The dialect of the schemas in a source: draft-07, 2019-09 or 2020-12, and whether the keywords next to a `$ref` count (K1.14, M2.8) |
+| `SchemaRefs` | The `$ref` a tool follows, a JSON Pointer within the same document, and what it rejects in the parts a reference reaches (K1.12) |
+| `LocatedDocument` (`core.document`) | Reads an OpenAPI, AsyncAPI or JSON Schema document as a tree with the position of every element |
 | `Glob` (`core.utilities`) | The path patterns of `include` and of migrations |
 | `FormatChecks` (`core.validation`) | Checks every reference of the contract, section by section |
-| `Reference`, `ReferenceCollector` (`core.validation.format`) | A reference and where it stands; the `*References()` functions build them per section |
-| `ReferenceChecks` (`core.validation.format`) | Resolves each `Reference`: a name against the declared elements of its `Kind`, an external one against the sources |
+| `Reference`, `ReferenceCollector`, `SourceUse` (`core.validation.format`) | A reference and where it stands, with the kinds of source its key accepts; the `*References()` functions build them per section |
+| `ReferenceChecks` (`core.validation.format`) | Resolves each `Reference`: a name against the declared elements of its `Kind`, an external one against the sources, with the kind of its source (K1.13) and the `$ref` it reaches (K1.12) |
+| `DialectChecks` (`core.validation.format`) | A `jsonschema` source whose `$schema` names a dialect the tool does not read (K1.14) |
 
 A run goes through the steps of `ContractValidator.validate`; sources are step 5:
 
@@ -39,14 +42,15 @@ ContractValidator.validate
   │         ├─ otherwise                    → the path relative to the contract
   │         ├─ file does not exist          → S001 "not found"
   │         ├─ sql                          → SqlSchema.read(file text)
-  │         ├─ openapi, asyncapi            → LocatedDocument.read(file)
+  │         ├─ openapi, asyncapi, jsonschema → LocatedDocument.read(file)
   │         └─ exception while reading      → S001 "cannot be read"
   │    └─ session.finish()                  the lock, see remote sources
   └─ 6. FormatChecks: ReferenceChecks.check(Reference.External) for every reference
        └─ sources.resolve(reference, declared)
             ├─ UnknownSource                → K004 "Unknown source …"
             ├─ Missing                      → S002 "'<location>' does not exist in <file>"
-            └─ Resolved, Unloaded           → nothing
+            ├─ Resolved                     → the kind of the source (S007), then the `$ref` it reaches (S006, S002)
+            └─ Unloaded                     → nothing
 ```
 
 Loading never fails as a whole. A source that cannot be read is missing from `Sources.loaded` and is a finding in
@@ -64,6 +68,10 @@ reference into a source that did not load resolves to `Unloaded`, which is not r
   YAML. A remote source is read from its cached copy, which keeps the file name of the URL (`sha256/<hash>/<name>`),
   so the same rule applies. The text must be one document and a mapping, without a key used twice; anything else
   throws and is `S001` "cannot be read" with the message of the exception. An empty file is an empty mapping.
+- **A `jsonschema` source** is a document source. `SchemaDialect.of(kind, root)` gives the dialect of its schemas
+  from `$schema` at the root, 2020-12 without one; OpenAPI 3.0 and AsyncAPI are read as draft-07, later OpenAPI as
+  2020-12. A `$schema` the tool does not read is `RIALTO-S008` at the `path` of the source (`DialectChecks`), with
+  the value as it is written.
 - **An SQL source** is read by `SqlSchema.read` on the text of the file. The reader skips what it does not
   understand, so an SQL file is `S001` only when it does not exist or cannot be read.
 - **`dialect`** is read into the model (`Source.dialect`); the loader and `SqlSchema` do not use it.

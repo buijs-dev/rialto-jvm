@@ -16,18 +16,22 @@ package dev.buijs.rialto.core.validation.format
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.model.Property
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * A type expression in the contract and where it stands. The scalar a wrapper [wraps] is only checked for its
- * form; every other expression for its form, it's named types and the rules of collections.
+ * form; every other expression for its form, its named types and the rules of collections. [property] is the
+ * property whose type it is, if any.
  */
 internal data class TypeUse(
     val text: String,
     val pointer: Pointer,
     val wraps: Boolean = false,
+    val property: Property? = null,
 )
 
 /** The type expressions of the `types` section: the scalar each wrapper wraps, and the type of each property. */
@@ -35,23 +39,15 @@ internal fun Contract.typeExpressions(): List<TypeUse> =
     buildList {
         types.forEach { (name, type) ->
             val at = Pointer.of(Keys.TYPES, name)
-            val properties =
-                when (type) {
-                    is TypeDecl.Entity -> {
-                        type.properties
-                    }
-                    is TypeDecl.Value -> {
-                        type.wraps?.let { add(TypeUse(text = it, pointer = at / Keys.WRAPS, wraps = true)) }
-                        type.properties
-                    }
-                    // A projection lists property paths, not types.
-                    is TypeDecl.Projection, is TypeDecl.Union, is TypeDecl.Enum -> {
-                        emptyMap()
-                    }
-                }
+            val wraps = (type as? TypeDecl.Value)?.wraps
+            if (wraps != null) {
+                add(TypeUse(text = wraps, pointer = at / Keys.WRAPS, wraps = true))
+            }
 
-            properties.forEach { (property, declaration) ->
-                add(TypeUse(text = declaration.type, pointer = at / Keys.PROPERTIES / property / Keys.TYPE))
+            // A projection lists property paths, not types.
+            type.declared.forEach { (property, declaration) ->
+                val pointer = at / Keys.PROPERTIES / property / Keys.TYPE
+                add(TypeUse(text = declaration.type, pointer = pointer, property = declaration))
             }
         }
     }
@@ -68,9 +64,10 @@ internal fun Contract.slotExpressions(): List<TypeUse> =
     }
 
 /**
- * Checks each type expression: its form (K2.1, `RIALTO-K006`), which the JSON Schema leaves to the tool (K1.7);
+ * Checks each type expression: its form (K2.12, `RIALTO-K006`), which the JSON Schema leaves to the tool (K1.7);
  * the named types it uses (K1.2, through [references]); a map key that is a named type must be an enum; and a
- * `binary` is never an element of a collection or a map value (K2.11, `RIALTO-P021`).
+ * `binary` is never an element of a collection or a map value, and as a property declares `maxSize` (K2.11,
+ * `RIALTO-P021`).
  */
 internal class TypeExpressionChecks(
     private val context: CheckContext,
@@ -95,7 +92,7 @@ internal class TypeExpressionChecks(
 
         expression.names().forEach { references.check(Reference.Name(Kind.TYPE, it, use.pointer)) }
         mapKey(expression, use.pointer)
-        binary(expression, use.pointer)
+        binary(expression, use)
     }
 
     private fun mapKey(
@@ -115,8 +112,17 @@ internal class TypeExpressionChecks(
 
     private fun binary(
         expression: TypeExpression,
-        at: Pointer,
+        use: TypeUse,
     ) {
+        val unbounded = use.property != null && use.property.maxSize == null
+        if (expression == BINARY && unbounded) {
+            context.error(
+                code = Code.BINARY,
+                message = "A binary property declares maxSize, the largest number of bytes it accepts",
+                pointer = use.pointer.text,
+            )
+        }
+
         val element =
             when (expression) {
                 is TypeExpression.ListOf -> expression.element
@@ -129,13 +135,13 @@ internal class TypeExpressionChecks(
             context.error(
                 code = Code.BINARY,
                 message = "A binary cannot be an element of a collection or a map value",
-                pointer = at.text,
+                pointer = use.pointer.text,
             )
         }
     }
 
     private companion object {
         /** The built-in `binary`, which K2.11 keeps out of collections. */
-        val BINARY = TypeExpression.Scalar("binary")
+        val BINARY = TypeExpression.Scalar(TypeExpression.Scalar.BINARY)
     }
 }

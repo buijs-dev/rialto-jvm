@@ -153,9 +153,9 @@
       }
     },
     "externalRef": {
-      "description": "<source>#<location>: a JSON Pointer for openapi sources, table or table.column for sql sources.",
+      "description": "<source>#<location>: a JSON Pointer for openapi, asyncapi and jsonschema sources (empty for the whole document), table or table.column for sql sources.",
       "type": "string",
-      "pattern": "^[a-z][A-Za-z0-9]*#.+$"
+      "pattern": "^[a-z][A-Za-z0-9]*#.*$"
     },
     "typeRef": {
       "description": "A contract type or shape name, or an external reference.",
@@ -169,13 +169,13 @@
       ]
     },
     "typeExpression": {
-      "description": "Scalar, named type, or one level of list, set or map (K2.1). Its form is checked by the tool (RIALTO-K006), not by this schema.",
+      "description": "Scalar, named type, or one level of list, set or map (K2.12). Its form is checked by the tool (RIALTO-K006), not by this schema.",
       "type": "string",
       "minLength": 1
     },
     "scalar": {
       "type": "string",
-      "pattern": "^(?:boolean|int32|int64|decimal(\\(\\d+,\\d+\\))?|float64|string|uuid|date|time|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
+      "pattern": "^(?:boolean|int32|int64|decimal(\\((?:[1-9]\\d?),(?:0|[1-9]\\d?)\\))?|float64|string|uuid|date|time|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
     },
     "info": {
       "type": "object",
@@ -209,6 +209,7 @@
           "enum": [
             "openapi",
             "asyncapi",
+            "jsonschema",
             "sql"
           ]
         },
@@ -286,7 +287,8 @@
               "kind": {
                 "enum": [
                   "openapi",
-                  "asyncapi"
+                  "asyncapi",
+                  "jsonschema"
                 ]
               }
             }
@@ -372,7 +374,8 @@
           "type": "number"
         },
         "pattern": {
-          "type": "string"
+          "type": "string",
+          "format": "regex"
         },
         "relation": {
           "enum": [
@@ -867,7 +870,8 @@
                 "const": true
               },
               "pattern": {
-                "type": "string"
+                "type": "string",
+                "format": "regex"
               },
               "format": {
                 "type": "string",
@@ -948,6 +952,32 @@
                   "not": {
                     "required": [
                       "via"
+                    ]
+                  }
+                }
+              },
+              {
+                "description": "Only a caller property has a representation in the request (L1.2).",
+                "if": {
+                  "properties": {
+                    "role": {
+                      "const": "caller"
+                    }
+                  }
+                },
+                "else": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "as"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "shape"
+                        ]
+                      }
                     ]
                   }
                 }
@@ -1372,9 +1402,9 @@
           "patternProperties": {
             "\\..*\\.": false,
             "\\.": {
-              "description": "A path key has two names and declares from (M2.10).",
+              "description": "A path key has two names and declares source (M2.10).",
               "required": [
-                "from"
+                "source"
               ],
               "$ref": "#/$defs/propertyMapping"
             }
@@ -1406,7 +1436,8 @@
     "propertyMapping": {
       "type": "object",
       "properties": {
-        "from": {
+        "source": {
+          "description": "The path on the source side that corresponds to this target property, whatever the direction (M2.8).",
           "oneOf": [
             {
               "$ref": "#/$defs/propertyPath"
@@ -1481,6 +1512,10 @@
           "type": "string",
           "minLength": 1
         },
+        "unknown": {
+          "description": "An enum value outside members is carried over unchanged (M3.5).",
+          "const": "keep"
+        },
         "nullAs": {
           "const": "empty"
         },
@@ -1502,7 +1537,7 @@
       "not": {
         "required": [
           "custom",
-          "from"
+          "source"
         ]
       },
       "patternProperties": {
@@ -1521,7 +1556,7 @@
               "anyOf": [
                 {
                   "required": [
-                    "from"
+                    "source"
                   ]
                 },
                 {
@@ -1549,7 +1584,7 @@
               "anyOf": [
                 {
                   "required": [
-                    "from"
+                    "source"
                   ]
                 },
                 {
@@ -1570,6 +1605,11 @@
                 {
                   "required": [
                     "fallback"
+                  ]
+                },
+                {
+                  "required": [
+                    "unknown"
                   ]
                 },
                 {

@@ -59,15 +59,21 @@ data class Info(
     val version: String,
 )
 
-enum class SourceKind {
+/** The kind of a source; [label] is the `kind` as written in the contract. */
+enum class SourceKind(
+    val label: String,
+) {
     @JsonProperty(Values.OPENAPI)
-    OPENAPI,
+    OPENAPI(Values.OPENAPI),
 
     @JsonProperty(Values.ASYNCAPI)
-    ASYNCAPI,
+    ASYNCAPI(Values.ASYNCAPI),
+
+    @JsonProperty(Values.JSONSCHEMA)
+    JSONSCHEMA(Values.JSONSCHEMA),
 
     @JsonProperty(Values.SQL)
-    SQL,
+    SQL(Values.SQL),
 }
 
 enum class SourceStatus {
@@ -79,10 +85,11 @@ enum class SourceStatus {
 }
 
 /**
- * An entry under `sources`: an OpenAPI, AsyncAPI or SQL document the contract points into, so it never repeats
- * what such a document already defines. [path] is relative to the contract, an `https` URL (K4), or for SQL a
- * glob over migrations (K1.9). [Sources][dev.buijs.rialto.core.sources.Sources] loads it. [version] and [status] apply to API sources, which a contract
- * can list in several versions; [dialect] applies to SQL.
+ * An entry under `sources`: an OpenAPI, AsyncAPI, JSON Schema or SQL document the contract points into, so it never
+ * repeats what such a document already defines. [path] is relative to the contract, an `https` URL (K4), or for SQL a
+ * glob over migrations (K1.9). [Sources][dev.buijs.rialto.core.sources.Sources] loads it. [version] and [status] apply
+ * to API sources, which a contract can list in several versions, and to JSON Schema documents; [dialect] applies to
+ * SQL.
  */
 data class Source(
     val kind: SourceKind,

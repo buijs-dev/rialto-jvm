@@ -19,6 +19,7 @@ import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.diagnostics.Severity
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.files.ContractFiles
+import dev.buijs.rialto.core.sources.RemoteAccess
 import dev.buijs.rialto.core.sources.RemoteMode
 import dev.buijs.rialto.core.sources.RemoteSources
 import dev.buijs.rialto.core.sources.SourceChange
@@ -53,10 +54,11 @@ private const val EXIT_UNEXPECTED = 70
  * Runs the command line and returns the exit code: `0` on success, `1` when a contract has errors or a file cannot
  * be written, `64` on wrong usage, and `70` when the tool itself fails.
  *
- * The command line is a thin layer over rialto-core: each command parses its arguments, calls one function of
- * the library ([ContractValidator.validate], [ContractFiles.bundle], [RemoteSources.update], [Conformance.run]) and
- * prints the findings, errors to [err] and the rest to [out]. It holds no rules of its own, so it gives the same verdict as
- * the Gradle plugin. Taking the streams as arguments, instead of exiting, lets the tests run it in process.
+ * The command line is a thin layer over rialto-core: each command parses its arguments, calls one function of the
+ * library ([ContractValidator.validate], [ContractFiles.bundle], [RemoteSources.update], [Conformance.run]) and prints
+ * the findings, errors to [err] and the rest to [out]. It holds no rules of its own, so it gives the same verdict as
+ * the Gradle plugin. Taking the streams as arguments, instead of exiting, lets the tests run it in process, and
+ * [access] lets them serve remote sources without a network.
  *
  * An exception no command expects is a bug in the tool. It is reported as such, with its stack trace and its own
  * exit code, so a script never takes it for a contract with errors.
@@ -65,19 +67,20 @@ fun run(
     args: List<String>,
     out: PrintStream,
     err: PrintStream,
+    access: RemoteAccess = RemoteAccess(),
 ): Int {
     val arguments = args.drop(1)
 
     return try {
         when (args.firstOrNull()) {
             "validate" -> {
-                validate(arguments, out, err)
+                validate(arguments, out, err, access)
             }
             "bundle" -> {
                 bundle(arguments, out, err)
             }
             "sources" -> {
-                sources(arguments, out, err)
+                sources(arguments, out, err, access)
             }
             "conformance" -> {
                 conformance(arguments, out, err)
@@ -101,6 +104,7 @@ private fun validate(
     args: List<String>,
     out: PrintStream,
     err: PrintStream,
+    access: RemoteAccess,
 ): Int {
     val remote = if ("--offline" in args) RemoteMode.OFFLINE else RemoteMode.LOCKED
     val format = Format.of(args.filter { it != "--offline" }) ?: return usage(err)
@@ -112,7 +116,7 @@ private fun validate(
         format.rest.map(Path::of).map { file ->
             Validated(
                 file,
-                file.takeIf { it.exists() }?.let { ContractValidator.validate(it, remote) },
+                file.takeIf { it.exists() }?.let { ContractValidator.validate(it, remote, access) },
             )
         }
 
@@ -262,13 +266,14 @@ private fun sources(
     args: List<String>,
     out: PrintStream,
     err: PrintStream,
+    access: RemoteAccess,
 ): Int {
     if (args.size != 2 || args[0] != "update") {
         return usage(err)
     }
 
     val contract = Path.of(args[1])
-    val outcome = RemoteSources.update(contract)
+    val outcome = RemoteSources.update(contract, access)
     printDiagnostics(outcome.diagnostics, out, err)
 
     return when (outcome) {

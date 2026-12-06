@@ -22,6 +22,7 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Link
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * The references of the `storage` section: each storage belongs to a declared type, and its table and every
@@ -33,7 +34,7 @@ internal fun Contract.storageReferences(): List<Reference> =
             val at = Pointer.of(Keys.STORAGE, name)
             val table = storage.table
             type(name, at)
-            external(table, at / Keys.TABLE)
+            table(table, at / Keys.TABLE)
 
             storage.columns.forEach { (property, column) ->
                 columnRef(table, column, at / Keys.COLUMNS / property)
@@ -116,7 +117,7 @@ private fun ReferenceCollector.link(
         return
     }
 
-    external(linkTable, at / Keys.TABLE)
+    table(linkTable, at / Keys.TABLE)
     column(linkTable, link.ownerKey, at / Keys.OWNER_KEY)
     column(linkTable, link.targetKey, at / Keys.TARGET_KEY)
     // The position column is one of the link table (P4.13).

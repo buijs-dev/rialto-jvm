@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.validation.format
 
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * The references of the `operations` section: the REST operations it binds to, its input and output, its
@@ -47,19 +48,19 @@ internal fun Contract.eventReferences(): List<Reference> =
         events.forEach { (name, event) ->
             val at = Pointer.of(Keys.EVENTS, name)
             data(event.data, at / Keys.DATA)
-            external(event.channel, at / Keys.CHANNEL)
+            external(event.channel, at / Keys.CHANNEL, SourceUse.ASYNCAPI)
         }
 
         streams.forEach { (name, stream) ->
             val at = Pointer.of(Keys.STREAMS, name)
             each(Kind.EVENT, stream.events, at / Keys.EVENTS)
-            external(stream.channel, at / Keys.CHANNEL)
+            external(stream.channel, at / Keys.CHANNEL, SourceUse.ASYNCAPI)
         }
 
         subscriptions.forEach { (name, subscription) ->
             val at = Pointer.of(Keys.SUBSCRIPTIONS, name)
             event(subscription.event, at / Keys.EVENT)
-            external(subscription.delivery.deadLetter, at / Keys.DELIVERY / Keys.DEAD_LETTER)
+            external(subscription.delivery.deadLetter, at / Keys.DELIVERY / Keys.DEAD_LETTER, SourceUse.ASYNCAPI)
         }
     }
 
@@ -68,7 +69,7 @@ internal fun Contract.mappingReferences(): List<Reference> =
     collectReferences {
         mappings.forEachIndexed { index, mapping ->
             val at = Pointer.of(Keys.MAPPINGS, index)
-            dataOrExternal(mapping.source, at / Keys.SOURCE)
-            dataOrExternal(mapping.target, at / Keys.TARGET)
+            dataOrSchema(mapping.source, at / Keys.SOURCE)
+            dataOrSchema(mapping.target, at / Keys.TARGET)
         }
     }
