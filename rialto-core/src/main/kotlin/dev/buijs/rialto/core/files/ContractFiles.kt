@@ -28,6 +28,7 @@ import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.codePointOrder
 import dev.buijs.rialto.core.utilities.relativePath
+import dev.buijs.rialto.core.utilities.relocatedPath
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
@@ -102,9 +103,9 @@ object ContractFiles {
     }
 
     /**
-     * Every file a run over the contract at [root] depends on, for build tools that track their inputs: the root,
-     * its lock ([RialtoLock], K4.6), its fragments and its local sources, a migrations glob (K1.9) as each file it
-     * matches. A remote source is tracked through its hash in the lock (K4). A root that does not exist yields only itself; one
+     * Every file a run over the contract at [root] depends on, for build tools that track their inputs: the root, its
+     * lock ([RialtoLock], K4.6), its fragments and its local sources, a migrations glob (K1.9) as each file it matches.
+     * A remote source is tracked through its hash in the lock (K4). A root that does not exist yields only itself; one
      * that cannot be read yields itself and its lock, so a build still notices when either changes.
      */
     fun inputs(root: Path): List<Path> {
@@ -158,7 +159,8 @@ object ContractFiles {
     }
 
     /**
-     * Writes the bundled form of the contract at [root] to [output] (`rialto bundle`). It is [Outcome.Ok] with
+     * Writes the bundled form of the contract at [root] to [output] (`rialto bundle`), as JSON when its name ends in
+     * `.json`, otherwise as YAML. It is [Outcome.Ok] with
      * [output] when the file was written, and [Outcome.Nok] when the files cannot be read and merged, or the bundled
      * form has an unsupported version or is not valid against the JSON Schema (K5.6); then nothing is written.
      * Sources are not loaded: a remote source keeps its URL, so bundling needs neither the network nor the cache.
@@ -192,11 +194,19 @@ object ContractFiles {
         bundled.path(Keys.SOURCES).forEach { source ->
             val path = source.path(Keys.PATH).asString()
             if (!RemoteSources.isRemote(path)) {
-                (source as ObjectNode).put(Keys.PATH, relativePath(target, from.resolve(path)))
+                (source as ObjectNode).put(Keys.PATH, relocatedPath(path, from, target))
             }
         }
 
-        output.writeText(ContractMapper.yaml.writeValueAsString(bundled))
+        // In the format its name says, so the bundle reads back as it was written.
+        val writer =
+            if (LocatedDocument.isJson(output)) {
+                ContractMapper.json.writerWithDefaultPrettyPrinter()
+            } else {
+                ContractMapper.yaml.writer()
+            }
+
+        output.writeText(writer.writeValueAsString(bundled))
         return Outcome.Ok(output, read.diagnostics)
     }
 

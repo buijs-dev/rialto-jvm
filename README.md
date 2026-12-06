@@ -5,7 +5,7 @@
 [![CodeScene Average Code Health](https://codescene.io/projects/88437/status-badges/average-code-health)](https://codescene.io/projects/88437)
 [![CodeScene System Mastery](https://codescene.io/projects/88437/status-badges/system-mastery)](https://codescene.io/projects/88437)
 
-The JVM tooling for [Rialto](https://github.com/buijs-dev/rialto-spec): a library, a command line tool and a Gradle plugin
+The JVM tooling for [Rialto](https://rialto.buijs.dev/): a library, a command line tool and a Gradle plugin
 that read, check and bundle Rialto contracts.
 
 A **Rialto contract** describes a service once: its domain types, its operations, its events, how it is stored and how
@@ -80,7 +80,7 @@ storage:
 | Validation | Stop a broken contract before it reaches a generator | `rialto validate` | `rialtoValidate` |
 | Contracts over several files | Split a large contract for its authors; tools still see one document | (every command) | (every task) |
 | Bundling | Publish that one document | `rialto bundle` | `rialtoBundle` |
-| Local sources | Check references into OpenAPI, AsyncAPI and SQL, including migrations | (every command) | (every task) |
+| Local sources | Check references into OpenAPI, AsyncAPI, JSON Schema and SQL, including migrations | (every command) | (every task) |
 | Remote sources | Build on external API, pinned to the reviewed version | `rialto sources update` | `rialtoSourcesUpdate` |
 | Machine-readable findings | Editors and CI annotate the exact place of each finding | `validate --format json` | |
 | Conformance | Prove that a tool, this one or your own, judges the test contracts of the specification as it must | `rialto conformance` | |
@@ -94,9 +94,10 @@ storage:
 2. the JSON Schema of the contract format;
 3. the sources the contract refers to;
 4. every reference: to types, shapes, operations, events and views, and into the sources (`api#/paths/…`,
-   `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`).
+   `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`);
+5. the rules of the domain and mapping profiles, when steps 1–4 found no error.
 
-From slice 1 on, each profile adds its own rules to this list (see [Roadmap](#roadmap)).
+Each later profile adds its own rules to this list (see [Roadmap](#roadmap)).
 
 For tools, `--format json` prints one JSON document instead of text:
 
@@ -167,7 +168,7 @@ command line, share the cache and change the lock under a file lock, replacing i
 own lock, which names it under `contract`, so contracts in one directory never touch each other's pins. A lock that
 cannot be read, or belongs to another contract, is an error (`RIALTO-K010`); it is never treated as an empty lock.
 
-More: the guide [Remote sources and the lock](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/remote-sources.md)
+More: the guide [Remote sources and the lock](https://rialto.buijs.dev/docs/guides/remote-sources/)
 (scenarios and edge cases) and [docs/internals/remote-sources.md](docs/internals/remote-sources.md) (how this
 implementation works).
 
@@ -194,7 +195,19 @@ The Gradle plugin adds tasks for managing the contract:
 ```
 
 The tasks track every input (contract, fragments, local sources, migrations and the lock), so they are up to
-date, or come from the build cache, until one of those changes.
+date, or come from the build cache, until one of those changes. They support Gradle's configuration cache: the tasks
+read which files a pattern of the contract matches when they run, so a new match is never missed.
+
+A contract can also be exported from annotated Kotlin code, merged into a base contract that holds the sources and
+mappings. `rialtoExport` writes it, and `rialtoValidate` and `rialtoBundle` then read it; see
+[docs/annotations.md](docs/annotations.md).
+
+```kotlin
+rialto {
+    exportSources.from("src/main/kotlin")
+    exportBase.set(file("base.rialto.yaml"))
+}
+```
 
 ### Conformance
 
@@ -243,9 +256,10 @@ the result of a step that failed.
 
 | Module | Role |
 |---|---|
-| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Packages under `dev.buijs.rialto.core`: `diagnostics`, `document`, `model`, `schema`, `files`, `sources`, `validation`, `conformance` and `utilities`. |
+| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Packages under `dev.buijs.rialto.core`: `diagnostics`, `document`, `model`, `schema`, `files`, `sources`, `validation`, `conformance`, `export` (the contract from annotated code), `kotlinsource` (a strict lexer and parser of Kotlin declarations) and `utilities`. |
+| `rialto-annotations` | The annotations of the export, with source retention: no runtime dependency for the annotated code. |
 | `rialto-cli` | The `rialto` command; a thin layer that parses arguments and prints results. |
-| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the same rialto-cli commands but as Gradle tasks, with their inputs tracked. |
+| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. |
 
 The CLI and the plugin hold no rules of their own, so they always give the same verdict. All validation flows through
 one pipeline in `ContractValidator.validate`. Each step starts only when the steps before it found no error:
@@ -317,8 +331,8 @@ tooling and to the generators.
 
 | Slice | Scope | Adds to this repository | Status |
 |---|---|---|---|
-| 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ current |
-| 1 | Domain and mapping | Profile checks, annotations, `export` | planned |
+| 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ done |
+| 1 | Domain and mapping | Profile checks, annotations, `export` | ✅ current |
 | 2 | REST and errors | Profile checks | planned |
 | 3 | Persistence | Profile checks | planned |
 | 4 | Query | Profile checks | planned |

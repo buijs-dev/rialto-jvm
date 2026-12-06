@@ -29,6 +29,8 @@ class TypeExpressionTest {
         // expect
         assertThat(TypeExpression.parse("zonedDateTime")).isEqualTo(Scalar("zonedDateTime"))
         assertThat(TypeExpression.parse("decimal(10,2)")).isEqualTo(Scalar("decimal", 10, 2))
+        assertThat(TypeExpression.parse("decimal(38,38)")).isEqualTo(Scalar("decimal", 38, 38))
+        assertThat(TypeExpression.parse("decimal(5,0)")).isEqualTo(Scalar("decimal", 5, 0))
         assertThat(TypeExpression.parse("Shipment")).isEqualTo(Named("Shipment"))
     }
 
@@ -47,6 +49,12 @@ class TypeExpressionTest {
     @ValueSource(
         strings = [
             "decimal(2,3)",
+            // Precision 1 to 38, no leading zeros, and no decimal(p) (K2.12).
+            "decimal(39,2)",
+            "decimal(0,0)",
+            "decimal(010,2)",
+            "decimal(5,02)",
+            "decimal(10)",
             // More digits than an integer holds, which the JSON Schema allows.
             "decimal(99999999999,2)",
             "decimal(5,99999999999)",
@@ -59,7 +67,7 @@ class TypeExpressionTest {
             "map<nope, string>",
             "map<string, nope>",
             "list<nope?>",
-            // Collections do not nest (K2.1).
+            // Collections do not nest (K2.12).
             "list<list<int32>>",
             "map<string, list<int32>>",
             // Written as is: no space around a type or inside it, except one after the comma of a map.
@@ -88,6 +96,20 @@ class TypeExpressionTest {
         assertThat(TypeExpression.parse("list<Line>")!!.names()).containsExactly("Line")
         assertThat(TypeExpression.parse("set<Tag>")!!.names()).containsExactly("Tag")
         assertThat(Scalar("string").names()).isEmpty()
+    }
+
+    @Test
+    fun `the single type of a collection is its element or value, of any other type the type itself`() {
+        // given
+        val expressions = listOf("list<Line>", "set<Tag?>", "map<Status, int32>", "Shipment", "string")
+
+        // when
+        val single = expressions.map { TypeExpression.parse(it)!!.single }
+
+        // then
+        assertThat(
+            single,
+        ).containsExactly(Named("Line"), Named("Tag"), Scalar("int32"), Named("Shipment"), Scalar("string"))
     }
 
     @Test

@@ -75,11 +75,11 @@ data class Diagnostic(
  * Collects findings inside one step. A step that makes many findings in a deep call tree, such as a set of checks,
  * reports here instead of handing lists up; one run then shows the author all mistakes it can find at once.
  *
- * It is internal on purpose: whoever creates a collector also reads it, and hands the findings on in an [Outcome]
- * or as a list. It is never a parameter of a public function, because a caller that does not look at it would
- * miss the errors.
+ * Whoever creates a collector also reads it, and hands the findings on in an [Outcome] or as a list. It is public
+ * for the modules of this tooling, such as rialto-export, but never a parameter of a public function, because a
+ * caller that does not look at it would miss the errors.
  */
-internal class Diagnostics {
+class Diagnostics {
     private val items = mutableListOf<Diagnostic>()
 
     val all: List<Diagnostic> get() = items.toList()

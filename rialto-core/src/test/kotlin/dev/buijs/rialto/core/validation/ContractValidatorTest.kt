@@ -26,6 +26,8 @@ import dev.buijs.rialto.core.files.ContractWriter
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.schema.ContractSchema
 import dev.buijs.rialto.core.utilities.Glob
+import dev.buijs.rialto.core.validation.domain.DomainChecks
+import dev.buijs.rialto.core.validation.mapping.MappingChecks
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -43,6 +45,19 @@ import kotlin.io.path.readLines
 import kotlin.io.path.readText
 
 class ContractValidatorTest {
+    @TempDir
+    lateinit var work: Path
+
+    /** A contract [name] in [work] with [sections] after its `rialto` and `info`. */
+    private fun contractFile(
+        name: String,
+        sections: String,
+    ): Path {
+        val file = work.resolve("$name.rialto.yaml")
+        file.toFile().writeText("rialto: '1.0.0'\ninfo: {name: $name, version: 1.0.0}\n$sections")
+        return file
+    }
+
     private val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI())
     private val contracts = spec.resolve("examples/contracts")
 
@@ -153,7 +168,7 @@ class ContractValidatorTest {
         val contract =
             ContractMapper.json.readValue(
                 """{"rialto": "1.0.0", "info": {"name": "x", "version": "1.0.0"}, "x-acme-csv": {"Thing": {"columns": {"a": "b"}}},
-                 "mappings": [{"source": "A", "target": "B", "direction": "both", "properties": {"a": {"from": "b"}}}]}""",
+                 "mappings": [{"source": "A", "target": "B", "direction": "both", "properties": {"a": {"source": "b"}}}]}""",
                 Contract::class.java,
             )
         val file = work.resolve("x.rialto.yaml")
@@ -214,7 +229,7 @@ class ContractValidatorTest {
                 .associate { it.groupValues[1] to it.groupValues[2].split(",").map(String::trim) }
 
         // when
-        val codes = Code.entries
+        val codes = Code.entries.filter { it.standard }
 
         // then
         assertThat(codes.map { it.id }).containsExactlyElementsOf(table.keys)
@@ -255,9 +270,81 @@ class ContractValidatorTest {
     }
 
     @Test
-    fun `the checks over the model are those of the format, before any profile`() {
+    fun `the checks of the profiles are those of the domain and mapping profiles`() {
         // expect
-        assertThat(ContractValidator.checks).containsExactly(FormatChecks)
+        assertThat(ContractValidator.checks).containsExactly(DomainChecks, MappingChecks)
+    }
+
+    @Test
+    fun `no profile is checked after a format error, and only the mapping profile waits for the sources`() {
+        // given: an identity that is no property (P001), with an unknown type (K004) or an unreadable source (S001)
+        val entity = "types: {Thing: {kind: entity, identity: [code], properties: {id: {type: %s}}}}\n"
+        val format = contractFile(name = "unknown", sections = entity.format("Nope"))
+        val sources =
+            contractFile(
+                name = "source",
+                sections = entity.format("uuid") + "sources: {db: {kind: sql, path: none.sql, dialect: postgresql}}\n",
+            )
+        val profile = contractFile(name = "profile", sections = entity.format("uuid"))
+
+        // when
+        val codes =
+            listOf(format, sources, profile).map { file ->
+                ContractValidator.validate(file).diagnostics.map { it.code }
+            }
+
+        // then
+        assertThat(codes).containsExactly(
+            listOf(Code.UNRESOLVED_REFERENCE),
+            listOf(Code.SOURCE_UNREADABLE, Code.MISSING_IDENTITY),
+            listOf(Code.MISSING_IDENTITY),
+        )
+    }
+
+    @Test
+    fun `a type of a known kind gets only the schema findings of its kind, one of an unknown kind those of every kind`() {
+        // given: a value that wraps a type name, and a type of a kind that does not exist
+        val known = contractFile(name = "known", sections = "types: {Money: {kind: value, wraps: Other}}\n")
+        val unknown = contractFile(name = "unknown", sections = "types: {Money: {kind: money, wraps: string}}\n")
+
+        // when
+        val knownFindings = ContractValidator.validate(known).diagnostics
+        val unknownFindings = ContractValidator.validate(unknown).diagnostics
+
+        // then
+        assertThat(knownFindings.map { it.location.pointer }).containsExactly("/types/Money/wraps")
+        assertThat(unknownFindings.map { it.message })
+            .contains("must be valid to one and only one schema, but 0 are valid")
+            .anyMatch { it.contains("'entity'") }
+            .anyMatch { it.contains("'union'") }
+    }
+
+    @Test
+    fun `the mapping profile is not checked when a source cannot be read`() {
+        // given: a mapping onto a property the target lacks (P025), with and without a source that cannot be read
+        val mapping =
+            "types: {A: {kind: value, properties: {x: {type: string}}}, " +
+                "B: {kind: value, properties: {x: {type: string}}}}\n" +
+                "mappings: [{source: A, target: B, direction: toTarget, properties: {nope: {source: x}}}]\n"
+        val unreadable = "sources: {db: {kind: sql, path: none.sql, dialect: postgresql}}\n"
+
+        // when
+        val codes =
+            listOf(
+                contractFile(
+                    name = "readable",
+                    sections = mapping,
+                ),
+                contractFile(
+                    name = "unreadable",
+                    sections = mapping + unreadable,
+                ),
+            ).map { file ->
+                ContractValidator.validate(file).diagnostics.map { it.code }
+            }
+
+        // then
+        assertThat(codes).containsExactly(listOf(Code.MAPPING_COVERAGE), listOf(Code.SOURCE_UNREADABLE))
     }
 
     @Test
@@ -303,5 +390,35 @@ class ContractValidatorTest {
         assertThat(inList).contains("does not fit the contract model at /mappings/0")
         assertThat(atTop)
             .startsWith("the contract passes the JSON Schema but does not fit the contract model at /rialto: ")
+    }
+
+    @Test
+    fun `reading the model judges the structure alone, not the references`() {
+        // given: an unknown type (K004), which validate reports and readModel leaves to a later validation
+        val incomplete =
+            contractFile(
+                name = "incomplete",
+                sections = "types: {Thing: {kind: value, properties: {a: {type: Nope}}}}\n",
+            )
+        val unstructured = contractFile(name = "unstructured", sections = "types: {Money: {kind: money}}\n")
+
+        // when
+        val read = ContractValidator.readModel(incomplete)
+        val invalid = ContractValidator.readModel(unstructured)
+        val missing = ContractValidator.readModel(work.resolve("missing.rialto.yaml"))
+
+        // then
+        assertThat(ContractValidator.validate(incomplete).diagnostics.map { it.code })
+            .containsExactly(Code.UNRESOLVED_REFERENCE)
+        assertThat(read.valueOrFail().types.keys).containsExactly("Thing")
+        assertThat(invalid).isInstanceOf(Outcome.Nok::class.java)
+        assertThat(invalid.diagnostics.map { it.code }.distinct()).containsExactly(Code.SCHEMA)
+        assertThat(missing).isInstanceOf(Outcome.Nok::class.java)
+        assertThat(
+            missing.diagnostics.map {
+                it.location.file.fileName
+                    .toString()
+            },
+        ).containsExactly("missing.rialto.yaml")
     }
 }

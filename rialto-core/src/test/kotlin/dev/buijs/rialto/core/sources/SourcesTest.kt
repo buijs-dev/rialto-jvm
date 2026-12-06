@@ -19,6 +19,7 @@ import dev.buijs.rialto.core.diagnostics.valueOrFail
 import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.validation.ContractValidator
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -66,7 +67,7 @@ class SourcesTest {
     @Test
     fun `a source that does not exist or cannot be parsed is RIALTO-S001 at its path`() {
         // when
-        val missing = validate(api).single()
+        val missing = validate(sources = api).single()
 
         // then
         assertThat(missing.code).isEqualTo(Code.SOURCE_UNREADABLE)
@@ -78,7 +79,7 @@ class SourcesTest {
         file("api.json", "{ not json")
 
         // when
-        val broken = validate(api).single()
+        val broken = validate(sources = api).single()
 
         // then
         assertThat(broken.code).isEqualTo(Code.SOURCE_UNREADABLE)
@@ -90,12 +91,12 @@ class SourcesTest {
         // given
         file(
             "api.json",
-            """{"openapi": "3.1.0", "components": {"schemas": {"Thing": {"type": "object"}}}}""",
+            """{"openapi": "3.1.0", "components": {"schemas": {"Thing": {"type": "object", "properties": {"id": {}}}}}}""",
         )
 
         // when
-        val resolved = validate(api, thing + mapping("api#/components/schemas/Thing"))
-        val missing = validate(api, thing + mapping("api#/components/schemas/Other")).single()
+        val resolved = validate(sources = api, rest = thing + mapping("api#/components/schemas/Thing"))
+        val missing = validate(sources = api, rest = thing + mapping("api#/components/schemas/Other")).single()
         val document = load()
         val thingType =
             document.element("api#/components/schemas/Thing")!!.path("type").asString()
@@ -116,8 +117,8 @@ class SourcesTest {
         file("api.json", """{"openapi": "3.1.0"}""")
 
         // when
-        val unknown = validate(api, thing + mapping("other#/x")).single()
-        val notLoaded = validate(db, thing + storage("db#thing")).map { it.message }
+        val unknown = validate(sources = api, rest = thing + mapping("other#/x")).single()
+        val notLoaded = validate(sources = db, rest = thing + storage("db#thing")).map { it.message }
 
         // then
         assertThat(unknown.code).isEqualTo(Code.UNRESOLVED_REFERENCE)
@@ -131,12 +132,12 @@ class SourcesTest {
         file("schema.sql", "CREATE TABLE Thing (Public_Id UUID PRIMARY KEY, name TEXT);")
 
         // when
-        val resolved = validate(db, thing + storage("db#THING"))
-        val table = validate(db, thing + storage("db#other")).first()
+        val resolved = validate(sources = db, rest = thing + storage("db#THING"))
+        val table = validate(sources = db, rest = thing + storage("db#other")).first()
         val column =
             validate(
-                db,
-                thing + "storage:\n  Thing: {table: db#thing, columns: {id: missing}}\n",
+                sources = db,
+                rest = thing + "storage:\n  Thing: {table: db#thing, columns: {id: missing}}\n",
             ).single()
         val sources = load()
 
@@ -170,7 +171,7 @@ class SourcesTest {
 
         // when
         val ordered = migrations(work, "db/**/*.sql").map { work.relativize(it).joinToString("/") }
-        val diagnostics = validate(source, thing + storage("db#thing"))
+        val diagnostics = validate(sources = source, rest = thing + storage("db#thing"))
         val sources = load()
 
         // then
@@ -193,17 +194,72 @@ class SourcesTest {
     }
 
     @Test
+    fun `a migration, or a directory a migrations path walks, that cannot be read is RIALTO-S001`() {
+        // given: a migration without read permission, and a directory below a `**` without it
+        file("db/V1__a.sql", "create table a (id int);")
+        file("deep/sub/V1__b.sql", "create table b (id int);")
+        val migration = work.resolve("db/V1__a.sql").toFile()
+        val directory = work.resolve("deep/sub").toFile()
+        try {
+            assumeTrue(migration.setReadable(false) && !migration.canRead())
+            assumeTrue(directory.setReadable(false) && !directory.canRead())
+
+            // when
+            val diagnostics =
+                validate(
+                    sources =
+                        "  db: {kind: sql, path: 'db/*.sql', dialect: postgresql}\n" +
+                            "  deep: {kind: sql, path: 'deep/**/*.sql', dialect: postgresql}\n",
+                )
+
+            // then
+            assertThat(diagnostics.map { it.code }).containsExactly(Code.SOURCE_UNREADABLE, Code.SOURCE_UNREADABLE)
+            assertThat(diagnostics.map { it.message })
+                .allMatch { it.matches(Regex("Source '(db|deep)' cannot be read: .+")) }
+        } finally {
+            migration.setReadable(true)
+            directory.setReadable(true)
+        }
+    }
+
+    @Test
     fun `a migrations path that matches no file is RIALTO-S001`() {
         // when
         val diagnostic =
             validate(
-                "  db: {kind: sql, path: 'db/*.sql', dialect: postgresql}\n",
+                sources = "  db: {kind: sql, path: 'db/*.sql', dialect: postgresql}\n",
             ).single()
 
         // then
         assertThat(diagnostic.code).isEqualTo(Code.SOURCE_UNREADABLE)
         assertThat(diagnostic.message).isEqualTo("Source 'db' matches no migration: db/*.sql")
         assertThat(diagnostic.location.pointer).isEqualTo("/sources/db/path")
+    }
+
+    @Test
+    fun `a schema of another dialect is RIALTO-S008, which names the schema as it is written`() {
+        // given
+        val schema = "  schema: {kind: jsonschema, path: s.json, version: 1.0.0, status: current}\n"
+        file("s.json", $$"""{"$schema": "http://json-schema.org/draft-04/schema#"}""")
+
+        // when
+        val other = validate(sources = schema).single()
+
+        // then
+        assertThat(other.code).isEqualTo(Code.SCHEMA_DIALECT)
+        assertThat(other.location.pointer).isEqualTo("/sources/schema/path")
+        assertThat(other.message).isEqualTo(
+            $$"Source 'schema' names $schema 'http://json-schema.org/draft-04/schema#', which is not a supported dialect",
+        )
+
+        // given: a $schema that is no string
+        file("s.json", $$"""{"$schema": 7}""")
+
+        // when
+        val number = validate(sources = schema).single()
+
+        // then
+        assertThat(number.message).isEqualTo($$"Source 'schema' names $schema 7, which is not a supported dialect")
     }
 
     @Test
@@ -214,7 +270,9 @@ class SourcesTest {
         // when
         val diagnostic =
             validate(
-                "  api: {kind: openapi, path: api.json, version: 1.0.0, status: deprecated, deprecated: '2026-01-01', successor: next}\n",
+                sources =
+                    "  api: {kind: openapi, path: api.json, version: 1.0.0, status: deprecated, deprecated: " +
+                        "'2026-01-01', successor: next}\n",
             ).single()
 
         // then

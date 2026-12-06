@@ -224,6 +224,89 @@ class RialtoPluginTest {
     }
 
     @Test
+    fun `without export sources the contract has no default, and sources update reads the contract`() {
+        // when
+        val project = project()
+
+        // then
+        val extension = project.extensions.getByType(RialtoExtension::class.java)
+        assertThat(extension.contract.isPresent).isFalse()
+        assertThat(extension.exportOutput.get().asFile).isEqualTo(dir.resolve("build/rialto/contract.rialto.yaml"))
+        extension.contract.set(project.file("contract.rialto.yaml"))
+        val update = project.task<SourcesUpdateTask>("rialtoSourcesUpdate")
+        assertThat(update.contract.get().asFile).isEqualTo(dir.resolve("contract.rialto.yaml"))
+        val export = project.task<ExportTask>("rialtoExport")
+        assertThat(export.onlyIf.isSatisfiedBy(export)).isFalse()
+        assertThat(export.baseInputs.files).isEmpty()
+    }
+
+    @Test
+    fun `with export sources the exported contract is the contract, and the base gives the sources`() {
+        // given
+        write("base.rialto.yaml", BASE)
+        write("src/Thing.kt", THING)
+        val project = project()
+        val extension = project.extensions.getByType(RialtoExtension::class.java)
+        extension.exportSources.from(project.file("src"))
+        extension.exportBase.set(project.file("base.rialto.yaml"))
+
+        // when
+        val export = project.task<ExportTask>("rialtoExport")
+
+        // then
+        val output = dir.resolve("build/rialto/contract.rialto.yaml")
+        assertThat(extension.contract.get().asFile).isEqualTo(output)
+        assertThat(
+            project
+                .task<SourcesUpdateTask>("rialtoSourcesUpdate")
+                .contract
+                .get()
+                .asFile,
+        ).isEqualTo(dir.resolve("base.rialto.yaml"))
+        assertThat(export.group).isEqualTo("rialto")
+        assertThat(export.description).isNotBlank()
+        assertThat(export.offline.get()).isFalse()
+        assertThat(export.baseInputs.files).contains(dir.resolve("base.rialto.yaml"))
+        assertThat(export.baseLocation.get()).isEqualTo("../../base.rialto.yaml")
+        assertThat(export.outputLock.get()).isEqualTo(dir.resolve("build/rialto/contract.rialto.lock"))
+        assertThat(export.onlyIf.isSatisfiedBy(export)).isTrue()
+        assertThat(project.task<ValidateTask>("rialtoValidate").taskDependencies.getDependencies(null)).contains(export)
+        assertThat(project.task<BundleTask>("rialtoBundle").taskDependencies.getDependencies(null)).contains(export)
+
+        // when
+        export.export()
+
+        // then
+        assertThat(output.readText()).contains("name: shipment").contains("Thing:")
+    }
+
+    @Test
+    fun `export works offline without a base, and fails on an annotation it cannot read`() {
+        // given
+        write("src/Thing.kt", THING)
+        val project = project()
+        project.extensions
+            .getByType(RialtoExtension::class.java)
+            .exportSources
+            .from(project.file("src"))
+        val export = project.task<ExportTask>("rialtoExport")
+        export.offline.set(true)
+
+        // when
+        export.export()
+
+        // then
+        assertThat(export.baseLocation.isPresent).isFalse()
+        assertThat(dir.resolve("build/rialto/contract.rialto.yaml").readText()).contains("name: exported")
+
+        // given
+        write("src/Thing.kt", "$IMPORTS@Value\ndata class Odd(@Decimal(scale = 2) val amount: BigDecimal)\n")
+
+        // expect
+        assertThatThrownBy { export.export() }.hasMessage("Rialto found 1 error(s); see the messages above.")
+    }
+
+    @Test
     fun `a task logs warnings and fails only on errors, with their count`() {
         // given
         val task = project().tasks.register("probe", org.gradle.api.DefaultTask::class.java).get()
@@ -238,5 +321,15 @@ class RialtoPluginTest {
         assertThat(failure(Outcome.Nok(listOf(warning, error, error))))
             .isInstanceOf(GradleException::class.java)
             .hasMessage("Rialto found 2 error(s); see the messages above.")
+    }
+
+    companion object {
+        private const val BASE = "rialto: '1.0.0'\ninfo: {name: shipment, version: 1.0.0}\n"
+
+        /** The imports of an annotated source. */
+        private const val IMPORTS =
+            "import dev.buijs.rialto.annotations.*\nimport java.math.BigDecimal\nimport java.util.UUID\n\n"
+
+        private const val THING = "$IMPORTS@Entity(aggregateRoot = true)\ndata class Thing(@Identity val id: UUID)\n"
     }
 }

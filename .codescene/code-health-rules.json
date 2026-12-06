@@ -1,0 +1,18 @@
+{
+  "usage": "Overrides of the CodeScene Code Health rules for this repository. Only the first rule set that matches a file applies, so put a narrow pattern before a wide one; a weight of 0.0 turns a rule off for the files that match. References.kt: the reference collector is a small DSL over the names of the contract model, which are strings (type(name, at), operation(name, at) and so on), so a type of its own for each name would only add noise at every call.",
+  "rule_sets": [
+    {
+      "matching_content_path": "rialto-core/src/main/kotlin/dev/buijs/rialto/core/validation/format/References.kt",
+      "rules": [
+        {
+          "name": "Primitive Obsession",
+          "weight": 0.0
+        },
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    }
+  ]
+}

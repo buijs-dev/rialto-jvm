@@ -299,21 +299,24 @@ class ModelTest {
     @Nested
     inner class Mappings {
         @Test
-        fun `a property comes from one path, or from a path per form`() {
+        fun `a property comes from one source path, or from a path per form`() {
             // given
-            val path = read<PropertyMapping>("{from: courier.id, version: stored}")
-            val forms = read<PropertyMapping>("{from: {identity: courierId, command: courier}}")
+            val path = read<PropertyMapping>("{source: courier.id, version: stored}")
+            val forms = read<PropertyMapping>("{source: {identity: courierId, command: courier}}")
             val custom = read<PropertyMapping>("{custom: true}")
+            val kept = read<PropertyMapping>("{members: {a: b}, unknown: keep}")
 
             // expect
-            assertThat(path.from!!.paths).containsExactly("courier.id")
-            assertThat(path.fromPath).isEqualTo("courier.id")
+            assertThat(path.source!!.paths).containsExactly("courier.id")
+            assertThat(path.sourcePath).isEqualTo("courier.id")
             assertThat(path.storedVersion).isTrue()
-            assertThat(forms.from).isEqualTo(PropertyFrom.Forms("courierId", "courier"))
-            assertThat(forms.from!!.paths).containsExactly("courierId", "courier")
-            assertThat(forms.fromPath).isNull()
+            assertThat(forms.source).isEqualTo(SourcePath.Forms("courierId", "courier"))
+            assertThat(forms.source!!.paths).containsExactly("courierId", "courier")
+            assertThat(forms.sourcePath).isNull()
             assertThat(forms.storedVersion).isFalse()
-            assertThat(custom.fromPath).isNull()
+            assertThat(custom.sourcePath).isNull()
+            assertThat(custom.keepsUnknown).isFalse()
+            assertThat(kept.keepsUnknown).isTrue()
         }
 
         @Test

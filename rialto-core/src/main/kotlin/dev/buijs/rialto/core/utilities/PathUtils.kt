@@ -31,6 +31,22 @@ fun relativePath(
         .joinToString("/")
 
 /**
+ * The local [path] of a contract in directory [from], written for a contract in directory [to] so it names the same
+ * file. A pattern over migrations, such as `db/V*.sql`, keeps its segments from the first with `*` as written: only
+ * the directory before them is a path, since `*` is no part of a path on every file system.
+ */
+fun relocatedPath(
+    path: String,
+    from: Path,
+    to: Path,
+): String {
+    val segments = path.split('/')
+    val fixed = segments.takeWhile { '*' !in it }
+    val directory = relativePath(to, from.resolve(fixed.joinToString("/")))
+    return (listOf(directory).filter(String::isNotEmpty) + segments.drop(fixed.size)).joinToString("/")
+}
+
+/**
  * The file this path names once its symbolic links are followed, also when the last link points to a file that
  * does not exist yet. Unlike [Path.toRealPath], the links of its directories are kept.
  */

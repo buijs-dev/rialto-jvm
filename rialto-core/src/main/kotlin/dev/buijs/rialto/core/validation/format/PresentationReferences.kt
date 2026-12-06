@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.validation.format
 
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * The references of the `views` section: the operations a view loads, submits, edits and lists with, the views

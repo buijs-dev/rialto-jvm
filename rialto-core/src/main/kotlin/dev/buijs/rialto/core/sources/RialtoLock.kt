@@ -23,6 +23,7 @@ import tools.jackson.databind.JsonNode
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 
@@ -41,6 +42,8 @@ class RialtoLock(
     val file: Path,
     /** The file name of the root this lock belongs to, written under `contract` (K4.7). */
     val contract: String,
+    /** How long [update] waits for another run that is changing the lock. */
+    private val timeout: Duration = FileLocks.TIMEOUT,
 ) {
     /** A lock that exists but is no lock: the message is the reason (K4.5). */
     class Unreadable(
@@ -108,7 +111,7 @@ class RialtoLock(
      * read or written.
      */
     fun update(change: (Content) -> Content): Content =
-        FileLocks.exclusive(file, RialtoCache.locks()) {
+        FileLocks.exclusive(file, RialtoCache.locks(), timeout) {
             val before = read()
             val after = change(before)
             // Without a lock, before is empty: an empty result is no change and writes no lock.
@@ -118,6 +121,25 @@ class RialtoLock(
 
             after
         }
+
+    /**
+     * Replaces what the lock holds with [content], without reading it first: also a lock that cannot be read is
+     * replaced. Without sources, the lock is removed. No other writer runs in between; throws when the lock cannot
+     * be written or removed.
+     */
+    fun replace(content: Content) {
+        FileLocks.exclusive(file, RialtoCache.locks(), timeout) {
+            if (Files.isDirectory(file)) {
+                throw Unreadable("it is a directory")
+            }
+
+            if (content.sources.isEmpty()) {
+                Files.deleteIfExists(file)
+            } else {
+                file.writeAtomically(text(contract, content).toByteArray())
+            }
+        }
+    }
 
     /** The result of [merge]. */
     internal sealed interface Merge {
@@ -207,10 +229,16 @@ class RialtoLock(
         private const val SOURCES = "sources"
         private const val SUFFIX = ".rialto.lock"
 
-        /** The lock of the contract whose root is [root]: next to it, named after it (K4.6). */
-        fun of(root: Path): RialtoLock {
+        /**
+         * The lock of the contract whose root is [root]: next to it, named after it (K4.6). A change waits at most
+         * [timeout] for another run that is changing it.
+         */
+        fun of(
+            root: Path,
+            timeout: Duration = FileLocks.TIMEOUT,
+        ): RialtoLock {
             val name = root.fileName.toString()
-            return RialtoLock(root.toAbsolutePath().resolveSibling(fileName(name)), name)
+            return RialtoLock(root.toAbsolutePath().resolveSibling(fileName(name)), name, timeout)
         }
 
         /**

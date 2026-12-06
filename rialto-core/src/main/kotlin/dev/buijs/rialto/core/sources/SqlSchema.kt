@@ -473,8 +473,15 @@ object SqlSchema {
             }
 
             when (text[index]) {
-                '(' -> depth++
-                ')' -> if (--depth == 0) return index + 1
+                '(' -> {
+                    depth++
+                }
+                ')' -> {
+                    depth--
+                    if (depth == 0) {
+                        return index + 1
+                    }
+                }
             }
 
             index++

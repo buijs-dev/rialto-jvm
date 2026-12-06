@@ -25,10 +25,11 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
+import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -60,19 +61,6 @@ class RialtoLockTest {
 
     private val lock: RialtoLock get() = RialtoLock(file, CONTRACT)
 
-    /** [FileLocks.exclusive] with its lock files in the cache, as [RialtoLock] keeps them. */
-    private fun <T> exclusive(
-        file: Path,
-        action: () -> T,
-    ): T = FileLocks.exclusive(file, RialtoCache.locks(), action)
-
-    private companion object {
-        val A = sha256("a".toByteArray())
-        val B = sha256("b".toByteArray())
-        const val CONTRACT = "contract.rialto.yaml"
-        const val LOCK = "contract.rialto.lock"
-    }
-
     @BeforeEach
     fun setUp() {
         System.setProperty("rialto.cache", cache.toString())
@@ -83,15 +71,17 @@ class RialtoLockTest {
         System.clearProperty("rialto.cache")
     }
 
-    @ParameterizedTest(name = "[{0}]")
-    @CsvSource(value = ["''", "'# only a comment'", "'~'", "'sources:'", "'sources: ~'"])
-    fun `a lock without sources is an empty lock`(text: String) {
-        // given
-        file.writeText(text)
+    @TestFactory
+    fun `a lock without sources is an empty lock`(): List<DynamicTest> =
+        NO_SOURCES.map { text ->
+            DynamicTest.dynamicTest("[$text]") {
+                // given
+                file.writeText(text)
 
-        // expect
-        assertThat(lock.read()).isEqualTo(RialtoLock.Content())
-    }
+                // expect
+                assertThat(lock.read()).isEqualTo(RialtoLock.Content())
+            }
+        }
 
     @Test
     fun `no lock is an empty lock`() {
@@ -100,29 +90,19 @@ class RialtoLockTest {
         assertThat(lock.file).isEqualTo(file)
     }
 
-    @ParameterizedTest(name = "[{0}]")
-    @CsvSource(
-        delimiter = '|',
-        value = [
-            "- a                 | not a mapping",
-            "sources: [a]        | sources is not a mapping",
-            "sources: {a: 1}     | the hash of a is not a SHA-256 in lower-case hex",
-            "sources: {a: abc}   | the hash of a is not a SHA-256 in lower-case hex",
-            "sources: [unclosed  | not valid YAML: ",
-        ],
-    )
-    fun `a lock that is no lock is unreadable, with the reason`(
-        text: String,
-        reason: String,
-    ) {
-        // given
-        file.writeText(text)
+    @TestFactory
+    fun `a lock that is no lock is unreadable, with the reason`(): List<DynamicTest> =
+        NO_LOCKS.map { (text, reason) ->
+            DynamicTest.dynamicTest("[$text]") {
+                // given
+                file.writeText(text)
 
-        // expect
-        assertThatThrownBy { lock.read() }
-            .isInstanceOf(RialtoLock.Unreadable::class.java)
-            .hasMessageStartingWith(reason)
-    }
+                // expect
+                assertThatThrownBy { lock.read() }
+                    .isInstanceOf(RialtoLock.Unreadable::class.java)
+                    .hasMessageStartingWith(reason)
+            }
+        }
 
     @Test
     fun `a directory, or a file the system cannot read, is unreadable with the reason of the system`() {
@@ -181,6 +161,42 @@ class RialtoLockTest {
     }
 
     @Test
+    fun `a replace writes the content without reading the lock, and removes a lock without sources`() {
+        // given
+        file.writeText("sources: [unreadable")
+        val content = RialtoLock.Content(mapOf("https://a" to A))
+
+        // when
+        lock.replace(content)
+
+        // then
+        assertThat(lock.read()).isEqualTo(content)
+
+        // when
+        lock.replace(RialtoLock.Content())
+
+        // then
+        assertThat(file.exists()).isFalse()
+
+        // when
+        lock.replace(RialtoLock.Content())
+
+        // then
+        assertThat(file.exists()).isFalse()
+    }
+
+    @Test
+    fun `a replace refuses a lock that is a directory`() {
+        // given
+        file.createDirectories()
+
+        // expect
+        assertThatThrownBy { lock.replace(RialtoLock.Content(mapOf("https://a" to A))) }
+            .isInstanceOf(RialtoLock.Unreadable::class.java)
+            .hasMessageContaining("it is a directory")
+    }
+
+    @Test
     fun `the text of a lock is the same bytes for the same content`() {
         // given
         val expected =
@@ -197,28 +213,14 @@ class RialtoLockTest {
             .endsWith("  \"https://a\": \"$A\"\n")
     }
 
-    @ParameterizedTest(name = "[{0}]")
-    @CsvSource(
-        value = [
-            "shipment.rialto.yaml, shipment.rialto.lock",
-            "shipment.rialto.yml,  shipment.rialto.lock",
-            "shipment.rialto.json, shipment.rialto.lock",
-            "shipment.yaml,        shipment.rialto.lock",
-            "shipment.json,        shipment.rialto.lock",
-            "shipment,             shipment.rialto.lock",
-            "shipment.rialto,      shipment.rialto.lock",
-            "api.txt,              api.txt.rialto.lock",
-            "a.yaml.json,          a.yaml.rialto.lock",
-            ".rialto.yaml,         .rialto.lock",
-        ],
-    )
-    fun `the lock is named after the root of the contract (K4_6)`(
-        root: String,
-        expected: String,
-    ) {
-        // expect
-        assertThat(RialtoLock.fileName(root)).isEqualTo(expected)
-    }
+    @TestFactory
+    fun `the lock is named after the root of the contract (K4_6)`(): List<DynamicTest> =
+        LOCK_NAMES.map { (root, expected) ->
+            DynamicTest.dynamicTest("[$root]") {
+                // expect
+                assertThat(RialtoLock.fileName(root)).isEqualTo(expected)
+            }
+        }
 
     @Test
     fun `the lock of a root lies next to it and belongs to it`() {
@@ -230,38 +232,31 @@ class RialtoLockTest {
         assertThat(of.contract).isEqualTo("shipment.rialto.yaml")
     }
 
-    @ParameterizedTest(name = "[{0}]")
-    @CsvSource(
-        delimiter = '|',
-        value = [
-            "sources: {a: %s}                                 | it names no contract",
-            "contract: other.rialto.yaml\\nsources: {a: %s}    | it belongs to other.rialto.yaml",
-            "contract: Contract.rialto.yaml\\nsources: {}      | it belongs to Contract.rialto.yaml",
-            "contract: [a]\\nsources: {}                       | contract is not a file name",
-        ],
-    )
-    fun `a lock that names no contract, or another, is not the lock of this contract (K4_7)`(
-        text: String,
-        reason: String,
-    ) {
-        // given
-        file.writeText(text.replace("\\n", "\n").format(A))
+    @TestFactory
+    fun `a lock that names no contract, or another, is not the lock of this contract (K4_7)`(): List<DynamicTest> =
+        FOREIGN_LOCKS.map { (text, reason) ->
+            DynamicTest.dynamicTest("[$text]") {
+                // given
+                file.writeText(text.format(A))
 
-        // expect
-        assertThatThrownBy { lock.read() }
-            .isInstanceOf(RialtoLock.Unreadable::class.java)
-            .hasMessage(reason)
-    }
+                // expect
+                assertThatThrownBy { lock.read() }
+                    .isInstanceOf(RialtoLock.Unreadable::class.java)
+                    .hasMessage(reason)
+            }
+        }
 
-    @ParameterizedTest(name = "[{0}]")
-    @CsvSource(value = ["'sources: {}'", "'contract: contract.rialto.yaml\\nsources: {a: %s}'"])
-    fun `a lock without entries needs no contract, and one that names this contract is its lock`(text: String) {
-        // given
-        file.writeText(text.replace("\\n", "\n").format(A))
+    @TestFactory
+    fun `a lock without entries needs no contract, and one that names this contract is its lock`(): List<DynamicTest> =
+        OWN_LOCKS.map { text ->
+            DynamicTest.dynamicTest("[$text]") {
+                // given
+                file.writeText(text.format(A))
 
-        // expect
-        assertThat(lock.read().sources.keys).isSubsetOf("a")
-    }
+                // expect
+                assertThat(lock.read().sources.keys).isSubsetOf("a")
+            }
+        }
 
     @Test
     fun `without an atomic rename the lock is replaced by a plain one`() {
@@ -303,13 +298,15 @@ class RialtoLockTest {
     }
 
     @Test
-    fun `a cache that cannot be written leaves the atomic rename as the only protection`() {
+    fun `a cache that cannot be written fails the change instead of risking another process`() {
         // given
         val notADirectory = work.resolve("cache").createFile()
         System.setProperty("rialto.cache", notADirectory.toString())
 
         // expect
-        assertThat(exclusive(file) { "ran" }).isEqualTo("ran")
+        assertThatThrownBy { exclusive(file) { "ran" } }
+            .isInstanceOf(IOException::class.java)
+            .hasMessageContaining("cannot create a lock file in")
     }
 
     @Test
@@ -348,21 +345,14 @@ class RialtoLockTest {
 
     @Test
     fun `a lock another run holds too long is given up with a timeout`() {
-        // given
-        val original = FileLocks.timeout
-        FileLocks.timeout = Duration.ofMillis(100)
-        try {
-            FileChannel.open(lockFileOf(file), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                channel.lock().use {
-                    // expect
-                    assertThatThrownBy {
-                        CompletableFuture.supplyAsync { exclusive(file) { "ran" } }.join()
-                    }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
-                        .hasMessageContaining("another run held it for more than 0 s")
-                }
+        FileChannel.open(lockFileOf(file), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use {
+                // expect
+                assertThatThrownBy {
+                    CompletableFuture.supplyAsync { exclusive(file, Duration.ofMillis(100)) { "ran" } }.join()
+                }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
+                    .hasMessageContaining("another run held it for more than 0 s")
             }
-        } finally {
-            FileLocks.timeout = original
         }
     }
 
@@ -414,7 +404,6 @@ class RialtoLockTest {
     @Test
     fun `a thread of this process that holds a lock too long is given up with a timeout`() {
         // given
-        val original = FileLocks.timeout
         val release = CountDownLatch(1)
         val holding = CountDownLatch(1)
         val holder =
@@ -427,15 +416,15 @@ class RialtoLockTest {
             }
 
         holding.await()
-        FileLocks.timeout = Duration.ofMillis(100)
 
         // expect
         try {
             assertThatThrownBy {
-                CompletableFuture.supplyAsync { exclusive(file) { "ran" } }.get(5, TimeUnit.SECONDS)
+                CompletableFuture
+                    .supplyAsync { exclusive(file, Duration.ofMillis(100)) { "ran" } }
+                    .get(5, TimeUnit.SECONDS)
             }.hasCauseInstanceOf(FileLocks.Timeout::class.java)
         } finally {
-            FileLocks.timeout = original
             release.countDown()
         }
 
@@ -467,22 +456,6 @@ class RialtoLockTest {
 
         holder.get(5, TimeUnit.SECONDS)
     }
-
-    private fun lockFileOf(file: Path): Path =
-        cache
-            .resolve("locks")
-            .createDirectories()
-            .resolve(
-                sha256(
-                    file
-                        .toAbsolutePath()
-                        .parent
-                        .toRealPath()
-                        .resolve(file.name)
-                        .toString()
-                        .toByteArray(),
-                ) + ".lck",
-            )
 
     @Test
     fun `the message of a file error leaves out the path`() {
@@ -548,5 +521,75 @@ class RialtoLockTest {
         // then
         assertThat(merged).isEqualTo(RialtoLock.Merge.Conflict(setOf("https://a")))
         assertThat(file.readText()).isEqualTo(before)
+    }
+
+    /** [FileLocks.exclusive] with its lock files in the cache, as [RialtoLock] keeps them. */
+    private fun <T> exclusive(
+        file: Path,
+        timeout: Duration = FileLocks.TIMEOUT,
+        action: () -> T,
+    ): T = FileLocks.exclusive(file, RialtoCache.locks(), timeout, action)
+
+    private fun lockFileOf(file: Path): Path =
+        cache
+            .resolve("locks")
+            .createDirectories()
+            .resolve(
+                sha256(
+                    file
+                        .toAbsolutePath()
+                        .parent
+                        .toRealPath()
+                        .resolve(file.name)
+                        .toString()
+                        .toByteArray(),
+                ) + ".lck",
+            )
+
+    private companion object {
+        val A = sha256("a".toByteArray())
+        val B = sha256("b".toByteArray())
+        const val CONTRACT = "contract.rialto.yaml"
+        const val LOCK = "contract.rialto.lock"
+
+        /** The text of a lock without sources. */
+        val NO_SOURCES = listOf("", "# only a comment", "~", "sources:", "sources: ~")
+
+        /** A text that is no lock, and how the reason it is unreadable starts. */
+        val NO_LOCKS =
+            listOf(
+                "- a" to "not a mapping",
+                "sources: [a]" to "sources is not a mapping",
+                "sources: {a: 1}" to "the hash of a is not a SHA-256 in lower-case hex",
+                "sources: {a: abc}" to "the hash of a is not a SHA-256 in lower-case hex",
+                "sources: [unclosed" to "not valid YAML: ",
+            )
+
+        /** The root of a contract, and the name of its lock (K4.6). */
+        val LOCK_NAMES =
+            listOf(
+                "shipment.rialto.yaml" to "shipment.rialto.lock",
+                "shipment.rialto.yml" to "shipment.rialto.lock",
+                "shipment.rialto.json" to "shipment.rialto.lock",
+                "shipment.yaml" to "shipment.rialto.lock",
+                "shipment.json" to "shipment.rialto.lock",
+                "shipment" to "shipment.rialto.lock",
+                "shipment.rialto" to "shipment.rialto.lock",
+                "api.txt" to "api.txt.rialto.lock",
+                "a.yaml.json" to "a.yaml.rialto.lock",
+                ".rialto.yaml" to ".rialto.lock",
+            )
+
+        /** A lock that is not the lock of [CONTRACT], with `%s` for a hash, and the reason (K4.7). */
+        val FOREIGN_LOCKS =
+            listOf(
+                "sources: {a: %s}" to "it names no contract",
+                "contract: other.rialto.yaml\nsources: {a: %s}" to "it belongs to other.rialto.yaml",
+                "contract: Contract.rialto.yaml\nsources: {}" to "it belongs to Contract.rialto.yaml",
+                "contract: [a]\nsources: {}" to "contract is not a file name",
+            )
+
+        /** A lock of [CONTRACT], with `%s` for a hash: one without entries, and one that names the contract. */
+        val OWN_LOCKS = listOf("sources: {}", "contract: contract.rialto.yaml\nsources: {a: %s}")
     }
 }

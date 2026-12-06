@@ -21,7 +21,7 @@ import java.time.Duration
 
 /**
  * Fetches [url] over HTTP and returns its body; throws on a failure or a status other than 200. The default of
- * [RemoteSources.fetch][dev.buijs.rialto.core.sources.RemoteSources.fetch], which tests replace.
+ * [RemoteAccess.fetch][dev.buijs.rialto.core.sources.RemoteAccess.fetch].
  */
 internal fun httpFetch(url: URI): ByteArray {
     val request =

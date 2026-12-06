@@ -17,6 +17,7 @@ import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractChecks
+import dev.buijs.rialto.core.validation.Pointer
 
 /** No name is both a type and a shape (K1.3, `RIALTO-K005`): a reference to it would be ambiguous. */
 internal object NameChecks : ContractChecks {

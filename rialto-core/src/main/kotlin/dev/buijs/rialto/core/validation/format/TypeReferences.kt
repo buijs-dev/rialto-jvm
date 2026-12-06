@@ -16,6 +16,7 @@ package dev.buijs.rialto.core.validation.format
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * The references of the `types` section: the variants of a union, the source of a projection, and the events a

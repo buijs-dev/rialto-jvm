@@ -15,6 +15,7 @@ gradlePlugin {
 
 dependencies {
     implementation(project(":rialto-core"))
+    implementation(project(":rialto-export"))
 
     testImplementation(gradleTestKit())
     testImplementation(libs.bundles.test)
