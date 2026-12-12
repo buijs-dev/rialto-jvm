@@ -412,6 +412,18 @@ storage:
       "Diamond": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"$ref": "#/components/schemas/Base"}]},
       "StateEnum": {"type": "string", "enum": ["a", "b", "c"]},
       "Narrowed": {"type": "object", "properties": {"state": {"$ref": "#/components/schemas/StateEnum", "enum": ["a"]}}},
+      "Widened": {
+        "type": "object",
+        "properties": {"state": {"$ref": "#/components/schemas/StateEnum", "enum": ["a", "b", "c", "d"]}}
+      },
+      "PlainFirst": {"allOf": [
+        {"properties": {"state": {"type": "string"}}},
+        {"properties": {"state": {"type": "string", "enum": ["a"]}}}
+      ]},
+      "EnumFirst": {"allOf": [
+        {"properties": {"state": {"type": "string", "enum": ["a"]}}},
+        {"properties": {"state": {"type": "string"}}}
+      ]},
       "Anything": true,
       "Broken": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/Gone"}}},
       "Levels": {
@@ -536,6 +548,38 @@ storage:
                   properties:
                     state: {members: {a: a}}
                 """ to emptyList(),
+                // An enum next to a $ref never widens the one it points at: d is no value of StateEnum.
+                """
+                - source: api#/components/schemas/Widened
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a, b: b, c: c}}
+                """ to emptyList(),
+                """
+                - source: api#/components/schemas/Widened
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a, b: b, c: c, d: a}}
+                """ to listOf("RIALTO-P050 /mappings/0/properties/state/members/d"),
+                // The schemas of an allOf hold together, in either order: the state of both is the string a.
+                """
+                - source: api#/components/schemas/PlainFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a}}
+                - source: api#/components/schemas/EnumFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a}}
+                """ to emptyList(),
+                """
+                - {source: api#/components/schemas/PlainFirst, target: Levels, direction: toTarget}
+                - {source: api#/components/schemas/EnumFirst, target: Levels, direction: toTarget}
+                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/1"),
                 // Two string schemas with enum are an enum mapping too: equal names do not correspond.
                 """
                 - {source: api#/components/schemas/Levels, target: api#/components/schemas/Levels, direction: toTarget}

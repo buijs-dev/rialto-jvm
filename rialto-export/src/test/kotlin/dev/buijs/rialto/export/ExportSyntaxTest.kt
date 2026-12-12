@@ -1,0 +1,436 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.export
+
+import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.model.Default
+import dev.buijs.rialto.core.model.DefaultPhase
+import dev.buijs.rialto.core.model.Property
+import dev.buijs.rialto.core.model.TypeDecl
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+
+/**
+ * Kotlin as it is written: the export reads every form of the syntax it meets around and in an annotated class, and
+ * reports a source it cannot read (`RIALTO-E005`) instead of skipping what follows.
+ */
+class ExportSyntaxTest : ExportTestBase() {
+    @Test
+    fun `a character literal never starts a string or a block`() {
+        // when
+        val types =
+            types(
+                """
+                fun isSpecial(c: Char) = c == '"' || c == '\'' || c == '{' || c == '('
+
+                @Value
+                data class After(val name: String)
+                """,
+            )
+
+        // then
+        assertThat(types["After"]).isEqualTo(TypeDecl.Value(properties = mapOf("name" to Property(type = "string"))))
+    }
+
+    @Test
+    fun `a raw string ends at the last quote of its closing quotes`() {
+        // when
+        val types =
+            types(
+                """
+                @Value
+                data class Order(
+                    @Default($Q"standard"$Q, Phase.DECODE) val speed: String,
+                    @Pattern($Q^\d+$Q) val code: String,
+                    val note: String,
+                )
+
+                @Value
+                data class Later(val name: String)
+                """,
+            )
+
+        // then
+        assertThat(types["Order"]).isEqualTo(
+            TypeDecl.Value(
+                properties =
+                    mapOf(
+                        "speed" to
+                            Property(
+                                type = "string",
+                                default = Default(ContractMapper.json.readTree("\"standard\""), DefaultPhase.DECODE),
+                            ),
+                        "code" to Property(type = "string", pattern = "^\\d+"),
+                        "note" to Property(type = "string"),
+                    ),
+            ),
+        )
+        assertThat(types["Later"]).isEqualTo(TypeDecl.Value(properties = mapOf("name" to Property(type = "string"))))
+    }
+
+    @Test
+    fun `an escape in a string literal reads as Kotlin reads it`() {
+        // when
+        val types =
+            types(
+                $$"""
+                @Value
+                data class Escaped(@Pattern("^$${UNICODE_A}\t\\d\$x\'\"$") val text: String)
+                """,
+            )
+
+        // then
+        assertThat(types["Escaped"]?.declared?.get("text")?.pattern).isEqualTo($$"^A\t\\d$x'\"$")
+    }
+
+    @Test
+    fun `a string template may hold quotes and braces of its own`() {
+        // when
+        val types =
+            types(
+                $$"""
+                @Enum
+                sealed interface Speed {
+                    data object Fast : Speed { override val wire = "fast" }
+
+                    fun open(): String = "${"{"}"
+
+                    data object Slow : Speed { override val wire = "slow" }
+                }
+                """,
+            )
+
+        // then
+        assertThat(types["Speed"]).isEqualTo(TypeDecl.Enum(members = listOf("fast", "slow")))
+    }
+
+    @Test
+    fun `a block comment ends at its own close, also when nested`() {
+        // when
+        val types =
+            types(
+                """
+                /* see /* nested */ the " sign */
+                @Value
+                data class AfterComment(val name: String)
+                """,
+            )
+
+        // then
+        assertThat(
+            types["AfterComment"],
+        ).isEqualTo(TypeDecl.Value(properties = mapOf("name" to Property(type = "string"))))
+    }
+
+    @Test
+    fun `an annotation may be qualified or have a use-site target`() {
+        // when
+        val types =
+            types(
+                """
+                @dev.buijs.rialto.annotations.Value
+                data class Point(
+                    @dev.buijs.rialto.annotations.Range(min = "0") val x: Int,
+                    @param:Length(max = 3) val code: String,
+                    @field:Deprecated("old") @Length(min = 1) val name: String,
+                )
+                """,
+            )
+
+        // then
+        assertThat(types["Point"]).isEqualTo(
+            TypeDecl.Value(
+                properties =
+                    mapOf(
+                        "x" to Property(type = "int32", minimum = BigDecimal("0")),
+                        "code" to Property(type = "string", maxLength = 3),
+                        "name" to Property(type = "string", minLength = 1),
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    fun `a primary constructor may have a visibility and annotations of its own`() {
+        // when
+        val types =
+            types(
+                """
+                @Value
+                data class Email private constructor(val address: String, val verified: Boolean)
+
+                @Entity
+                data class Account @Deprecated("old") internal constructor(@Identity val id: UUID)
+                """,
+            )
+
+        // then
+        assertThat(types["Email"]?.declared?.keys).containsExactly("address", "verified")
+        assertThat(types["Account"]).isEqualTo(
+            TypeDecl.Entity(identity = listOf("id"), properties = mapOf("id" to Property(type = "uuid"))),
+        )
+    }
+
+    @Test
+    fun `a default value may compare, and call a generic function`() {
+        // when
+        val types =
+            types(
+                """
+                @Value
+                data class Flags(
+                    val ok: Boolean = 1 < 2,
+                    val big: Boolean = 2 > 1,
+                    val tags: Map<String, Int> = emptyMap<String, Int>(),
+                    val items: List<Int> = listOf(1, 2).filter { it > 1 },
+                    val next: String,
+                )
+                """,
+            )
+
+        // then
+        assertThat(types["Flags"]?.declared?.mapValues { it.value.type }).containsExactlyEntriesOf(
+            mapOf(
+                "ok" to "boolean",
+                "big" to "boolean",
+                "tags" to "map<string, int32>",
+                "items" to "list<int32>",
+                "next" to "string",
+            ),
+        )
+    }
+
+    @Test
+    fun `the KDoc of a declaration is the comment right before it, never a license header`() {
+        // when
+        val types = buildFiles(mapOf("Types.kt" to LICENSED)).valueOrFail().types
+
+        // then
+        assertThat(types["Licensed"]).isEqualTo(TypeDecl.Value(properties = mapOf("a" to Property(type = "string"))))
+        assertThat(types["Pay"]).isEqualTo(
+            TypeDecl.Union(
+                discriminator = "class",
+                variants = mapOf("byCard" to "ByCard", "byCash" to "ByCash"),
+                description = "A payment.",
+            ),
+        )
+        assertThat(types["ByCard"]).isEqualTo(
+            TypeDecl.Value(properties = mapOf("n" to Property(type = "string")), description = "By card."),
+        )
+    }
+
+    @Test
+    fun `an enum in the sealed form may be formatted over several lines`() {
+        // when
+        val types =
+            types(
+                """
+                @Enum(extensible = true)
+                sealed interface Speed {
+                    val wire: kotlin.String
+
+                    data object Standard :
+                        Speed {
+                        override val wire: kotlin.String = "standard"
+                    }
+
+                    data object Express : Speed {
+                        override val wire: String
+                            get() = "express"
+                    }
+
+                    data class Other(
+                        override val wire: String,
+                    ) : Speed
+                }
+                """,
+            )
+
+        // then
+        assertThat(types["Speed"]).isEqualTo(TypeDecl.Enum(members = listOf("standard", "express"), extensible = true))
+    }
+
+    @Test
+    fun `a value class may be declared inline, or as a value class`() {
+        // when
+        val types =
+            types(
+                """
+                @Value
+                inline class Code(val v: String)
+
+                @Value
+                @JvmInline
+                value class Sku(val v: String)
+                """,
+            )
+
+        // then
+        assertThat(types["Code"]).isEqualTo(TypeDecl.Value(wraps = "string"))
+        assertThat(types["Sku"]).isEqualTo(TypeDecl.Value(wraps = "string"))
+    }
+
+    @Test
+    fun `the variants of a union may be nested in its body`() {
+        // when
+        val types =
+            types(
+                """
+                @Union("kind")
+                sealed interface Payment {
+                    @Value
+                    data class Card(val number: String) : Payment
+
+                    data class Cash(val amount: Int) : Payment
+                }
+                """,
+            )
+
+        // then
+        assertThat(types["Payment"]).isEqualTo(TypeDecl.Union("kind", mapOf("card" to "Card", "cash" to "Cash")))
+        assertThat(types["Card"]).isEqualTo(TypeDecl.Value(properties = mapOf("number" to Property(type = "string"))))
+        assertThat(types["Cash"]).isEqualTo(TypeDecl.Value(properties = mapOf("amount" to Property(type = "int32"))))
+    }
+
+    @Test
+    fun `a source with Windows line endings reads the same, at the same lines`() {
+        // when
+        val box = buildFiles(mapOf("Types.kt" to windows(BOX))).valueOrFail().types["Box"]
+        val odd = buildFiles(mapOf("Types.kt" to windows("$BOX\n\n@Value\ndata class Odd(val thread: Thread)")))
+
+        // then
+        assertThat(box).isEqualTo(
+            TypeDecl.Value(
+                properties = mapOf("size" to Property(type = "int32", description = "Its size.")),
+                description = "A box.",
+            ),
+        )
+        assertThat(odd.diagnostics.map { "${it.id} ${it.location.line} ${it.message}" })
+            .containsExactly("RIALTO-E001 23 Odd.thread: the type 'Thread' has no contract type")
+    }
+
+    @Test
+    fun `an expression goes on at the next line where Kotlin's grammar lets it, and so does a declaration`() {
+        // when
+        val types = types(LINES)
+
+        // then
+        assertThat(types["Code"]).isEqualTo(
+            TypeDecl.Value(
+                properties =
+                    mapOf(
+                        "code" to Property(type = "string", maxLength = 3),
+                        "note" to Property(type = "list<string>", nullable = true),
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    fun `a string, comment or constructor that is never closed is reported where it starts`() {
+        // expect
+        assertThat(lines("@Value\ndata class Open(val name: String = \"never closed)"))
+            .containsExactly("RIALTO-E005 15 A string literal is not closed")
+        assertThat(lines("/* never closed\n@Value\ndata class Hidden(val name: String)"))
+            .containsExactly("RIALTO-E005 14 A comment is not closed")
+        assertThat(lines("@Value\ndata class Half(val name: String"))
+            .containsExactly("RIALTO-E005 15 Half: ')' expected, but the file ends")
+    }
+
+    /** [kotlin] after [HEADER], with every line ending in `\r\n`. */
+    private fun windows(kotlin: String): String = (HEADER + kotlin).replace("\n", "\r\n")
+
+    /** The findings of exporting [kotlin], each as its code, line and message. */
+    private fun lines(kotlin: String): List<String> =
+        build(kotlin).diagnostics.map { "${it.id} ${it.location.line} ${it.message}" }
+
+    private companion object {
+        /** Three quotes, which open and close a raw string. */
+        const val Q = "\"\"\""
+
+        /** Line breaks where Kotlin's grammar allows one, as `kotlinc` compiles them. */
+        val LINES =
+            """
+            val ready = true
+            val total = 3
+
+            fun label(n: Int): String = if (n > 0)
+                "positive"
+            else
+                "other"
+
+            val kind = when (total)
+            {
+                3 -> "three"
+                else -> "other"
+            }
+
+            val small = total <
+                10
+
+            val counted = 1 in
+                listOf(1)
+
+            fun ((Int) -> Unit).twice() = Unit
+
+            @Value
+            data class Code
+            (
+                @Length
+                (max = 3) val code: String,
+                val note: List<String>
+                    ?,
+            )
+            """
+
+        /** The escape of `A`, in two parts: written as one, it would not reach the source as an escape. */
+        const val UNICODE_A = "\\" + "u0041"
+
+        /** A value with KDoc for itself and a property: its class keyword is on line 20 after [HEADER]. */
+        val BOX =
+            """
+            /**
+             * A box.
+             *
+             * @property size Its size.
+             */
+            @Value
+            data class Box(val size: Int)
+            """.trimIndent()
+
+        /** A source file whose license header is a documentation comment, before the package. */
+        val LICENSED =
+            """
+            /**
+             * Copyright (c) 2026 Someone
+             */
+            package example
+
+            import dev.buijs.rialto.annotations.*
+
+            @Value
+            data class Licensed(val a: String)
+
+            /** A payment. */
+            @Union("class")
+            sealed interface Pay
+
+            /** By card. */
+            data class ByCard(val n: String) : Pay
+
+            data class ByCash(val a: Int) : Pay
+            """.trimIndent()
+    }
+}

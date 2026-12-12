@@ -242,12 +242,13 @@ class DomainChecksTest {
                             "RIALTO-P014 /shapes/S/properties/p11/exclusiveMaximum",
                             "RIALTO-P014 /shapes/S/properties/p13/multipleOf",
                         ),
+                    // An enum has no property to narrow: the one a shape takes of it does not resolve (K1.2).
                     """
                 types:
                   E: {kind: enum, members: [x]}
                 shapes:
                   S: {source: E, properties: {x: {role: caller}}}
-                """ to emptyList(),
+                """ to listOf("RIALTO-K004 /shapes/S/properties/x"),
                     // minItems and maxItems count the elements of a JSON array, a list or a set: a map is an object.
                     """
                 types:

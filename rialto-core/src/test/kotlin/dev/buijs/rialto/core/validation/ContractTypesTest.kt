@@ -83,6 +83,17 @@ class ContractTypesTest {
         )
 
     @Test
+    fun `a contract tells the properties of a type or shape as the checks resolve them`() {
+        // given
+        val contract = Contract(rialto = "1.0.0", info = Info("orders", "1.0.0"), types = types)
+
+        // expect
+        assertThat(contract.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
+        assertThat(contract.propertiesOf("Status")).isEmpty()
+        assertThat(contract.propertiesOf("Nope")).isNull()
+    }
+
+    @Test
     fun `entities and value objects have their own properties`() {
         // expect
         assertThat(lookup.propertiesOf("Line")!!.keys).containsExactly("id", "quantity")
@@ -110,9 +121,9 @@ class ContractTypesTest {
     }
 
     @Test
-    fun `a union of value objects has no properties`() {
+    fun `a union of value objects is known to have no properties`() {
         // expect
-        assertThat(lookup.propertiesOf("Values")).isNull()
+        assertThat(lookup.propertiesOf("Values")).isEmpty()
     }
 
     @Test
@@ -177,11 +188,11 @@ class ContractTypesTest {
     }
 
     @Test
-    fun `a shape has the properties of its source, and an enum or unknown name none`() {
+    fun `a shape has the properties of its source, an enum none, and an unknown name cannot be told`() {
         // expect
         assertThat(lookup.propertiesOf("CreateOrder")!!.keys).contains("lines")
+        assertThat(lookup.propertiesOf("Status")).isEmpty()
         assertThat(lookup.propertiesOf("Lost")).isNull()
-        assertThat(lookup.propertiesOf("Status")).isNull()
         assertThat(lookup.propertiesOf("Nope")).isNull()
     }
 

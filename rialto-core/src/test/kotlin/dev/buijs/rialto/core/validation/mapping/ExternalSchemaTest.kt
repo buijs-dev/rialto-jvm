@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Path
 
-/** [ExternalSchema]: what a property schema stands for, per dialect, and whether it admits null. */
+/** [ExternalSchema]: the schemas that apply to a value read together, per dialect, in no order. */
 class ExternalSchemaTest {
     @Test
     fun `the keywords next to a ref count from 2019-09 on, and not in draft-07`() {
@@ -32,26 +32,102 @@ class ExternalSchemaTest {
     }
 
     @Test
+    fun `an enum next to a ref narrows the enum it points at, and never widens it`() {
+        // expect: b and c are no values of Code with only a and b, whatever the schema next to its ref lists
+        assertThat(holder(SchemaDialect.DRAFT_2020_12).enumOf("widened")).containsExactly("a", "b")
+        assertThat(holder(SchemaDialect.DRAFT_2020_12).enumOf("apart")).isEmpty()
+    }
+
+    @Test
+    fun `a property that the schemas of an allOf declare has what all of them admit, in either order`() {
+        // given
+        val plainFirst = schema("PlainFirst")
+        val enumFirst = schema("EnumFirst")
+
+        // expect
+        listOf(plainFirst, enumFirst).forEach { composed ->
+            assertThat(composed.enumOf("code")).containsExactly("a")
+            assertThat(composed.properties.getValue("code").types).containsExactly("string")
+            assertThat(composed.properties.getValue("code").nullable).isFalse()
+            assertThat(composed.properties.keys).containsExactlyInAnyOrder("code", "extra")
+            assertThat(composed.required).containsExactlyInAnyOrder("code", "extra")
+        }
+    }
+
+    @Test
+    fun `an allOf in the schema of a property applies as well`() {
+        // given
+        val schema = holder(SchemaDialect.DRAFT_2020_12)
+
+        // expect
+        assertThat(schema.enumOf("composed")).containsExactly("a")
+        assertThat(schema.properties.getValue("composed").types).containsExactly("string")
+    }
+
+    @Test
+    fun `the types are those every schema admits, and none without a type`() {
+        // given
+        val schema = holder(SchemaDialect.DRAFT_2020_12)
+
+        // expect
+        assertThat(schema.properties.getValue("listed").types).containsExactly("string")
+        assertThat(schema.properties.getValue("clash").types).isEmpty()
+        assertThat(schema.properties.getValue("any").types).isNull()
+        assertThat(schema.properties.getValue("any").enum).isNull()
+    }
+
+    @Test
     fun `a schema admits null through a type list, nullable or a oneOf with null, also behind a ref`() {
         // given
         val schema = holder(SchemaDialect.DRAFT_2020_12)
 
         // expect
         assertThat(
-            listOf("narrowed", "listed", "flagged", "either").map { schema.nullable(schema.properties.getValue(it)) },
+            listOf("narrowed", "listed", "flagged", "either").map { schema.properties.getValue(it).nullable },
         ).containsExactly(false, true, true, true)
+    }
+
+    @Test
+    fun `a schema admits no null when another schema that applies has a type without it`() {
+        // given
+        val schema = holder(SchemaDialect.DRAFT_2020_12)
+
+        // expect: Code is a string, so null next to its ref or beside it in an allOf admits none
+        assertThat(schema.properties.getValue("refused").nullable).isFalse()
+        assertThat(schema.properties.getValue("refusedInAllOf").nullable).isFalse()
+        // and a type next to the form of a nullable reference refuses the null of that form
+        assertThat(schema.properties.getValue("typedEither").nullable).isFalse()
+    }
+
+    @Test
+    fun `the schema behind a nullable reference applies to a value that is not null only`() {
+        // given
+        val either = holder(SchemaDialect.DRAFT_2020_12).properties.getValue("either")
+
+        // expect
+        assertThat(either.types).containsExactly("string")
+        assertThat(either.enum!!.map { it.asString() }).containsExactly("a", "b")
+        assertThat(either.nullable).isTrue()
+    }
+
+    @Test
+    fun `a schema that is reached as nullable and as not null applies both ways`() {
+        // given: Code behind a nullable reference, and in an allOf, where it applies to null too
+        val twice = holder(SchemaDialect.DRAFT_2020_12).properties.getValue("twice")
+
+        // expect
+        assertThat(twice.nullable).isFalse()
+        assertThat(twice.types).containsExactly("string")
     }
 
     @Test
     fun `a ref to a boolean schema stands for that schema, also with keywords next to it`() {
         // given
-        val schema = holder(SchemaDialect.DRAFT_2020_12)
+        val any = holder(SchemaDialect.DRAFT_2020_12).properties.getValue("any")
 
-        // when
-        val resolved = schema.resolve(schema.properties.getValue("any"))
-
-        // then
-        assertThat(resolved.isBoolean).isTrue()
+        // expect
+        assertThat(any.properties).isEmpty()
+        assertThat(any.nullable).isFalse()
     }
 
     @Test
@@ -60,14 +136,37 @@ class ExternalSchemaTest {
         val schema = holder(SchemaDialect.DRAFT_2020_12)
 
         // expect
-        assertThat(schema.nullable(schema.properties.getValue("both"))).isFalse()
-        assertThat(schema.enumOf("both")).isEmpty()
+        assertThat(schema.properties.getValue("both").nullable).isFalse()
+        assertThat(schema.properties.getValue("both").enum).isNull()
     }
 
-    private fun holder(dialect: SchemaDialect) = ExternalSchema(DOCUMENT, dialect, DOCUMENT.at($$"/$defs/Holder")!!)
+    @Test
+    fun `a path leads through the properties of every schema that applies, and a ref that goes round ends`() {
+        // given
+        val schema = schema("Node")
 
-    private fun ExternalSchema.enumOf(property: String) =
-        resolve(properties.getValue(property)).path("enum").values().map { it.asString() }
+        // expect
+        assertThat(schema.at("next.next.label")!!.types).containsExactly("string")
+        assertThat(schema.at("next.gone")).isNull()
+        assertThat(schema("Loop").properties).isEmpty()
+    }
+
+    @Test
+    fun `the discriminator values are those of every mapping, and none without one`() {
+        // expect
+        assertThat(schema("Pet").discriminatorValues()).containsExactlyInAnyOrder("cat", "dog")
+        assertThat(schema("Cat").discriminatorValues()).containsExactlyInAnyOrder("cat", "dog", "lion")
+        assertThat(schema("Node").discriminatorValues()).isNull()
+    }
+
+    private fun holder(dialect: SchemaDialect) = schema("Holder", dialect)
+
+    private fun schema(
+        name: String,
+        dialect: SchemaDialect = SchemaDialect.DRAFT_2020_12,
+    ) = ExternalSchema(DOCUMENT, dialect, listOf(DOCUMENT.at($$"/$defs/$$name")!!))
+
+    private fun ExternalSchema.enumOf(property: String) = properties.getValue(property).enum!!.map { it.asString() }
 
     private companion object {
         val DOCUMENT =
@@ -82,13 +181,42 @@ class ExternalSchemaTest {
                           "Maybe": {"type": ["string", "null"]},
                           "Holder": {"type": "object", "properties": {
                             "narrowed": {"$ref": "#/$defs/Code", "enum": ["a"]},
+                            "widened": {"$ref": "#/$defs/Code", "enum": ["a", "b", "c"]},
+                            "apart": {"$ref": "#/$defs/Code", "enum": ["c"]},
                             "plain": {"$ref": "#/$defs/Code"},
+                            "composed": {"allOf": [{"$ref": "#/$defs/Code"}, {"enum": ["a"]}]},
                             "listed": {"$ref": "#/$defs/Maybe"},
+                            "clash": {"$ref": "#/$defs/Maybe", "type": "integer"},
                             "flagged": {"type": "string", "nullable": true},
                             "either": {"oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}]},
+                            "refused": {"$ref": "#/$defs/Code", "type": ["string", "null"]},
+                            "refusedInAllOf": {"allOf": [{"$ref": "#/$defs/Code"}, {"type": ["string", "null"]}]},
+                            "typedEither": {"type": "string", "oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}]},
+                            "twice": {
+                              "oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}],
+                              "allOf": [{"$ref": "#/$defs/Code"}]
+                            },
                             "any": {"$ref": "#/$defs/Any", "description": "anything"},
                             "both": {"anyOf": [{"$ref": "#/$defs/Code"}], "oneOf": [{"type": "null"}]}
-                          }}
+                          }},
+                          "PlainFirst": {"allOf": [
+                            {"required": ["extra"], "properties": {"code": {"type": "string"}, "extra": {}}},
+                            {"required": ["code"], "properties": {"code": {"type": "string", "enum": ["a"]}}}
+                          ]},
+                          "EnumFirst": {"allOf": [
+                            {"required": ["code"], "properties": {"code": {"type": "string", "enum": ["a"]}}},
+                            {"required": ["extra"], "properties": {"code": {"type": "string"}, "extra": {}}}
+                          ]},
+                          "Node": {"type": "object", "properties": {
+                            "label": {"type": "string"},
+                            "next": {"oneOf": [{"$ref": "#/$defs/Node"}, {"type": "null"}]}
+                          }},
+                          "Loop": {"$ref": "#/$defs/Loop"},
+                          "Pet": {"discriminator": {"propertyName": "kind", "mapping": {"cat": "x", "dog": "y"}}},
+                          "Cat": {
+                            "allOf": [{"$ref": "#/$defs/Pet"}],
+                            "discriminator": {"propertyName": "kind", "mapping": {"lion": "z"}}
+                          }
                         }}
                         """,
                     ) as ObjectNode,

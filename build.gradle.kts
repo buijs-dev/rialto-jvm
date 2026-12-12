@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     kover(project(":rialto-core"))
+    kover(project(":rialto-export"))
 }

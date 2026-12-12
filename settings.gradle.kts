@@ -15,4 +15,5 @@ plugins {
 include(":rialto-annotations")
 include(":rialto-cli")
 include(":rialto-core")
+include(":rialto-export")
 include(":rialto-gradle-plugin")

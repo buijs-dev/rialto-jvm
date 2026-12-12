@@ -24,7 +24,9 @@ rialto validate shipments.rialto.yaml
 ## Contents
 
 - [Quick start](#quick-start)
+- [Commands](#commands)
 - [Features](#features)
+- [Documentation](#documentation)
 - [Architecture](#architecture)
 - [Development](#development)
 - [Guide for contributors and AI agents](#guide-for-contributors-and-ai-agents)
@@ -73,6 +75,35 @@ storage:
     columns: {id: public_id, note: delivery_note}
 ```
 
+Or write the domain in Kotlin or Java and let the Gradle plugin export the contract from it; see
+[Export from annotated code](#export-from-annotated-code).
+
+## Commands
+
+The command line; `rialto` without arguments prints the usage:
+
+| Command | What it does |
+|---|---|
+| `rialto validate [--format json] [--offline] <contract>...` | Checks each contract ([Validation](#validation)) |
+| `rialto bundle --output <file> <contract>` | Writes a contract over several files as one document ([Contracts over several files](#contracts-over-several-files)) |
+| `rialto sources update <contract>` | Accepts new versions of remote sources ([Remote sources](#remote-sources)) |
+| `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...` | Runs a tool against the test contracts of the specification ([Conformance](#conformance)) |
+
+Exit codes: `0` on success, `1` when a contract has errors or a file cannot be written, `64` on wrong usage and `70`
+when rialto itself fails.
+
+The Gradle plugin `dev.buijs.rialto` ([Gradle plugin](#gradle-plugin)):
+
+| Task | What it does |
+|---|---|
+| `rialtoExport` | Exports the contract from annotated Kotlin or Java code ([Export from annotated code](#export-from-annotated-code)) |
+| `rialtoValidate` | Checks the contract and fails the build on errors; exports first when there are export sources |
+| `rialtoBundle` | Writes `build/rialto/bundled.rialto.yaml`; exports first when there are export sources |
+| `rialtoSourcesUpdate` | Accepts new versions of remote sources (of the base, when exporting) |
+
+The export from annotated code is a Gradle task and a library function (`ContractExporter.export`); the command
+line has no `export` command.
+
 ## Features
 
 | Feature | What it is for | CLI | Gradle |
@@ -82,6 +113,7 @@ storage:
 | Bundling | Publish that one document | `rialto bundle` | `rialtoBundle` |
 | Local sources | Check references into OpenAPI, AsyncAPI, JSON Schema and SQL, including migrations | (every command) | (every task) |
 | Remote sources | Build on external API, pinned to the reviewed version | `rialto sources update` | `rialtoSourcesUpdate` |
+| Export from annotated code | Write the domain in Kotlin or Java; the contract follows from it | | `rialtoExport` |
 | Machine-readable findings | Editors and CI annotate the exact place of each finding | `validate --format json` | |
 | Conformance | Prove that a tool, this one or your own, judges the test contracts of the specification as it must | `rialto conformance` | |
 
@@ -118,9 +150,9 @@ $ rialto validate --format json unknown-type.yaml
 }
 ```
 
-Every code (`K` for the format, `S` for sources, `P` for profile rules) is listed in
-[docs/diagnostics.md](docs/diagnostics.md). The codes are those of the specification, so CI and editors can match on
-them.
+Every code (`K` for the format, `S` for sources, `P` for profile rules, `E` for the export from annotated code) is
+listed with its requirement in [docs/diagnostics.md](docs/diagnostics.md). The `K`, `S` and `P` codes are those of the
+specification, so CI and editors can match on them.
 
 ### Contracts over several files
 
@@ -141,10 +173,14 @@ document and rewrites local source paths so that they still resolve from the new
 | Kind | Referenced as | Example |
 |---|---|---|
 | `openapi`, `asyncapi` | JSON Pointer into the document | `api#/paths/~1shipments/get` |
+| `jsonschema` | JSON Pointer into the document | `schema#/$defs/Shipment` |
 | `sql` | table, or table and column (any case) | `db#shipment`, `db#shipment.public_id` |
 
 A SQL source can be a single schema file or a glob over migrations (`db/migration/*.sql`). The migrations are applied
 in version order (`V1__`, `V2__`, `V1.10__`). The schema is read from the DDL itself, so no database is needed.
+
+A `jsonschema` source is draft-07, 2019-09 or 2020-12, as its `$schema` names it, and 2020-12 without one; another
+dialect is `RIALTO-S008`.
 
 ### Remote sources
 
@@ -187,27 +223,75 @@ rialto {
 The Gradle plugin adds tasks for managing the contract:
 
 ```shell
-
 ./gradlew rialtoValidate                     # fails the build on errors
 ./gradlew rialtoBundle                       # build/rialto/bundled.rialto.yaml
 ./gradlew rialtoSourcesUpdate                # accept new versions of remote sources
-
+./gradlew rialtoExport                       # export the contract from annotated Kotlin or Java code (see below)
 ```
 
 The tasks track every input (contract, fragments, local sources, migrations and the lock), so they are up to
 date, or come from the build cache, until one of those changes. They support Gradle's configuration cache: the tasks
-read which files a pattern of the contract matches when they run, so a new match is never missed.
+read which files a pattern of the contract matches when they run, so a new match is never missed. Gradle's
+`--offline` reads remote sources from the cache only.
 
-A contract can also be exported from annotated Kotlin code, merged into a base contract that holds the sources and
-mappings. `rialtoExport` writes it, and `rialtoValidate` and `rialtoBundle` then read it; see
-[docs/annotations.md](docs/annotations.md).
+| Setting | Meaning |
+|---|---|
+| `contract` | The contract, or the root of a contract over several files; by default `exportOutput` when there are export sources |
+| `exportSources` | Annotated Kotlin or Java sources to export the contract from |
+| `exportBase` | Optional: the contract the export is merged into, with what the annotations do not describe (`info`, `sources`, `mappings`, …) |
+| `exportOutput` | Where the exported contract is written; by default `build/rialto/contract.rialto.yaml` |
+
+### Export from annotated code
+
+A contract can also be exported from annotated Kotlin or Java code (code-first), or from both in one project. The
+annotations of `dev.buijs.rialto:rialto-annotations` describe the domain: its types and shapes. The export merges them
+into a base contract that holds the rest, such as the sources and the mappings, writes the result and validates it
+like any other contract. The annotated code compiles with Java 17 or later; the export runs on Java 25 or later.
 
 ```kotlin
+dependencies {
+    compileOnly("dev.buijs.rialto:rialto-annotations:<version>")
+}
+
 rialto {
-    exportSources.from("src/main/kotlin")
-    exportBase.set(file("base.rialto.yaml"))
+    // the directories with the annotated Kotlin and Java sources; one that does not exist is only a warning
+    exportSources.from("src/main/kotlin", "src/main/java")
+    exportBase.set(file("base.rialto.yaml"))  // optional: info, sources, mappings, …
 }
 ```
+
+```kotlin
+@Entity(aggregateRoot = true)
+data class Shipment(
+    @Identity val id: UUID,
+    @Length(min = 1, max = 80) val note: String?,
+    @Owned @Items(min = 1) val lines: List<ShipmentLine>,
+)
+```
+
+```java
+@Entity(aggregateRoot = true)
+public record Shipment(
+    @Identity UUID id,
+    @Length(min = 1, max = 80) @Nullable String note,
+    @Owned @Items(min = 1) List<ShipmentLine> lines
+) {}
+```
+
+```shell
+./gradlew rialtoExport      # writes build/rialto/contract.rialto.yaml and validates it
+./gradlew rialtoValidate    # exports first, then validates the exported contract
+```
+
+With export sources, the exported contract is the `contract` of the plugin, so `rialtoValidate` and `rialtoBundle`
+run `rialtoExport` first, and `rialtoSourcesUpdate` updates the lock of the base. The export pins a remote source
+of the base in that lock when it is not pinned yet, so commit it. The exporter reads the annotations
+from the source text with a strict parser of its own per language: the code need not compile first, and the
+annotations have source retention, so the annotated code carries no Rialto dependency at runtime. Findings of the
+export have the codes `RIALTO-E001` to `RIALTO-E005`.
+
+Every annotation, the mapping of Kotlin and Java types to contract types, the base contract and what the parsers read:
+[docs/annotations.md](docs/annotations.md).
 
 ### Conformance
 
@@ -252,11 +336,33 @@ Every function that can find mistakes returns an `Outcome`: `Ok` with the value 
 findings, of which at least one is an error. The value is only reachable through `Ok`, so a caller cannot go on with
 the result of a step that failed.
 
+The export from annotated code is a library function too, in `dev.buijs.rialto:rialto-export`, and does what
+`rialtoExport` does:
+
+```kotlin
+val outcome = ContractExporter.export(
+    sources = listOf(Path.of("src/main/kotlin")),
+    base = Path.of("base.rialto.yaml"),              // or null
+    output = Path.of("build/rialto/contract.rialto.yaml"),
+)
+```
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/annotations.md](docs/annotations.md) | The export from annotated Kotlin or Java code: every annotation, Kotlin and Java types, the base contract, what the parsers read |
+| [docs/diagnostics.md](docs/diagnostics.md) | Every diagnostic code with its requirement, and the JSON form of `validate --format json` |
+| [docs/internals/](docs/internals) | How this implementation works: [validation and diagnostics](docs/internals/validation-and-diagnostics.md), [sources and references](docs/internals/sources-and-references.md), [remote sources](docs/internals/remote-sources.md), [contracts over several files](docs/internals/contracts-over-several-files.md), [types](docs/internals/types.md) |
+| [CHANGELOG.md](CHANGELOG.md) | What changed for users, per release |
+| [Rialto specification](https://github.com/buijs-dev/rialto-spec) | The contract format and its requirements (`K1.2`, `D2.2`, …), the source of truth |
+
 ## Architecture
 
 | Module | Role |
 |---|---|
-| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Packages under `dev.buijs.rialto.core`: `diagnostics`, `document`, `model`, `schema`, `files`, `sources`, `validation`, `conformance`, `export` (the contract from annotated code), `kotlinsource` (a strict lexer and parser of Kotlin declarations) and `utilities`. |
+| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Packages under `dev.buijs.rialto.core`: `diagnostics`, `document`, `model`, `schema`, `files`, `sources`, `validation`, `conformance` and `utilities`. |
+| `rialto-export` | The contract from annotated code (code-first), on top of `rialto-core`. Packages `dev.buijs.rialto.export` (the export) and `dev.buijs.rialto.export.jvmsource` (strict lexers and parsers of Kotlin and Java declarations). |
 | `rialto-annotations` | The annotations of the export, with source retention: no runtime dependency for the annotated code. |
 | `rialto-cli` | The `rialto` command; a thin layer that parses arguments and prints results. |
 | `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. |
@@ -284,6 +390,8 @@ file ──► ContractFiles.read ──► version ──► ContractSchema ─
 | `ContractChecks`, `FormatChecks` | Rule sets over the model; each profile adds one |
 | `Outcome`, `Diagnostic`, `Code` | What a step returns (`Ok` or `Nok`), a finding, and the shared table of codes |
 | `ContractWriter`, `ContractMapper` | Writing the model back to YAML; the one Jackson configuration of every reader and writer |
+| `ContractExporter` | The export from annotated code: reads the annotations, merges them into the base, writes and validates |
+| `KotlinLexer`, `KotlinParser`, `JavaLexer`, `JavaParser` (`jvmsource`) | Strict readers of Kotlin's and Java's declarations, for the export; no compiler or classpath needed |
 
 ## Development
 
@@ -320,7 +428,8 @@ rialto="$PWD/rialto-cli/build/install/rialto/bin/rialto"
   never read files.
 - **Report, never throw.** Every problem with a contract becomes a `Diagnostic` with a standard code and a location.
   New codes come from the specification first.
-- **Keep the CLI and the plugin thin.** Behavior belongs in `rialto-core`, so both front ends stay in step.
+- **Keep the CLI and the plugin thin.** Behavior belongs in `rialto-core`, or for the export in `rialto-export`, so
+  both front ends stay in step.
 - **Definition of done:** `./gradlew check kotlinStyleCheck` is green (tests, 100% coverage, style), the conformance
   suite passes, and public classes have KDoc that explains their purpose.
 
@@ -332,7 +441,7 @@ tooling and to the generators.
 | Slice | Scope | Adds to this repository | Status |
 |---|---|---|---|
 | 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ done |
-| 1 | Domain and mapping | Profile checks, annotations, `export` | ✅ current |
+| 1 | Domain and mapping | Profile checks, `jsonschema` sources, annotations, export from Kotlin and Java (`rialtoExport`) | ✅ current |
 | 2 | REST and errors | Profile checks | planned |
 | 3 | Persistence | Profile checks | planned |
 | 4 | Query | Profile checks | planned |

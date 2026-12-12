@@ -24,7 +24,7 @@ import java.io.File
 
 /**
  * `rialto { contract = file("contract.rialto.yaml") }`, or for a contract exported from code
- * `rialto { exportSources.from("src/main/kotlin"); exportBase = file("base.rialto.yaml") }`.
+ * `rialto { exportSources.from("src/main/kotlin", "src/main/java"); exportBase = file("base.rialto.yaml") }`.
  */
 abstract class RialtoExtension {
     /**
@@ -33,7 +33,7 @@ abstract class RialtoExtension {
      */
     abstract val contract: RegularFileProperty
 
-    /** Annotated Kotlin sources to export the contract from (code-first); empty to export nothing. */
+    /** Annotated Kotlin or Java sources to export the contract from (code-first); empty to export nothing. */
     abstract val exportSources: ConfigurableFileCollection
 
     /** The contract the export is merged into, with what the annotations do not describe: sources, mappings. */
@@ -75,7 +75,7 @@ class RialtoPlugin : Plugin<Project> {
         val export =
             project.tasks.register("rialtoExport", ExportTask::class.java) { task ->
                 task.group = "rialto"
-                task.description = "Exports the Rialto contract from annotated Kotlin sources."
+                task.description = "Exports the Rialto contract from annotated Kotlin or Java sources."
                 task.offline.set(project.gradle.startParameter.isOffline)
                 task.sources.from(extension.exportSources)
                 task.base.set(extension.exportBase)

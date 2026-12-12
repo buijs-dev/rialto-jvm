@@ -52,6 +52,18 @@ class ValidContract(
 )
 
 /**
+ * A contract read by its structure alone, see [ContractValidator.readModel]: it may not be valid, or not complete.
+ *
+ * @property contract the model
+ * @property document the bundled form the model was mapped from, which also holds what the model leaves out: the
+ *   extension keys below the top level (K1.8)
+ */
+class ReadContract(
+    val contract: Contract,
+    val document: LocatedDocument,
+)
+
+/**
  * The entry point of the library: loads and validates a contract. `rialto validate` and the Gradle task
  * `rialtoValidate` are thin wrappers around [validate]; everything else in this package serves one of its steps.
  *
@@ -155,9 +167,10 @@ object ContractValidator {
      * profiles. It suits a contract that is not complete on its own, such as the base of an export (C8.1), which
      * is validated once the exported types complete it.
      *
-     * @return [Outcome.Ok] with the model, or [Outcome.Nok] with the findings of reading, the schema or the model
+     * @return [Outcome.Ok] with the model and the document it was mapped from, or [Outcome.Nok] with the findings of
+     *   reading, the schema or the model
      */
-    fun readModel(file: Path): Outcome<Contract> {
+    fun readModel(file: Path): Outcome<ReadContract> {
         val document =
             when (val read = ContractFiles.read(file)) {
                 is Outcome.Nok -> return read
@@ -165,7 +178,7 @@ object ContractValidator {
             }
 
         val invalid = ContractSchema.checkContract(document)
-        return if (invalid.isEmpty()) model(document) else Outcome.Nok(invalid)
+        return if (invalid.isEmpty()) model(document) { ReadContract(it, document) } else Outcome.Nok(invalid)
     }
 
     /**
@@ -173,9 +186,15 @@ object ContractValidator {
      * that is a gap between the schema and the model: [Outcome.Nok] with a K002 at the element the model rejects,
      * so the caller gets a finding, not a crash.
      */
-    internal fun model(document: LocatedDocument): Outcome<Contract> =
+    internal fun model(document: LocatedDocument): Outcome<Contract> = model(document) { it }
+
+    /** [model], as what [wrap] makes of it. */
+    private fun <T> model(
+        document: LocatedDocument,
+        wrap: (Contract) -> T,
+    ): Outcome<T> =
         try {
-            Outcome.Ok(ContractMapper.json.treeToValue<Contract>(document.root))
+            Outcome.Ok(wrap(ContractMapper.json.treeToValue<Contract>(document.root)))
         } catch (e: JacksonException) {
             // Jackson wraps every failure of a creator too, so this is the only exception mapping throws.
             Outcome.Nok(listOf(misfit(e, document)))

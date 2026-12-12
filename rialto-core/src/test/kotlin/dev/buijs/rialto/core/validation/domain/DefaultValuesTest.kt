@@ -62,7 +62,19 @@ class DefaultValuesTest {
               PointView: {kind: projection, source: Point, properties: [x]}
               Circle: {kind: projection, source: Round, properties: [a]}
               Round: {kind: projection, source: Circle, properties: [a]}
+              ThingId: {kind: value, wraps: uuid}
+              Pair: {kind: entity, identity: [a, b], properties: {a: {type: int32}, b: {type: string}, note: {type: string}}}
+              Party: {kind: union, discriminator: kind, variants: {thing: Thing, labelled: Labelled}}
+              Keyless: {kind: entity, identity: [nope], properties: {x: {type: int32}}}
+              Holder: {kind: value, properties: {thing: {type: Thing, relation: reference}, id: {type: ThingId, relation: reference, nullable: true}}}
             """
+
+        /** The constraint of a property that refers to its type. */
+        private const val REFERENCE = ", relation: reference"
+
+        /** Two identities, as JSON. */
+        private const val ID = "\"1b4e28ba-2fa1-11d2-883f-0016d3cca427\""
+        private const val OTHER_ID = "\"2b4e28ba-2fa1-11d2-883f-0016d3cca427\""
 
         /** Two entities with the same identity and different notes. */
         private const val SAME_IDENTITY =
@@ -143,8 +155,45 @@ class DefaultValuesTest {
                 Triple("Point", "", "{}") to "'x' of 'Point' is missing",
                 Triple("Point", "", "{\"x\": 1, \"label\": null}") to null,
                 Triple("Labelled", "", "{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\"}") to null,
-                // A reference is written as the identity of its target, which is not looked into.
-                Triple("Thing", "", "{\"id\": \"1b4e28ba-2fa1-11d2-883f-0016d3cca427\", \"owner\": 1}") to null,
+                // A reference in a structured value is written as the identity of its target, and null only when nullable.
+                Triple("Thing", "", "{\"id\": $ID, \"owner\": $ID}") to null,
+                Triple("Thing", "", "{\"id\": $ID, \"owner\": null}") to null,
+                Triple("Thing", "", "{\"id\": $ID, \"owner\": 1}")
+                    to "'owner' of 'Thing': the identity of 'Thing': 1 is not a uuid",
+                Triple("Holder", "", "{\"thing\": $ID}") to null,
+                Triple("Holder", "", "{\"thing\": 42}")
+                    to "'thing' of 'Holder': the identity of 'Thing': 42 is not a uuid",
+                Triple("Holder", "", "{\"thing\": null}")
+                    to "'thing' of 'Holder': null, but the property is not nullable",
+                // A value that is the identity type of an entity (D3.9) fits as its own type.
+                Triple("Holder", "", "{\"thing\": $ID, \"id\": 42}") to "'id' of 'Holder': 42 is not a uuid",
+                Triple("Holder", "", "{\"thing\": $ID, \"id\": null}") to null,
+                Triple("ThingId", REFERENCE, "42") to "42 is not a uuid",
+                // On the property itself a reference is written the same way: not as the entity it refers to.
+                Triple("Thing", REFERENCE, ID) to null,
+                Triple("Thing", REFERENCE, "1") to "the identity of 'Thing': 1 is not a uuid",
+                Triple("Thing", REFERENCE, "{\"id\": $ID}") to "the identity of 'Thing': {\"id\":$ID} is not a uuid",
+                // An identity of several properties is an object of them, and of no other property.
+                Triple("Pair", REFERENCE, "{\"a\": 1, \"b\": \"x\"}") to null,
+                Triple("Pair", REFERENCE, "{\"a\": 1}") to "'b' of the identity of 'Pair' is missing",
+                Triple("Pair", REFERENCE, "{\"a\": 1, \"b\": 2}") to "'b' of the identity of 'Pair': 2 is not a string",
+                Triple("Pair", REFERENCE, "{\"a\": 1, \"b\": \"x\", \"note\": \"n\"}")
+                    to "'note' is not a property of the identity of 'Pair'",
+                Triple("Pair", REFERENCE, "1") to "1 is not an object of the identity of 'Pair'",
+                // A union of entities has the identity its variants share.
+                Triple("Party", REFERENCE, ID) to null,
+                Triple("Party", REFERENCE, "1") to "the identity of 'Party': 1 is not a uuid",
+                // An identity that names no property (RIALTO-P001) has no value to fit.
+                Triple("Keyless", REFERENCE, "1") to null,
+                // Each element of a collection of references is an identity, and so they compare.
+                Triple("list<Thing>", REFERENCE, "[$ID, $OTHER_ID]") to null,
+                Triple("list<Thing>", REFERENCE, "[$ID, 1]") to "the identity of 'Thing': 1 is not a uuid",
+                Triple("list<Thing>", "$REFERENCE, uniqueItems: true", "[$ID, $OTHER_ID]") to null,
+                Triple("list<Thing>", "$REFERENCE, uniqueItems: true", "[$ID, $ID]") to "it has two equal items",
+                Triple("set<Thing>", REFERENCE, "[$ID, $OTHER_ID]") to null,
+                Triple("set<Thing>", REFERENCE, "[$ID, $ID]") to "it has two equal items",
+                Triple("map<string, Thing>", REFERENCE, "{\"a\": $ID}") to null,
+                Triple("map<string, Thing>", REFERENCE, "{\"a\": 1}") to "the identity of 'Thing': 1 is not a uuid",
                 Triple("Thing", "", "{}") to "'id' of 'Thing' is missing",
                 // A union value is one of the variant its discriminator names.
                 Triple("Shape", "", "{\"kind\": \"point\", \"x\": 1}") to null,
@@ -206,6 +255,26 @@ class DefaultValuesTest {
                 Triple("list<int32>", ", minItems: 1, maxItems: 2, uniqueItems: true", "[1, 2]") to null,
                 // Two entities are equal when their identities are (D3.8).
                 Triple("list<Labelled>", ", uniqueItems: true", SAME_IDENTITY) to "it has two equal items",
+                // Two numbers are equal when their values are, however they are written, also in a set.
+                Triple("list<decimal(5,2)>", ", uniqueItems: true", "[1, 1.0]") to "it has two equal items",
+                Triple("list<decimal(5,2)>", ", uniqueItems: true", "[1.0, 1.00]") to "it has two equal items",
+                Triple("list<float64>", ", uniqueItems: true", "[100, 1e2]") to "it has two equal items",
+                Triple("list<float64>", ", uniqueItems: true", "[0, -0.0]") to "it has two equal items",
+                Triple("list<float64>", ", uniqueItems: true", "[1, 1.5]") to null,
+                Triple("set<float64>", "", "[1, 1.0]") to "it has two equal items",
+                // Also inside an array or an object, whose members have no order.
+                Triple("list<json>", ", uniqueItems: true", "[{\"a\": [1]}, {\"a\": [1.0]}]")
+                    to "it has two equal items",
+                Triple("list<json>", ", uniqueItems: true", "[{\"a\": 1, \"b\": 2}, {\"b\": 2, \"a\": 1}]")
+                    to "it has two equal items",
+                Triple("list<json>", ", uniqueItems: true", "[{\"a\": 1}, {\"a\": 2}, [1], [1, 1]]") to null,
+                // A string is never a number, also where a decimal may be written as one (K2).
+                Triple("list<json>", ", uniqueItems: true", "[\"1\", 1]") to null,
+                Triple("list<decimal(5,2)>", ", uniqueItems: true", "[\"1\", 1]") to null,
+                // A number that is not finite has no value: it equals only itself.
+                Triple("list<json>", ", uniqueItems: true", "[{\"a\": 1e1000}, {\"a\": 1e1000}]")
+                    to "it has two equal items",
+                Triple("list<json>", ", uniqueItems: true", "[{\"a\": 1e1000}, {\"a\": -1e1000}]") to null,
                 Triple("Point", ", minLength: 1", "{\"x\": 1}") to null,
             )
     }

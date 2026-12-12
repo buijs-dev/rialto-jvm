@@ -19,6 +19,15 @@ import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
 
 /**
+ * The properties of the type or shape [name] as validation resolves them: of an entity or value its own, of a
+ * projection the property each path ends at (nullable when a property on its path is), of a shape those of the type
+ * it shapes, of a union the identity its entity variants share. An enum has none, and neither has a union of value
+ * objects: that is known, so it is an empty map. Null when it cannot be told: for an unknown name, or sources that go
+ * round in a circle. A generator, or the export from code (C8.1), asks it to see a type as the checks see it.
+ */
+fun Contract.propertiesOf(name: String): Map<String, Property>? = ContractTypes(this).propertiesOf(name)
+
+/**
  * Looks up the properties of types and shapes, and resolves property paths.
  *
  * Several kinds of type have no property list of their own: a projection takes its properties from its source,
@@ -30,10 +39,18 @@ internal class ContractTypes(
 ) {
     /**
      * The properties of the type or shape [name], following a projection or shape to its source; for a union the
-     * identity properties every variant has with the same type. Null for an unknown name, an enum, or sources
-     * that go round in a circle.
+     * identity properties every variant has with the same type. An enum, or a union of value objects, is known to
+     * have none: an empty map, so a property that is asked of it does not resolve. Null when the properties cannot
+     * be told, for an unknown name or sources that go round in a circle: the checks that reported that ask no more.
      */
     fun propertiesOf(name: String): Map<String, Property>? = propertiesOf(name, open = emptySet())
+
+    /**
+     * The properties of the type or shape [name] of a contract that passed the checks of the format, as the checks
+     * of the profiles ask them: every name resolves there and no sources go round in a circle (K1.2), so they can
+     * always be told.
+     */
+    fun knownPropertiesOf(name: String): Map<String, Property> = propertiesOf(name)!!
 
     /**
      * Whether following the source of the projection [name], and that of its source, goes round in a circle. The
@@ -81,13 +98,19 @@ internal class ContractTypes(
                     }
 
                 val first = variants.firstOrNull()
-                first?.properties?.filter { (property, declaration) ->
-                    property in first.identity &&
-                        variants.all {
-                            property in it.identity &&
-                                it.properties[property]?.type == declaration.type
-                        }
-                }
+                val shared =
+                    first?.properties?.filter { (property, declaration) ->
+                        property in first.identity &&
+                            variants.all {
+                                property in it.identity &&
+                                    it.properties[property]?.type == declaration.type
+                            }
+                    }
+
+                shared.orEmpty()
+            }
+            is TypeDecl.Enum -> {
+                emptyMap()
             }
             is TypeDecl.Projection -> {
                 if (propertiesOf(type.source, open + name) == null) {
@@ -105,7 +128,7 @@ internal class ContractTypes(
 
                 properties
             }
-            else -> {
+            null -> {
                 contract.shapes[name]?.let { propertiesOf(it.source, open + name) }
             }
         }

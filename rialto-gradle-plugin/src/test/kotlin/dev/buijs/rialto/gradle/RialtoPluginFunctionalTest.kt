@@ -165,7 +165,42 @@ class RialtoPluginFunctionalTest {
     }
 
     @Test
-    fun `exports an empty contract from export sources without a Kotlin file, also with the configuration cache`() {
+    fun `validates a contract exported from annotated Java and Kotlin sources that name each other`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("src/main/java").mkdirs()
+        project.resolve("src/main/kotlin").mkdirs()
+        project.resolve("src/main/java/Thing.java").writeText(
+            "import dev.buijs.rialto.annotations.*;\nimport java.util.UUID;\n\n" +
+                "@Entity(aggregateRoot = true)\npublic record Thing(@Identity UUID id, Code code) {}\n",
+        )
+        project.resolve("src/main/kotlin/Code.kt").writeText(
+            "import dev.buijs.rialto.annotations.*\n\n@Value\nvalue class Code(val value: String)\n",
+        )
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin", "src/main/java")
+            }
+            """.trimIndent(),
+        )
+
+        // when
+        val result = runner("rialtoValidate").build()
+
+        // then
+        assertThat(result.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText())
+            .contains("Thing:", "Code:", "wraps: string")
+    }
+
+    @Test
+    fun `exports an empty contract from sources without a Kotlin or Java file, also with the configuration cache`() {
         // given
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
         project.resolve("src/main/kotlin").mkdirs()

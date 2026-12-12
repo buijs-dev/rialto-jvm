@@ -438,15 +438,15 @@ enum class Code(
 
     // The codes of the exporter: of this tooling, not of the specification (C8.1).
 
-    UNSUPPORTED_KOTLIN_TYPE(
+    UNSUPPORTED_TYPE(
         id = "RIALTO-E001",
         requirement = "C8.1",
-        summary = "a Kotlin type has no contract type",
+        summary = "a Kotlin or Java type has no contract type",
     ),
     EXPORT_CONFLICT(
         id = "RIALTO-E002",
         requirement = "C8.1",
-        summary = "an exported element is also declared in the base contract",
+        summary = "an exported element is also declared in the base contract, or exported by two classes",
     ),
     ANNOTATION_ARGUMENT(
         id = "RIALTO-E003",
@@ -461,7 +461,9 @@ enum class Code(
     UNREADABLE_SOURCE(
         id = "RIALTO-E005",
         requirement = "C8.1",
-        summary = "a Kotlin source does not read as Kotlin, or uses a form the exporter does not read",
+        summary =
+            "a Kotlin or Java source does not read as its language, uses a form the exporter does not read, is not " +
+                "UTF-8, or cannot be read",
     ),
     ;
 

@@ -40,7 +40,10 @@ import java.util.UUID
  * `uniqueItems` and the members of an enum, also of an extensible one.
  *
  * A structured value fits property by property, the same way; a union through the variant its discriminator names.
- * The elements of a set differ, and the keys of a map fit the key type. A reference to an entity is not looked into.
+ * The elements of a set differ, as JSON values: `1` and `1.0` are one. The keys of a map fit the key type.
+ *
+ * A reference (`relation: reference`) is written as the identity of its target, wherever it is declared: on the
+ * property with the default, or on one of a structured value. The entity it refers to is not looked into.
  */
 internal class DefaultValues(
     private val contract: Contract,
@@ -56,65 +59,84 @@ internal class DefaultValues(
             return if (property.nullable) null else "null, but the property is not nullable"
         }
 
-        return typeMisfit(value, property.typeExpression) ?: constraintMisfit(value, property)
+        return typeMisfit(value, property.typeExpression, isReference(property)) ?: constraintMisfit(value, property)
     }
 
+    private fun isReference(property: Property): Boolean = property.relation == Relation.REFERENCE
+
+    /**
+     * Why [value] is no value of [type]. With [reference], a named type is referred to: the value, or each element
+     * of a collection, is the identity of its target, see [identityMisfit].
+     */
     private fun typeMisfit(
         value: JsonNode,
         type: TypeExpression,
+        reference: Boolean = false,
     ): String? =
         when (type) {
             is TypeExpression.Scalar -> {
                 scalarMisfit(value, type)
             }
             is TypeExpression.Named -> {
-                namedMisfit(value, type.name)
+                if (reference) {
+                    identityMisfit(value, type.name)
+                } else {
+                    namedMisfit(value, type.name)
+                }
             }
             is TypeExpression.ListOf -> {
-                listMisfit(value, type.element, type.nullableElements)
+                listMisfit(value, Elements(type.element, type.nullableElements, reference))
             }
             is TypeExpression.SetOf -> {
-                listMisfit(value, type.element, type.nullableElements) ?: duplicateMisfit(value, type.element)
+                listMisfit(value, Elements(type.element, type.nullableElements, reference))
+                    ?: duplicateMisfit(value, type.element, reference)
             }
             is TypeExpression.MapOf -> {
-                mapMisfit(value, type)
+                mapMisfit(value, type, reference)
             }
         }
 
+    /** The elements of a collection: their [type], whether one may be null, and whether each is a [reference]. */
+    private class Elements(
+        val type: TypeExpression,
+        val nullable: Boolean,
+        val reference: Boolean,
+    )
+
     private fun listMisfit(
         value: JsonNode,
-        element: TypeExpression,
-        nullable: Boolean,
+        elements: Elements,
     ): String? {
         if (!value.isArray) {
             return "${value.shortText()} is not a list"
         }
 
-        return value.values().firstNotNullOfOrNull { elementMisfit(it, element, nullable) }
+        return value.values().firstNotNullOfOrNull { elementMisfit(it, elements) }
     }
 
     private fun mapMisfit(
         value: JsonNode,
         type: TypeExpression.MapOf,
+        reference: Boolean,
     ): String? {
         if (!value.isObject) {
             return "${value.shortText()} is not a map"
         }
 
+        val elements = Elements(type.value, type.nullableValues, reference)
         return value.properties().firstNotNullOfOrNull { (key, item) ->
-            keyMisfit(key, type.key) ?: elementMisfit(item, type.value, type.nullableValues)
+            keyMisfit(key, type.key) ?: elementMisfit(item, elements)
         }
     }
 
     private fun elementMisfit(
         item: JsonNode,
-        type: TypeExpression,
-        nullable: Boolean,
+        elements: Elements,
     ): String? =
         if (item.isNull) {
-            "null, but the elements are not nullable".takeUnless { nullable }
+            "null, but the elements are not nullable".takeUnless { elements.nullable }
         } else {
-            typeMisfit(item, type)
+            typeMisfit(item, elements.type, elements.reference)
         }
 
     /** A map key is written as its string form (K2): an integer as its digits, any other key as the string itself. */
@@ -152,8 +174,33 @@ internal class DefaultValues(
                 unionMisfit(value, name, type)
             }
             else -> {
-                objectMisfit(value, name, propertiesOf(name))
+                objectMisfit(value, "'$name'", propertiesOf(name))
             }
+        }
+    }
+
+    /**
+     * A reference to the type [name] is written as the identity of its target (D3.1): of an entity the value of its
+     * identity property, or with several an object of them; of a union of entities the identity its variants share.
+     * A value that is the identity type of an entity (D3.9) is that identity already, and fits as its own type. An
+     * identity that names no property is `RIALTO-P001`, and has no value to fit.
+     */
+    private fun identityMisfit(
+        value: JsonNode,
+        name: String,
+    ): String? {
+        val identity =
+            when (val type = contract.types.getValue(name)) {
+                is TypeDecl.Entity -> type.properties.filterKeys { it in type.identity }
+                is TypeDecl.Union -> types.knownPropertiesOf(name)
+                else -> return namedMisfit(value, name)
+            }
+
+        val subject = "the identity of '$name'"
+        return when (identity.size) {
+            0 -> null
+            1 -> misfit(value, identity.values.single())?.let { "$subject: $it" }
+            else -> objectMisfit(value, subject, identity)
         }
     }
 
@@ -168,7 +215,7 @@ internal class DefaultValues(
             union.variants[tag]
                 ?: return "${value.shortText()} names no variant of '$name' in '${union.discriminator}'"
 
-        return objectMisfit(value, variant, propertiesOf(variant), union.discriminator)
+        return objectMisfit(value, "'$variant'", propertiesOf(variant), union.discriminator)
     }
 
     /**
@@ -178,37 +225,31 @@ internal class DefaultValues(
     private fun propertiesOf(name: String): Map<String, Property> = types.propertiesOf(name).orEmpty()
 
     /**
-     * An object of the type [name] with [properties]: no other keys than those and the [discriminator], each value
-     * fits its property, and a property that is neither nullable nor has a default is there.
+     * An object of [subject], a type as `'Point'` or the identity of one, with [properties]: no other keys than
+     * those and the [discriminator], each value fits its property, and a property that is neither nullable nor has
+     * a default is there.
      */
     private fun objectMisfit(
         value: JsonNode,
-        name: String,
+        subject: String,
         properties: Map<String, Property>,
         discriminator: String? = null,
     ): String? {
         if (!value.isObject) {
-            return "${value.shortText()} is not an object of '$name'"
+            return "${value.shortText()} is not an object of $subject"
         }
 
         val unknown = value.properties().map { it.key }.firstOrNull { it !in properties && it != discriminator }
         if (unknown != null) {
-            return "'$unknown' is not a property of '$name'"
+            return "'$unknown' is not a property of $subject"
         }
 
         return properties.entries.firstNotNullOfOrNull { (key, property) ->
             val item = value.get(key)
-            when {
-                item == null -> {
-                    "'$key' of '$name' is missing".takeUnless { property.nullable || property.default != null }
-                }
-                // A reference is written as the identity of its target, which is not looked into here.
-                property.relation == Relation.REFERENCE -> {
-                    null
-                }
-                else -> {
-                    misfit(item, property)?.let { "'$key' of '$name': $it" }
-                }
+            if (item == null) {
+                "'$key' of $subject is missing".takeUnless { property.nullable || property.default != null }
+            } else {
+                misfit(item, property)?.let { "'$key' of $subject: $it" }
             }
         }
     }
@@ -329,20 +370,27 @@ internal class DefaultValues(
         return when {
             property.minItems != null && size < property.minItems -> "it has fewer items than minItems"
             property.maxItems != null && size > property.maxItems -> "it has more items than maxItems"
-            property.uniqueItems -> duplicateMisfit(value, property.typeExpression.single)
+            property.uniqueItems -> duplicateMisfit(value, property.typeExpression.single, isReference(property))
             else -> null
         }
     }
 
     /**
-     * Two elements are equal when their JSON representations are, and two entities when their identities are (D3.8).
+     * Two elements are equal when their JSON values are, see [jsonValue], and two entities when their identities are
+     * (D3.8). With [reference], each element is the identity of its entity already.
      */
     private fun duplicateMisfit(
         value: JsonNode,
         element: TypeExpression,
+        reference: Boolean,
     ): String? {
-        val entity = (element as? TypeExpression.Named)?.let { contract.types[it.name] } as? TypeDecl.Entity
-        val keys = value.values().map { item -> entity?.identity?.map { item.get(it) } ?: item }
+        val declared = (element as? TypeExpression.Named)?.let { contract.types[it.name] } as? TypeDecl.Entity
+        val entity = declared.takeUnless { reference }
+        val keys =
+            value.values().map { item ->
+                entity?.identity?.map { jsonValue(item.path(it)) } ?: jsonValue(item)
+            }
+
         return "it has two equal items".takeIf { keys.distinct().size < keys.size }
     }
 
@@ -402,6 +450,20 @@ internal class DefaultValues(
                 } catch (_: RuntimeException) {
                     false
                 }
+
+        /**
+         * [node] as a value that equals another when their JSON values do, as JSON Schema compares them: a number by
+         * its value, so `1`, `1.0` and `1e0` are one, also inside an array or an object, whose members have no order.
+         * A string is never a number. A number that is not finite has no value: it equals only itself.
+         */
+        fun jsonValue(node: JsonNode): Any =
+            when {
+                node.isDouble && !node.asDouble().isFinite() -> node
+                node.isNumber -> node.decimalValue().stripTrailingZeros()
+                node.isArray -> node.values().map(::jsonValue)
+                node.isObject -> node.properties().associate { (key, item) -> key to jsonValue(item) }
+                else -> node
+            }
 
         /** The number [value] holds, as a JSON number or a string. */
         fun numberOf(value: JsonNode): BigDecimal? =

@@ -23,7 +23,8 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks that the properties a projection or shape takes exist on its source (K1.2, `RIALTO-K004`). Unlike a
  * name, a property path can only be resolved through the source's own properties, so these use [ContractTypes].
- * A source that does not exist was reported as a reference; its properties are not checked.
+ * A source that does not exist was reported as a reference; its properties are not checked. A source without
+ * properties, an enum or a union of value objects, has none to take: each one asked of it is reported.
  */
 internal class PropertyPathChecks(
     private val context: CheckContext,

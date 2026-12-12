@@ -1,0 +1,562 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.export
+
+import dev.buijs.rialto.core.diagnostics.Outcome
+import dev.buijs.rialto.core.diagnostics.Severity
+import dev.buijs.rialto.core.sources.RemoteAccess
+import dev.buijs.rialto.core.sources.RemoteMode
+import dev.buijs.rialto.core.sources.RialtoLock
+import dev.buijs.rialto.core.validation.ContractValidator
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.net.URI
+import java.nio.file.Path
+import java.util.concurrent.FutureTask
+import kotlin.io.path.appendText
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readLines
+import kotlin.io.path.readText
+import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
+
+/** The steps around the scan: reading the base, writing the output with its lock, and validating it (C8.1). */
+class ContractExporterTest {
+    @TempDir
+    lateinit var work: Path
+
+    @TempDir
+    lateinit var cache: Path
+
+    /** What the remote source at [URL] holds now, or null when it cannot be reached. */
+    private var served: String? = OPENAPI
+    private var fetched = 0
+
+    /** The remote source served from [served], with no network. */
+    private val access =
+        RemoteAccess(
+            fetch = { uri: URI ->
+                fetched++
+                served?.takeIf { uri.toString() == URL }?.toByteArray() ?: error("unreachable")
+            },
+        )
+
+    @BeforeEach
+    fun setUp() {
+        System.setProperty("rialto.cache", cache.toString())
+    }
+
+    @AfterEach
+    fun tearDown() {
+        System.clearProperty("rialto.cache")
+    }
+
+    @Test
+    fun `the exported contract is written and validated`() {
+        // given
+        val output = work.resolve("out/thing.rialto.yaml")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base = null, output = output)
+
+        // then
+        assertThat(outcome.valueOrFail().types.keys).containsExactly("Thing")
+        assertThat(output.readText()).contains("Thing:", "kind: entity")
+    }
+
+    @Test
+    fun `a contract the validation rejects is reported, after it is written`() {
+        // given: a union of an entity and a value (P002)
+        val output = work.resolve("thing.rialto.yaml")
+        val mixed = "@Union(\"kind\")\nsealed interface Mix\n$THING : Mix\ndata class Other(val x: String) : Mix"
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(mixed)), null, output)
+
+        // then
+        assertThat(outcome.diagnostics.map { it.id }).containsExactly("RIALTO-P002")
+        assertThat(output.exists()).isTrue()
+    }
+
+    @Test
+    fun `a mistake in the annotations writes nothing`() {
+        // given
+        val output = work.resolve("thing.rialto.yaml")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources("@Value\ndata class Odd(val t: Thread)")), null, output)
+
+        // then
+        assertThat(outcome.diagnostics.map { it.id }).containsExactly("RIALTO-E001")
+        assertThat(output.exists()).isFalse()
+    }
+
+    @Test
+    fun `a source directory that does not exist is a warning, and the rest is exported`() {
+        // given
+        val output = work.resolve("thing.rialto.yaml")
+        val sources = listOf(sources(THING), work.resolve("src/main/java"))
+
+        // when
+        val outcome = ContractExporter.export(sources, null, output)
+
+        // then
+        assertThat(outcome).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(outcome.diagnostics.map { "${it.severity} ${it.id} ${it.location} ${it.hint}" }).containsExactly(
+            "WARNING RIALTO-E005 java Give a directory that exists, or leave it out",
+        )
+        assertThat(outcome.diagnostics.single().message)
+            .isEqualTo("The source directory ${work.resolve("src/main/java")} does not exist, so it adds no sources")
+        assertThat(output.exists()).isTrue()
+    }
+
+    @Test
+    fun `a source that cannot be read is reported, and nothing is written`() {
+        // given
+        val output = work.resolve("thing.rialto.yaml")
+        val sources = listOf(sources(THING), work.resolve("src/Missing.kt"))
+
+        // when
+        val outcome = ContractExporter.export(sources, null, output)
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.location} ${it.message}" }).containsExactly(
+            "RIALTO-E005 Missing.kt The source cannot be read: No such file or directory",
+        )
+        assertThat(outcome.diagnostics.single().hint).isEqualTo("Give a source that exists and may be read")
+        assertThat(output.exists()).isFalse()
+    }
+
+    @Test
+    fun `a source that nests too deeply to read is reported, not thrown`() {
+        // given: more parentheses in one another than the parser descends into
+        val nested = "(".repeat(DEEP) + "1" + ")".repeat(DEEP)
+
+        // when
+        val outcome = ContractExporter.build(listOf(sources("const val DEEP = $nested")), base = null)
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.location} ${it.message}" }).containsExactly(
+            "RIALTO-E005 Types.kt The source nests too deeply to read",
+        )
+        assertThat(outcome.diagnostics.single().hint)
+            .isEqualTo("Nest its expressions, types and declarations less deeply")
+    }
+
+    @Test
+    fun `an argument that nests too deeply to compute is reported, not thrown, and not shown whole`() {
+        // given: more operands than the computation descends into, which the parser reads one after another
+        val long = List(OPERANDS) { "\"a\"" }.joinToString(" + ")
+        val sources = listOf(sources("@Value\ndata class Deep(@Pattern(regex = $long) val text: String)"))
+
+        // when
+        val outcome = onSmallStack { ContractExporter.build(sources, base = null) }
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.message}" }).containsExactly(
+            "RIALTO-E003 Deep.text: @Pattern(regex = …) nests too deeply to compute",
+        )
+    }
+
+    @Test
+    fun `a source that is not UTF-8 is reported at the line of its first byte that is not, and nothing is written`() {
+        // given: café in ISO-8859-1, where é is the one byte 0xE9
+        val output = work.resolve("thing.rialto.yaml")
+        val latin = work.resolve("src/Latin.kt")
+        latin.parent.createDirectories()
+        latin.writeBytes(
+            "@Value\ndata class Latin(\n    @Pattern(\"caf\u00E9\") val x: String,\n)\n".toByteArray(
+                Charsets.ISO_8859_1,
+            ),
+        )
+
+        // when
+        val outcome = ContractExporter.export(listOf(latin), null, output)
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.location} ${it.message}" }).containsExactly(
+            "RIALTO-E005 Latin.kt:3:1 The source is not UTF-8: the byte 0xE9 is no part of a character",
+        )
+        assertThat(outcome.diagnostics.single().hint).isEqualTo("Save it as UTF-8, which Kotlin reads by default")
+        assertThat(output.exists()).isFalse()
+    }
+
+    @Test
+    fun `sources that overlap give each file once`() {
+        // given
+        val file = sources(THING)
+        val sources = listOf(file.parent, file, work.resolve("src/../src/Types.kt"))
+
+        // when
+        val outcome = ContractExporter.export(sources, null, work.resolve("thing.rialto.yaml"))
+
+        // then
+        assertThat(outcome.diagnostics).isEmpty()
+        assertThat(outcome.valueOrFail().types.keys).containsExactly("Thing")
+    }
+
+    @Test
+    fun `the types follow the files in the order of their paths as text, a capital before a small letter`() {
+        // given
+        val directory = work.resolve("ordered").createDirectories()
+        directory.resolve("a.kt").writeText("$IMPORT@Value\ndata class Second(val x: Int)\n")
+        directory.resolve("B.kt").writeText("$IMPORT@Value\ndata class First(val x: Int)\n")
+
+        // when
+        val outcome = ContractExporter.build(listOf(directory), base = null)
+
+        // then
+        assertThat(outcome.valueOrFail().types.keys).containsExactly("First", "Second")
+    }
+
+    @Test
+    fun `a base that cannot be read or does not fit the schema stops the export`() {
+        // given
+        val missing = work.resolve("missing.rialto.yaml")
+        val invalid = work.resolve("invalid.rialto.yaml").apply { writeText("rialto: '1.0.0'\n") }
+
+        // when
+        val unread = ContractExporter.export(listOf(sources(THING)), missing, work.resolve("a.rialto.yaml"))
+        val unfit = ContractExporter.export(listOf(sources(THING)), invalid, work.resolve("b.rialto.yaml"))
+
+        // then
+        assertThat(unread.diagnostics.map { it.id }).containsExactly("RIALTO-K001")
+        assertThat(unfit.diagnostics.map { it.id }).containsExactly("RIALTO-K002")
+        assertThat(work.resolve("a.rialto.yaml").exists()).isFalse()
+    }
+
+    @Test
+    fun `a projection of a type of the base whose source is unknown is left to the validation`() {
+        // given: the base is judged after the export, so its projection may name a source that no one declares
+        val base = base("base.rialto.yaml")
+        base.appendText("types:\n  Broken: {kind: projection, source: Missing, properties: [x]}\n")
+        val view = "@Projection(source = Broken::class)\ndata class BrokenView(val x: Int)"
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(view)), base, work.resolve("out.rialto.yaml"))
+
+        // then: the export cannot tell the properties of the projection, and reports nothing about them itself
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.message}" })
+            .containsExactly("RIALTO-K004 Unknown type 'Missing'")
+    }
+
+    @Test
+    fun `the base is kept as it is written, with its extension keys at every depth and its keys in their order`() {
+        // given: extension keys in `info`, a type and a property, which the model does not hold (K1.8)
+        val base = work.resolve("base.rialto.yaml")
+        base.writeText(EXTENDED)
+        val output = work.resolve("out/shipment.rialto.yaml")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING_WITH_SHAPE)), base, output)
+
+        // then: the exported type joins those of the base, and the shapes come where the model writes them
+        assertThat(outcome.diagnostics).isEmpty()
+        assertThat(output.readText()).isEqualTo(EXTENDED_EXPORT)
+        assertThat(ContractValidator.validate(output).valueOrFail().contract).isEqualTo(outcome.valueOrFail())
+    }
+
+    @Test
+    fun `a section the base lacks comes after what the model writes before it`() {
+        // given: a base without types, with an extension key at the end
+        val base = base("base.rialto.yaml")
+        base.appendText("x-acme-last: true\n")
+        val output = work.resolve("out/shipment.rialto.yaml")
+
+        // when
+        ContractExporter.export(listOf(sources(THING)), base, output)
+
+        // then
+        assertThat(output.readLines().filterNot { it.startsWith(" ") })
+            .containsExactly("rialto: 1.0.0", "info:", "types:", "x-acme-last: true")
+    }
+
+    @Test
+    fun `the pins of the base go into the lock of the output, which names the output (K4)`() {
+        // given
+        val base = base("base/base.rialto.yaml")
+        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        val output = work.resolve("out/shipment.rialto.yaml")
+
+        // when: offline, so the validation leaves the lock as the export wrote it
+        ContractExporter.export(listOf(sources(THING)), base, output, RemoteMode.OFFLINE)
+
+        // then: the lock reads as the output's own
+        assertThat(RialtoLock.of(output).read().sources).containsEntry(URL, HASH)
+    }
+
+    @Test
+    fun `an output that shares the lock of the base keeps it as it is`() {
+        // given: the output is the base, so both have one lock
+        val base = base("base.rialto.yaml")
+        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, base, RemoteMode.OFFLINE)
+
+        // then
+        assertThat(outcome).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(RialtoLock.of(base).read().sources).containsEntry(URL, HASH)
+    }
+
+    @Test
+    fun `a lock of the base that cannot be read is reported`() {
+        // given
+        val base = base("base/base.rialto.yaml")
+        RialtoLock.of(base).file.writeText("- not a mapping\n")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, work.resolve("out/x.rialto.yaml"))
+
+        // then: at the base, before anything is written
+        val lock = RialtoLock.of(base).file
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.location.file.fileName} ${it.message}" })
+            .containsExactly("RIALTO-K010 base.rialto.yaml Cannot read the lock $lock: not a mapping")
+        assertThat(work.resolve("out/x.rialto.yaml").exists()).isFalse()
+    }
+
+    @Test
+    fun `a lock next to the output that cannot be read is replaced by the pins of the base`() {
+        // given
+        val base = base("base/base.rialto.yaml")
+        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        val output = work.resolve("out/shipment.rialto.yaml")
+        output.parent.createDirectories()
+        RialtoLock.of(output).file.writeText("- not a mapping\n")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, output, RemoteMode.OFFLINE)
+
+        // then
+        assertThat(outcome).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(RialtoLock.of(output).read().sources).containsEntry(URL, HASH)
+    }
+
+    @Test
+    fun `without a base, the lock an earlier export left next to the output is removed`() {
+        // given
+        val output = work.resolve("out/shipment.rialto.yaml")
+        output.parent.createDirectories()
+        RialtoLock.of(output).update { RialtoLock.Content(mapOf(URL to HASH)) }
+
+        // when: offline, so the validation does not rewrite the lock itself
+        ContractExporter.export(listOf(sources(THING)), base = null, output = output, remote = RemoteMode.OFFLINE)
+
+        // then
+        assertThat(RialtoLock.of(output).file.exists()).isFalse()
+    }
+
+    @Test
+    fun `a lock next to the output that cannot be written is reported at that lock`() {
+        // given: a directory where the lock of the output goes
+        val output = work.resolve("out/shipment.rialto.yaml")
+        RialtoLock.of(output).file.createDirectories()
+
+        // when
+        val outcome =
+            ContractExporter.export(
+                sources = listOf(sources(THING)),
+                base = null,
+                output = output,
+                remote = RemoteMode.OFFLINE,
+            )
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.message} ${it.location.file.fileName}" })
+            .contains("RIALTO-K010 The lock of the output cannot be written: it is a directory shipment.rialto.lock")
+    }
+
+    @Test
+    fun `a remote source of the base is pinned in the lock of the base, and the output takes that pin (K4)`() {
+        // given: a base with a remote source and no lock
+        val base = remoteBase()
+        val output = work.resolve("out/shipment.rialto.yaml")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, output, access = access)
+
+        // then: fetched once, for the base; the output reads what the base pins
+        assertThat(outcome.diagnostics.filter { it.severity == Severity.ERROR }).isEmpty()
+        assertThat(output.readText()).contains("path: $URL")
+        assertThat(RialtoLock.of(base).read()).isNotEqualTo(RialtoLock.Content())
+        assertThat(RialtoLock.of(output).read()).isEqualTo(RialtoLock.of(base).read())
+        assertThat(fetched).isEqualTo(1)
+    }
+
+    @Test
+    fun `a second export reads what the first pinned, also when the source has changed, and offline`() {
+        // given: a first export, after which the source changes
+        val base = remoteBase()
+        val output = work.resolve("out/shipment.rialto.yaml")
+        ContractExporter.export(listOf(sources(THING)), base, output, access = access)
+        val pinned = RialtoLock.of(base).read()
+        served = "$OPENAPI "
+
+        // when
+        val again = ContractExporter.export(listOf(sources(THING)), base, output, access = access)
+        served = null
+        val offline = ContractExporter.export(listOf(sources(THING)), base, output, RemoteMode.OFFLINE, access)
+
+        // then: nothing is fetched again, and no pin is replaced
+        assertThat(again).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(offline).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(fetched).isEqualTo(1)
+        assertThat(RialtoLock.of(base).read()).isEqualTo(pinned)
+        assertThat(RialtoLock.of(output).read()).isEqualTo(pinned)
+    }
+
+    @Test
+    fun `a remote source of the base that cannot be pinned stops the export before anything is written`() {
+        // given: an output of an earlier export with its lock, and a base without a pin that cannot fetch one
+        val base = remoteBase()
+        val output = work.resolve("out/shipment.rialto.yaml")
+        output.parent.createDirectories()
+        output.writeText("earlier")
+        RialtoLock.of(output).update { RialtoLock.Content(mapOf(URL to HASH)) }
+
+        // when
+        val offline = ContractExporter.export(listOf(sources(THING)), base, output, RemoteMode.OFFLINE, access)
+        served = null
+        val unreachable = ContractExporter.export(listOf(sources(THING)), base, output, access = access)
+
+        // then: reported at the source of the base
+        assertThat(offline.diagnostics.map { "${it.id} ${it.location.file.fileName}:${it.location.line}" })
+            .containsExactly("RIALTO-S003 base.rialto.yaml:4")
+        assertThat(unreachable.diagnostics.map { it.id }).containsExactly("RIALTO-S003")
+        assertThat(output.readText()).isEqualTo("earlier")
+        assertThat(RialtoLock.of(output).read().sources).containsEntry(URL, HASH)
+        assertThat(RialtoLock.of(base).file.exists()).isFalse()
+    }
+
+    @Test
+    fun `an update pins what a remote source of the base holds now, and fetches it once`() {
+        // given: a first export, after which the source changes
+        val base = remoteBase()
+        val output = work.resolve("out/shipment.rialto.yaml")
+        ContractExporter.export(listOf(sources(THING)), base, output, access = access)
+        val before = RialtoLock.of(base).read()
+        served = "$OPENAPI "
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, output, RemoteMode.UPDATE, access)
+
+        // then
+        assertThat(outcome).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(fetched).isEqualTo(2)
+        assertThat(RialtoLock.of(base).read()).isNotEqualTo(before)
+        assertThat(RialtoLock.of(output).read()).isEqualTo(RialtoLock.of(base).read())
+    }
+
+    /** What [block] returns on a thread with a stack of [SMALL_STACK] bytes, which a deep descent overflows anywhere. */
+    private fun <T> onSmallStack(block: () -> T): T {
+        val task = FutureTask(block)
+        Thread(null, task, "small-stack", SMALL_STACK).apply { start() }.join()
+        return task.get()
+    }
+
+    private fun sources(kotlin: String): Path {
+        val file = work.resolve("src/Types.kt")
+        file.parent.createDirectories()
+        file.writeText("package example\n\nimport dev.buijs.rialto.annotations.*\nimport java.util.UUID\n\n$kotlin\n")
+        return file
+    }
+
+    /** A base with the remote source [URL], and no lock. */
+    private fun remoteBase(): Path {
+        val base = base("base/base.rialto.yaml")
+        base.appendText("sources:\n  api: {kind: openapi, path: '$URL', version: 1.0.0, status: current}\n")
+        return base
+    }
+
+    private fun base(name: String): Path {
+        val base = work.resolve(name)
+        base.parent.createDirectories()
+        base.writeText("rialto: '1.0.0'\ninfo: {name: shipment, version: 1.0.0}\n")
+        return base
+    }
+
+    companion object {
+        private const val IMPORT = "package example\n\nimport dev.buijs.rialto.annotations.*\n\n"
+        private const val THING = "@Entity\ndata class Thing(@Identity val id: UUID)"
+        private const val NEW_THING = "@Shape(source = Thing::class)\ndata class NewThing(val id: UUID)"
+        private const val THING_WITH_SHAPE = "$THING\n\n$NEW_THING"
+
+        /** A base with extension keys at the top, in `info`, in a type and in a property. */
+        private val EXTENDED =
+            """
+            x-acme-top: {a: 1}
+            rialto: '1.0.0'
+            info: {name: shipment, version: 1.0.0, x-acme-owner: logistics}
+            types:
+              Money:
+                kind: value
+                x-acme-table: money
+                properties:
+                  amount: {type: int32, x-acme-column: amt}
+            x-acme-last: true
+            """.trimIndent() + "\n"
+
+        /** [EXTENDED] with what [THING_WITH_SHAPE] exports. */
+        private val EXTENDED_EXPORT =
+            """
+            x-acme-top:
+              a: 1
+            rialto: 1.0.0
+            info:
+              name: shipment
+              version: 1.0.0
+              x-acme-owner: logistics
+            types:
+              Money:
+                kind: value
+                x-acme-table: money
+                properties:
+                  amount:
+                    type: int32
+                    x-acme-column: amt
+              Thing:
+                identity:
+                - id
+                aggregateRoot: false
+                properties:
+                  id:
+                    type: uuid
+                    nullable: false
+                kind: entity
+            shapes:
+              NewThing:
+                source: Thing
+                partial: false
+                properties:
+                  id:
+                    role: caller
+            x-acme-last: true
+            """.trimIndent() + "\n"
+        private const val URL = "https://example.com/openapi.json"
+        private const val HASH = "0000000000000000000000000000000000000000000000000000000000000000"
+        private const val OPENAPI_INFO = """{"title": "api", "version": "1.0.0"}"""
+        private const val OPENAPI = """{"openapi": "3.0.3", "info": $OPENAPI_INFO, "paths": {}}"""
+
+        /** A depth that no thread of a JVM holds on its stack, at a few frames a level. */
+        private const val DEEP = 200_000
+
+        /** As many operands as a stack of [SMALL_STACK] bytes does not hold, at a few frames each. */
+        private const val OPERANDS = 4_000
+        private const val SMALL_STACK = 256L * 1024
+    }
+}

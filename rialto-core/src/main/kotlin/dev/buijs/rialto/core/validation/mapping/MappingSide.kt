@@ -21,7 +21,6 @@ import dev.buijs.rialto.core.sources.LoadedSource
 import dev.buijs.rialto.core.sources.SchemaDialect
 import dev.buijs.rialto.core.sources.Sources
 import dev.buijs.rialto.core.validation.ContractTypes
-import tools.jackson.databind.JsonNode
 
 /**
  * One side of a mapping entry, `source` or `target`: a contract type or shape, or a schema in a source.
@@ -49,8 +48,8 @@ internal sealed class MappingSide {
         override val required: Set<String> = schema.required
         override val keepsPresence: Boolean = true
 
-        /** The schema at the dotted [path], each name resolved through `$ref`, or null when one is missing. */
-        fun at(path: String): JsonNode? = schema.at(path)
+        /** The schema at the dotted [path] of property names, or null when one is missing. */
+        fun at(path: String): ExternalSchema? = schema.at(path)
     }
 
     /** A type or shape of the contract. */
@@ -88,7 +87,7 @@ internal sealed class MappingSide {
             val name = reference.substringBefore('#')
             val source = sources.loaded.getValue(name) as LoadedSource.Document
             val dialect = SchemaDialect.of(contract.sources.getValue(name).kind, source.document.root)
-            val schema = ExternalSchema(source.document, dialect, sources.element(reference)!!)
+            val schema = ExternalSchema(source.document, dialect, listOf(sources.element(reference)!!))
             return External(reference, schema)
         }
 
@@ -96,7 +95,7 @@ internal sealed class MappingSide {
             reference: String,
             contract: Contract,
         ): Internal {
-            val properties = ContractTypes(contract).propertiesOf(reference).orEmpty()
+            val properties = ContractTypes(contract).knownPropertiesOf(reference)
             val shape = contract.shapes[reference] ?: return type(reference, contract, properties)
             return Internal(
                 reference = reference,
@@ -161,7 +160,7 @@ internal sealed class MappingSide {
         ): Set<String> {
             val types = ContractTypes(contract)
             return union.variants.values
-                .flatMap { types.propertiesOf(it).orEmpty().keys }
+                .flatMap { types.knownPropertiesOf(it).keys }
                 .toSet()
         }
 

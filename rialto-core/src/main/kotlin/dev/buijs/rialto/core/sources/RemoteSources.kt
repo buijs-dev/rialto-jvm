@@ -88,6 +88,19 @@ object RemoteSources {
     fun update(
         contractFile: Path,
         access: RemoteAccess = RemoteAccess(),
+    ): Outcome<List<SourceChange>> = pin(contractFile, RemoteMode.UPDATE, access)
+
+    /**
+     * Reads every remote source of [contractFile] as a run in [mode] reads it, and writes its lock as that run does,
+     * without the rest of a validation; returns what changed. In [RemoteMode.LOCKED] a source the lock does not pin
+     * yet is fetched and pinned, and a pin that is there is kept and checked. It suits a contract that is not valid
+     * on its own, such as the base of an export, whose pins the exported contract takes over. It is [Outcome.Nok]
+     * as [update] is, and in [RemoteMode.OFFLINE] also for a source that is not pinned or not cached.
+     */
+    fun pin(
+        contractFile: Path,
+        mode: RemoteMode,
+        access: RemoteAccess,
     ): Outcome<List<SourceChange>> {
         val document =
             when (val read = LocatedDocument.readMapping(contractFile)) {
@@ -96,7 +109,7 @@ object RemoteSources {
             }
 
         val diagnostics = Diagnostics()
-        val session = RemoteSession(contractFile, RemoteMode.UPDATE, diagnostics, access)
+        val session = RemoteSession(contractFile, mode, diagnostics, access)
         remoteSourcesOf(document).forEach { (url, location) -> session.resolve(url, location) }
         return Outcome.of(session.finish(), diagnostics.all)
     }

@@ -35,9 +35,9 @@ import org.gradle.api.tasks.TaskAction
 import java.io.File
 
 /**
- * Exports the contract from annotated Kotlin sources (`rialtoExport`), merged into the base contract, and validates
- * it (C8.1). Without export sources it is skipped; sources without a Kotlin file, such as an empty directory, export
- * the base alone, so the tasks that read the exported contract still find it.
+ * Exports the contract from annotated Kotlin or Java sources (`rialtoExport`), merged into the base contract, and
+ * validates it (C8.1). Without export sources it is skipped; sources without a Kotlin or Java file, such as an empty
+ * directory, export the base alone, so the tasks that read the exported contract still find it.
  */
 @CacheableTask
 abstract class ExportTask : DefaultTask() {
@@ -56,7 +56,11 @@ abstract class ExportTask : DefaultTask() {
     @get:Internal
     abstract val base: RegularFileProperty
 
-    /** Every file the base depends on: the base, its lock, its fragments and its local sources. */
+    /**
+     * Every file the base depends on: the base, its lock, its fragments and its local sources. The export pins a
+     * remote source of the base in that lock when it is not pinned yet (K4), as `rialtoValidate` does in the lock of
+     * the contract it validates: the run after the first is the one that stays up to date.
+     */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val baseInputs: ConfigurableFileCollection
