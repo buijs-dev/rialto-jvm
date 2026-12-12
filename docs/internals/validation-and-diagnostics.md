@@ -33,10 +33,11 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 | `files.ContractFiles` | Step 1: the file, or the bundled form of a contract over several files (K5) |
 | `sources.Sources` | Step 5: the OpenAPI, AsyncAPI, JSON Schema and SQL sources, local or remote |
 | `diagnostics.Diagnostic`, `Location`, `Severity` | One finding: what, where, how to fix it, and whether it fails the run |
-| `diagnostics.Diagnostics` | Collects the findings inside one step (internal) |
+| `diagnostics.Diagnostics` | Collects the findings inside one step |
 | `diagnostics.Outcome` | `Ok` with a value and warnings, or `Nok` with at least one error |
 | `diagnostics.Code` | The standard diagnostic codes, each with its first requirement and a summary |
 | `rialto-cli`: `Commands.kt` | `rialto validate`, as text or `--format json`, and the exit code |
+| `rialto-cli`: `Options.kt` | The arguments of a command in one pass: flags, options with a value, and operands, with `--` ending the options; `null` on wrong usage |
 | `rialto-gradle-plugin`: `ValidateTask` | `rialtoValidate`: logs the findings and fails the build on an error |
 
 A run goes through one call of `ContractValidator.validate`:
@@ -140,10 +141,12 @@ message. Its finding is `RIALTO-K001` at the line and column of the element, wit
 | A tag other than `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!map`, `!!seq`, such as `!shipment` or `!!binary` | `The tag '<tag>' has no JSON form` |
 | An anchor, such as `&info` | `The anchor '&<name>' has no JSON form` |
 | An alias, such as `*info` | `The alias '*<name>' has no JSON form` |
+| A number that JSON does not have, `.inf` or `.nan`; found while reading, so also in a source, where it is `RIALTO-S001` | `The number '<number>' has no JSON form` |
 | A plain key that the core schema reads as no string, such as `1`, `true` or `~`, or a key tagged other than `!!str` | `The key '<key>', which is not a string, has no JSON form` |
 
 A mapping or a list as a key is rejected by Jackson itself, as a parse error. `LocatedDocument.parse` and `read`,
-which also read OpenAPI and AsyncAPI sources, do not run the check: a source document may use all of YAML.
+which also read OpenAPI and AsyncAPI sources, do not run the check: a source document may use all of YAML, and its aliases are
+followed (see [Sources and references](sources-and-references.md)).
 
 ## Locations
 
@@ -163,8 +166,14 @@ gets the file only.
 unknown-type.yaml:11:15 #/types/Thing/properties/owner/type
 ```
 
-A `RIALTO-K001` has no line: the reader failed, so it has no tree to point into. Its message holds the line and
-column when the reader knows them.
+`Location.toString(base)` and `Diagnostic.toString(base)` name the file relative to `base` instead, the directory of
+the root, so two fragments with one name are told apart (K5.5): `x/types.yaml:3:7`. A file outside `base`, such as a
+source in `../support` or a cached remote source, gets its absolute path. The command line and the Gradle plugin print
+findings this way; `rialtoExport` has no root and prints the file name.
+
+A `RIALTO-K001` of a file that cannot be read has no line: the reader failed, so it has no tree to point into. Its
+message holds the line and column when the reader knows them. One for an element the reader did read, such as a
+YAML form that JSON cannot express (K1.11), has the line and column of that element.
 
 ## Diagnostics and outcomes
 
@@ -207,7 +216,7 @@ diagnostic with every field: `code` and `requirement` null, because it is no fin
 |---|---|
 | `0` | Every contract is valid |
 | `1` | A contract has an error, or does not exist |
-| `64` | Wrong usage, such as no contract, or a `--format` other than `text` or `json` |
+| `64` | Wrong usage, such as no contract, a `--format` other than `text` or `json`, an option the command does not know or that is given twice, or a path the file system cannot have |
 | `70` | An exception no command expects: printed as a bug in rialto, with its stack trace |
 
 `rialtoValidate` (`ValidateTask`) calls the same `ContractValidator.validate`, so it gives the same verdict. It logs
@@ -242,6 +251,6 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 | `mapping.MappingChecksTest`, `ExternalSchemaTest` | The rules of the mapping profile on small contracts with an OpenAPI document: sides, coverage, paths, `version: stored`, presence flags, enum members and union variants; what a property schema stands for per dialect |
 | `capabilities.RequirementsTest` | The `# capabilities:` line of every test contract equals what is detected; the capability tables of the profiles |
 | `SpecSnippetsTest` | Every contract snippet in the Markdown of the specification is valid against the JSON Schema |
-| `CommandsTest` | Codes and exit 1 for an invalid contract; `<file>: valid`; a missing file; wrong usage (64); an unexpected failure (70); errors to stderr and warnings to stdout |
+| `CommandsTest` | Codes and exit 1 for an invalid contract; `<file>: valid`; a missing file; wrong usage (64), also unknown and repeated options and an invalid path; `--`; `--help` and `--version` (0); paths relative to the root; an unexpected failure (70); errors to stderr and warnings to stdout |
 | `JsonFormatTest` | `--format json`: a valid contract, the fields of a diagnostic, null when unknown, a missing file, an unknown format |
 | `RialtoPluginTest`, `RialtoPluginFunctionalTest` | `rialtoValidate` writes its marker on a valid contract and fails with the count of errors; warnings are logged and do not fail; an invalid contract shows its diagnostic in the build output |

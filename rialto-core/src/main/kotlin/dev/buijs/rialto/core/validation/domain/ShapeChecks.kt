@@ -27,10 +27,14 @@ import dev.buijs.rialto.core.validation.Pointer
 import java.math.BigDecimal
 
 /**
- * The rules of shapes:
- * - a constraint of a shape property applies to the property's type and does not weaken that of its source property
- *   (C5.4, D3.5, D3.8, `RIALTO-P014`); a `pattern` or `format` applies on top of the source's, so it never weakens it;
- * - a `command: create` shape covers each required property of its source, unless storage supplies it (D4.2,
+ * Checks the rules of shapes.
+ *
+ * It reports:
+ * - a constraint of a shape property that does not apply to the type of its source property, or that weakens the
+ *   constraint of the source property (C5.4, D3.5, D3.8, `RIALTO-P014`); a `pattern` or `format` applies on top of
+ *   the source's, so it never weakens it;
+ * - bounds that, together with those of the source property, admit no value ([ContradictionChecks], `RIALTO-P047`);
+ * - a required property of the source that a `command: create` shape leaves out and storage does not supply (D4.2,
  *   `RIALTO-P046`).
  */
 internal class ShapeChecks(
@@ -38,14 +42,16 @@ internal class ShapeChecks(
 ) {
     private val contract = context.contract
     private val types = ContractTypes(contract)
+    private val contradictions = ContradictionChecks(context)
 
     fun run() {
         contract.shapes.forEach { (name, shape) ->
-            val source = types.propertiesOf(shape.source).orEmpty()
+            val source = types.knownPropertiesOf(shape.source)
             shape.properties.forEach { (property, declaration) ->
-                // A shape of an enum has no properties to narrow; its own were reported as references.
-                val sourceProperty = source[property] ?: return@forEach
-                constraints(sourceProperty, declaration, Pointer.of(Keys.SHAPES, name, Keys.PROPERTIES, property))
+                // The checks of the format resolved each property of a shape on its source (K1.2).
+                val at = Pointer.of(Keys.SHAPES, name, Keys.PROPERTIES, property)
+                constraints(source.getValue(property), declaration, at)
+                contradictions.check(property, declaration, source.getValue(property), at)
             }
 
             if (shape.command == Command.CREATE) {
@@ -54,7 +60,11 @@ internal class ShapeChecks(
         }
     }
 
-    /** D3.5, D3.8: each constraint applies to the type of [source] and is at least as strict as its own. */
+    /**
+     * Checks that each constraint of [shape] applies to the type of [source] and is at least as strict (D3.5, D3.8).
+     *
+     * Every problem, `uniqueItems` included, is reported with requirement D3.5.
+     */
     private fun constraints(
         source: Property,
         shape: ShapeProperty,
@@ -77,22 +87,22 @@ internal class ShapeChecks(
             }
         }
 
-        applies("minLength", shape.minLength, text)
-        applies("maxLength", shape.maxLength, text)
-        applies("pattern", shape.pattern, text)
-        applies("format", shape.format, text)
-        applies("minimum", shape.minimum, number)
-        applies("maximum", shape.maximum, number)
-        applies("exclusiveMinimum", shape.exclusiveMinimum, number)
-        applies("exclusiveMaximum", shape.exclusiveMaximum, number)
-        applies("multipleOf", shape.multipleOf, number)
-        applies("minItems", shape.minItems, array)
-        applies("maxItems", shape.maxItems, array)
-        applies("uniqueItems", shape.uniqueItems, type is TypeExpression.ListOf)
+        applies(Keys.MIN_LENGTH, shape.minLength, text)
+        applies(Keys.MAX_LENGTH, shape.maxLength, text)
+        applies(Keys.PATTERN, shape.pattern, text)
+        applies(Keys.FORMAT, shape.format, text)
+        applies(Keys.MINIMUM, shape.minimum, number)
+        applies(Keys.MAXIMUM, shape.maximum, number)
+        applies(Keys.EXCLUSIVE_MINIMUM, shape.exclusiveMinimum, number)
+        applies(Keys.EXCLUSIVE_MAXIMUM, shape.exclusiveMaximum, number)
+        applies(Keys.MULTIPLE_OF, shape.multipleOf, number)
+        applies(Keys.MIN_ITEMS, shape.minItems, array)
+        applies(Keys.MAX_ITEMS, shape.maxItems, array)
+        applies(Keys.UNIQUE_ITEMS, shape.uniqueItems, type is TypeExpression.ListOf)
         weakens(source, shape, at)
     }
 
-    /** D3.5: a lower bound of the shape is not below the source's, an upper bound not above it. */
+    /** Checks that no lower bound of the shape is below the source's and no upper bound above it (D3.5). */
     private fun weakens(
         source: Property,
         shape: ShapeProperty,
@@ -107,28 +117,28 @@ internal class ShapeChecks(
             }
         }
 
-        check(key = "minLength", weaker = below(shape.minLength, source.minLength))
-        check(key = "maxLength", weaker = below(source.maxLength, shape.maxLength))
-        check(key = "minItems", weaker = below(shape.minItems, source.minItems))
-        check(key = "maxItems", weaker = below(source.maxItems, shape.maxItems))
+        check(key = Keys.MIN_LENGTH, weaker = below(shape.minLength, source.minLength))
+        check(key = Keys.MAX_LENGTH, weaker = below(source.maxLength, shape.maxLength))
+        check(key = Keys.MIN_ITEMS, weaker = below(shape.minItems, source.minItems))
+        check(key = Keys.MAX_ITEMS, weaker = below(source.maxItems, shape.maxItems))
 
         // A lower bound is weaker below the source's minimum, or at or below its exclusive minimum.
         check(
-            key = "minimum",
+            key = Keys.MINIMUM,
             weaker = below(shape.minimum, source.minimum) || atOrBelow(shape.minimum, source.exclusiveMinimum),
         )
         check(
-            key = "exclusiveMinimum",
+            key = Keys.EXCLUSIVE_MINIMUM,
             weaker =
                 below(shape.exclusiveMinimum, source.minimum) ||
                     below(shape.exclusiveMinimum, source.exclusiveMinimum),
         )
         check(
-            key = "maximum",
+            key = Keys.MAXIMUM,
             weaker = below(source.maximum, shape.maximum) || atOrBelow(source.exclusiveMaximum, shape.maximum),
         )
         check(
-            key = "exclusiveMaximum",
+            key = Keys.EXCLUSIVE_MAXIMUM,
             weaker =
                 below(source.maximum, shape.exclusiveMaximum) ||
                     below(source.exclusiveMaximum, shape.exclusiveMaximum),
@@ -136,7 +146,15 @@ internal class ShapeChecks(
 
         val multiple = shape.multipleOf
         val of = source.multipleOf
-        check(key = "multipleOf", weaker = if (multiple == null || of == null) false else !multipleOf(multiple, of))
+        check(
+            key = Keys.MULTIPLE_OF,
+            weaker =
+                if (multiple == null || of == null) {
+                    false
+                } else {
+                    !multiple.isMultipleOf(of)
+                },
+        )
     }
 
     private fun <T : Comparable<T>> below(
@@ -149,14 +167,11 @@ internal class ShapeChecks(
         upper: BigDecimal?,
     ) = if (lower == null || upper == null) false else lower <= upper
 
-    private fun multipleOf(
-        value: BigDecimal,
-        of: BigDecimal,
-    ): Boolean = value.remainder(of).signum() == 0
-
     /**
-     * D4.2: each required property of the source, not nullable and without a default, is declared by the shape or
-     * supplied by storage: a count, a read-only reference or a scope column.
+     * Checks that a create shape covers each required property of its source (D4.2).
+     *
+     * A property is required when it is not nullable and has no default. It is covered when the shape declares it or
+     * storage supplies it, see [suppliedByStorage].
      */
     private fun coverage(
         name: String,
@@ -180,9 +195,7 @@ internal class ShapeChecks(
             }
     }
 
-    /**
-     * Whether storage supplies [property] of [type]: a count, a read-only reference or a scope column (persistence).
-     */
+    /** Whether storage supplies [property] of [type]: as a count, a read-only link or a scope column (persistence). */
     private fun suppliedByStorage(
         type: String,
         property: String,

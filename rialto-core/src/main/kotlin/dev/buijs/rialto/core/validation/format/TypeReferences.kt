@@ -19,9 +19,11 @@ import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The references of the `types` section: the variants of a union, the source of a projection, and the events a
- * transition emits. The named types inside type expressions are checked with the expressions themselves
- * ([TypeExpressionChecks]); the paths of a projection by [PropertyPathChecks].
+ * Returns the references of the `types` section.
+ *
+ * These are the variants of a union, the source of a projection, and the events a transition rule emits. The named
+ * types inside type expressions are checked with the expressions themselves by [TypeExpressionChecks], and the paths
+ * of a projection by [PropertyPathChecks].
  */
 internal fun Contract.typeReferences(): List<Reference> =
     collectReferences {
@@ -47,8 +49,10 @@ internal fun Contract.typeReferences(): List<Reference> =
     }
 
 /**
- * The references of the `shapes` section: the type each shape shapes, and the shape of a property. Whether each
- * property exists on the source is checked by [PropertyPathChecks].
+ * Returns the references of the `shapes` section.
+ *
+ * These are the source type of each shape and the shape a property uses. Whether each property exists on the source
+ * is checked by [PropertyPathChecks].
  */
 internal fun Contract.shapeReferences(): List<Reference> =
     collectReferences {

@@ -22,9 +22,11 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The presence flags of one mapping entry (M3.11, `RIALTO-P039`): a flag is made toward the target, so the entry
- * declares `toTarget` or `both`; it is a non-nullable `boolean` property of the target; it reads a property of the
- * source; and that source keeps presence: an external schema or a partial shape.
+ * Checks the presence flags of one mapping entry (M3.11, `RIALTO-P039`).
+ *
+ * A flag is made toward the target, so the entry may not be `toSource`. Each flag is a non-nullable `boolean`
+ * property of the target and reads a property of the source, and that source keeps presence: an external schema or
+ * a partial shape.
  */
 internal class PresenceChecks(
     private val context: CheckContext,
@@ -87,8 +89,10 @@ internal class PresenceChecks(
     ) = context.error(Code.PRESENCE, message, pointer.text, hint, "M3.11")
 
     /**
-     * Whether the target property [name] is a non-nullable `boolean`. A union only has the properties its variants
-     * share as its own; a property of one variant, or the discriminator, is no flag of the union.
+     * Returns whether the target property [name] is a non-nullable `boolean`.
+     *
+     * A union only has the properties its variants share as its own, so a property of one variant, or the
+     * discriminator, is not a flag of the union.
      */
     private fun flag(name: String): Boolean =
         when (target) {
@@ -97,9 +101,8 @@ internal class PresenceChecks(
                 property.type == TypeExpression.Scalar.BOOLEAN && !property.nullable
             }
             is MappingSide.External -> {
-                // As written, before resolving strips the null of a nullable reference.
                 val schema = target.schema.properties.getValue(name)
-                target.schema.typesOf(schema) == setOf(JSON_BOOLEAN) && !target.schema.nullable(schema)
+                schema.types == setOf(JSON_BOOLEAN) && !schema.nullable
             }
         }
 

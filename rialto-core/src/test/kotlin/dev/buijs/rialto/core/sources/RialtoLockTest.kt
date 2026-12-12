@@ -552,10 +552,10 @@ class RialtoLockTest {
         const val CONTRACT = "contract.rialto.yaml"
         const val LOCK = "contract.rialto.lock"
 
-        /** The text of a lock without sources. */
+        /** Texts of a lock without sources. */
         val NO_SOURCES = listOf("", "# only a comment", "~", "sources:", "sources: ~")
 
-        /** A text that is no lock, and how the reason it is unreadable starts. */
+        /** Texts that are no lock, each with the start of the reason it is unreadable. */
         val NO_LOCKS =
             listOf(
                 "- a" to "not a mapping",
@@ -565,7 +565,7 @@ class RialtoLockTest {
                 "sources: [unclosed" to "not valid YAML: ",
             )
 
-        /** The root of a contract, and the name of its lock (K4.6). */
+        /** Roots of a contract, each with the name of its lock (K4.6). */
         val LOCK_NAMES =
             listOf(
                 "shipment.rialto.yaml" to "shipment.rialto.lock",
@@ -580,7 +580,7 @@ class RialtoLockTest {
                 ".rialto.yaml" to ".rialto.lock",
             )
 
-        /** A lock that is not the lock of [CONTRACT], with `%s` for a hash, and the reason (K4.7). */
+        /** Locks that are not the lock of [CONTRACT], with `%s` for a hash, each with the reason (K4.7). */
         val FOREIGN_LOCKS =
             listOf(
                 "sources: {a: %s}" to "it names no contract",
@@ -589,7 +589,7 @@ class RialtoLockTest {
                 "contract: [a]\nsources: {}" to "contract is not a file name",
             )
 
-        /** A lock of [CONTRACT], with `%s` for a hash: one without entries, and one that names the contract. */
+        /** Locks of [CONTRACT], with `%s` for a hash: one without entries, and one that names the contract. */
         val OWN_LOCKS = listOf("sources: {}", "contract: contract.rialto.yaml\nsources: {a: %s}")
     }
 }

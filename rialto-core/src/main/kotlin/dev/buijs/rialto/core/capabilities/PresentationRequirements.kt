@@ -24,11 +24,12 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The presentation capabilities of the views. `presentation.action.body` is not found here: it depends on the
- * request body in the OpenAPI document.
+ * Finds the presentation capabilities of the navigation and the views.
+ *
+ * `presentation.action.body` is not found here, because it depends on the request body in the OpenAPI document.
  */
 internal fun presentationRequirements(contract: Contract): List<Requirement> =
-    capabilities("presentation", Side.VIEW) {
+    capabilities(Profiles.PRESENTATION, Side.VIEW) {
         contract.navigation?.let { add("navigation.menu", Pointer.of(Keys.NAVIGATION)) }
         contract.views.forEach { (name, view) -> view(contract, Pointer.of(Keys.VIEWS, name), view) }
     }
@@ -79,7 +80,7 @@ private fun Found.list(
     list.open?.let { add("link", at / Keys.OPEN) }
 }
 
-/** The columns of a list whose path crosses a collection. */
+/** Adds `list.chips` for each column of a list whose path crosses a collection. */
 private fun Found.chips(
     contract: Contract,
     at: Pointer,
@@ -94,7 +95,12 @@ private fun Found.chips(
     }
 }
 
-/** A form submits through the operation [name]: versioned with a precondition, a file with a binary, a batch. */
+/**
+ * Adds a form that submits through the operation [name].
+ *
+ * The operation also makes it a versioned edit when it has a precondition, a file upload when its input carries a
+ * binary, and a batch form when it is a batch.
+ */
 private fun Found.form(
     contract: Contract,
     at: Pointer,
@@ -142,7 +148,7 @@ private fun Found.field(
     appearance(at, field)
 }
 
-/** How a field shows: its component, its conditions, its link and its options. */
+/** Adds how a field shows: its component, its conditions, its link and its options. */
 private fun Found.appearance(
     at: Pointer,
     field: Field,
@@ -159,7 +165,7 @@ private fun Found.appearance(
     field.options?.let { add("options", at / Keys.OPTIONS) }
 }
 
-/** What a view has as a whole: slots, a replacement, and events that refresh it. */
+/** Adds what a view has as a whole: slots, a replacement, and events that refresh it. */
 private fun Found.screen(
     at: Pointer,
     view: View,

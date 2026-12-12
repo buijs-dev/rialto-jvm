@@ -26,14 +26,15 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The names of one mapping entry (M2.8, M2.9, M2.10, `RIALTO-P025`):
- * - each key under `properties` names a property of the target, whatever the direction; a `custom: true` key in a
- *   `toSource` or `both` entry may name a property only the source has, a `version: stored` key names one of the
- *   external side, and a path key `<p>.<q>` names a property `q` of a to-one owned child or value object `p`;
- * - each `source` starts with a property of the source, and each `ignore` names a property of either side;
- * - `version: stored` relates an external schema to an entity with a stored version.
+ * Checks that the names one mapping entry uses exist (M2.8, M2.9, M2.10, `RIALTO-P025`).
  *
- * A `presence` entry is judged by [PresenceChecks], and what the names cover by [MappingCoverage].
+ * Each key under `properties` names a property of the target, whatever the direction. The exceptions: a
+ * `custom: true` key in a `toSource` or `both` entry may name a property only the source has, a `version: stored` key
+ * names one of the external side, and a path key `<p>.<q>` names a property `q` of a to-one owned child or value
+ * object `p` of the target. Each `source` path starts with a property of the source, each `ignore` starts with a
+ * property of either side, and `version: stored` relates an external schema to an entity with a stored version.
+ *
+ * A `presence` entry is judged by [PresenceChecks] instead, and what the names cover by [MappingCoverage].
  */
 internal class MappingNames(
     private val context: CheckContext,
@@ -45,7 +46,7 @@ internal class MappingNames(
     private val contract = context.contract
     private val types = ContractTypes(contract)
 
-    /** The [entry] under the key [key] of `properties`, found at [at]. */
+    /** The [entry] under the key [key] of `properties`, located at [at]. */
     private class Keyed(
         val key: String,
         val entry: PropertyMapping,
@@ -83,7 +84,7 @@ internal class MappingNames(
         requirement: String = "M2.8",
     ) = context.error(Code.MAPPING_COVERAGE, message, pointer.text, hint, requirement)
 
-    /** A key names a property of the target; with `custom: true` toward the source also one of the source only. */
+    /** Checks that a key names a property of the target, or of the source for a `custom: true` key toward it. */
     private fun key(keyed: Keyed) {
         val key = keyed.key
         val towardSource = keyed.entry.custom && mapping.direction != Values.TO_TARGET
@@ -99,7 +100,7 @@ internal class MappingNames(
         }
     }
 
-    /** Each `source` path, one or one per form, starts with a property of the source. */
+    /** Checks that each `source` path of an entry, one or one per form, starts with a property of the source. */
     private fun sourcePaths(keyed: Keyed) {
         val declared = keyed.entry.source
         val forms = declared is SourcePath.Forms
@@ -117,8 +118,10 @@ internal class MappingNames(
     }
 
     /**
-     * M2.10: a key `<p>.<q>` names a property `q` of `p`, a property of a contract target that is a to-one owned child
-     * or a value object with properties.
+     * Checks a path key `<p>.<q>` (M2.10).
+     *
+     * The target must be a contract type, `p` one of its properties that is a to-one owned child or a value object
+     * with properties (not a wrapper), and `q` a property of the type of `p`.
      */
     private fun pathKey(keyed: Keyed) {
         val key = keyed.key
@@ -168,7 +171,12 @@ internal class MappingNames(
         }
     }
 
-    /** M2.9: `version: stored` names a property of the external side, and the other side's entity stores a version. */
+    /**
+     * Checks a `version: stored` key (M2.9).
+     *
+     * One side must be an external schema that has the key as a property, and the other side an entity, or a shape or
+     * projection of one, whose storage declares a version.
+     */
     private fun storedVersion(keyed: Keyed) {
         val key = keyed.key
         val external = listOf(target, source).filterIsInstance<MappingSide.External>()

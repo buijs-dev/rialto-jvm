@@ -163,6 +163,31 @@ class RemoteSourcesTest {
     }
 
     @Test
+    fun `a contract is pinned when its lock has exactly its remote sources`() {
+        // expect
+        assertThat(RemoteSources.isPinned(contract)).isFalse()
+
+        // when
+        codes()
+
+        // then
+        assertThat(RemoteSources.isPinned(contract)).isTrue()
+
+        // given: an entry the contract does not use, which the next run drops
+        lockFile.writeText(lock() + "  \"https://x.example/old.json\": \"$otherVersion\"\n")
+
+        // expect
+        assertThat(RemoteSources.isPinned(contract)).isFalse()
+
+        // given
+        lockFile.writeText("- no lock\n")
+
+        // expect
+        assertThat(RemoteSources.isPinned(contract)).isFalse()
+        assertThat(RemoteSources.isPinned(work.resolve("missing.yaml"))).isFalse()
+    }
+
+    @Test
     fun `offline, a locked source that is not cached is RIALTO-S003`() {
         // given
         codes()
@@ -554,6 +579,28 @@ class RemoteSourcesTest {
     }
 
     @Test
+    fun `a URL that two sources share is fetched once, and pinned once`() {
+        // given
+        val second = "  copy: {kind: openapi, path: \"$url\", version: 2.0.0, status: current}\n"
+        contract.writeText(contract.readText().replace("sources:\n", "sources:\n$second"))
+
+        // expect
+        assertThat(codes()).isEmpty()
+        assertThat(fetched).isEqualTo(1)
+        assertThat(lock()).containsOnlyOnce(url)
+    }
+
+    @Test
+    fun `a run with an error outside the sources writes nothing to the lock`() {
+        // given
+        contract.writeText(contract.readText().replace("type: ShipmentId", "type: Missing"))
+
+        // expect
+        assertThat(codes()).containsOnly("RIALTO-K004")
+        assertThat(lockFile.toFile()).doesNotExist()
+    }
+
+    @Test
     fun `the cache lies in the system property, else the environment, else the home directory`() {
         // expect
         assertThat(RialtoCache.dir()).isEqualTo(cache)
@@ -617,6 +664,11 @@ class RemoteSourcesTest {
                 Arguments.of("sources: [a]\n", "sources is not a mapping"),
                 Arguments.of("sources:\n  \"$URL\": [a]\n", "the hash of $URL is not a SHA-256 in lower-case hex"),
                 Arguments.of("sources: [\n", "not valid YAML: "),
+                Arguments.of(
+                    "contract: shipment.rialto.yaml\nsources:\n  \"$URL\": \"${"0".repeat(64)}\"\n" +
+                        "  \"$URL\": \"${"1".repeat(64)}\"\n",
+                    "not valid YAML: Duplicate Object property \"$URL\"",
+                ),
                 Arguments.of("sources:\n  \"$URL\": \"${"0".repeat(64)}\"\n", "it names no contract"),
                 Arguments.of(
                     "contract: other.rialto.yaml\nsources:\n  \"$URL\": \"${"0".repeat(64)}\"\n",

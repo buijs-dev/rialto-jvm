@@ -25,11 +25,11 @@ data class Field(
     val component: String? = null,
     val label: String? = null,
 
-    /** When the field is shown (U3.11). */
+    /** The conditions under which the field is shown (U3.11). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val visibleWhen: Map<String, JsonNode> = emptyMap(),
 
-    /** When the field can be changed (U3.11). */
+    /** The conditions under which the field can be changed (U3.11). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val enabledWhen: Map<String, JsonNode> = emptyMap(),
 
@@ -56,15 +56,15 @@ data class Action(
     @get:JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
     val values: Map<String, JsonNode> = emptyMap(),
 
-    /** When the action is shown (U3.11). */
+    /** The conditions under which the action is shown (U3.11). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val visibleWhen: Map<String, JsonNode> = emptyMap(),
 
-    /** When the action can be triggered (U3.11). */
+    /** The conditions under which the action can be triggered (U3.11). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val enabledWhen: Map<String, JsonNode> = emptyMap(),
 
-    /** For a row action: per operation parameter, its source, `route.<name>` or `row.<path>` (U3.10). */
+    /** For a row action: per operation parameter, the source of its value, `route.<name>` or `row.<path>` (U3.10). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val parameters: Map<String, String> = emptyMap(),
 )
@@ -80,7 +80,7 @@ data class ListView(
     val filters: Map<String, FilterControl> = emptyMap(),
     val pageSize: Int? = null,
 
-    /** Filters the view always sends, with the actor as value (U6.5). */
+    /** The filters the view always sends, with the signed-in actor as value (U6.5). */
     val where: List<FixedFilter> = emptyList(),
 
     /** Actions offered on each row (U3.10). */
@@ -90,7 +90,7 @@ data class ListView(
     val open: String? = null,
 )
 
-/** A filter a list view always sends: [field] [operator] the signed-in actor (U6.5). */
+/** A filter a list view always sends, comparing [field] by [operator] with the signed-in actor (U6.5). */
 data class FixedFilter(
     val field: String,
     val operator: String,
@@ -103,8 +103,10 @@ data class FilterControl(
 )
 
 /**
- * A view under `views` (presentation profile, U): one screen of the application, the operation that loads its
- * data ([load]) or submits it ([submit]), its [fields] and [actions], or a [list] of rows.
+ * A view under `views` (presentation profile, U): one screen of the application.
+ *
+ * It names the operation that loads its data ([load]) or submits it ([submit]), and has [fields] and [actions], or a
+ * [list] of rows.
  */
 data class View(
     val route: String? = null,
@@ -113,7 +115,7 @@ data class View(
     val fields: Map<String, Field> = emptyMap(),
     val actions: Map<String, Action> = emptyMap(),
 
-    /** Views shown as tabs of this view, in order (U5.10). */
+    /** The views shown as tabs of this view, in order (U5.10). */
     val tabs: List<String> = emptyList(),
 
     val slots: Map<String, Slot> = emptyMap(),
@@ -124,7 +126,7 @@ data class View(
     val requires: List<String> = emptyList(),
 )
 
-/** The menu of the application (U5.9): the view shown first and the entries of both menus. */
+/** The menu of the application (U5.9): the view shown first ([home]) and the entries of both menus. */
 data class Navigation(
     val home: String? = null,
     val primary: List<NavigationEntry> = emptyList(),
@@ -136,7 +138,7 @@ data class Navigation(
         get() = listOf(Keys.PRIMARY to primary, Keys.SECONDARY to secondary)
 }
 
-/** One menu entry: a [view], its [icon] and [label] references, and a count operation as [badge]. */
+/** One menu entry: a [view], references to its [icon] and [label], and a count operation as [badge]. */
 data class NavigationEntry(
     val view: String,
     val icon: String? = null,

@@ -21,13 +21,12 @@ import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.sources.Sources
 
 /**
- * What a set of checks reads, and where it reports: a contract that is valid against the JSON Schema.
+ * The input of a set of checks and the place where they report: a contract that is valid against the JSON Schema.
  *
- * It bundles the three views of one contract a rule needs: the typed [contract] to reason about, the
- * [document] to point a finding at the right file and line, and the loaded [sources] to follow references into
- * OpenAPI, AsyncAPI, JSON Schema and SQL. Checks only ever report through it, so every finding gets a position.
- *
- * The context collects the findings itself; whoever runs the checks reads them from [diagnostics] afterward.
+ * It bundles the three views of one contract that a rule needs: the typed [contract] to reason about, the [document]
+ * to point a finding at the right file and line, and the loaded [sources] to follow references into OpenAPI,
+ * AsyncAPI, JSON Schema and SQL. Checks only report through it, so every finding gets a position. Whoever runs the
+ * checks reads the findings from [diagnostics] afterward.
  */
 internal class CheckContext(
     val contract: Contract,
@@ -36,11 +35,11 @@ internal class CheckContext(
 ) {
     private val collected = Diagnostics()
 
-    /** Every finding the checks reported so far, in order. */
+    /** Every finding the checks reported so far, in the order they were reported. */
     val diagnostics: List<Diagnostic>
         get() = collected.all
 
-    /** Reports an error at the element [pointer] refers to, located in the file and line it was read from. */
+    /** Reports an error at the element [pointer] refers to, located at the file and line it was read from. */
     fun error(
         code: Code,
         message: String,
@@ -51,16 +50,17 @@ internal class CheckContext(
 }
 
 /**
- * One set of checks over the contract model, run after the JSON Schema: the format's own (references, names, sources
- * and type expressions: K1.2, K1.3, K1.12 to K1.14, K2.12), or the rules of one profile. Each profile adds its set to [ContractValidator.checks].
+ * One set of checks over the contract model, run after the JSON Schema.
  *
- * This keeps the rules of the specification apart from the plumbing of reading and reporting: a set of checks
- * only looks at the model and reports findings; it does not read files or decide whether the run fails.
+ * A set is either the checks of the format itself ([FormatChecks]: references, names, sources and type expressions;
+ * K1.2, K1.3, K1.12 to K1.14, K2.12) or the rules of one profile; each profile adds its set to
+ * [ContractValidator.checks]. A set only looks at the model and reports findings; it does not read files or decide
+ * whether the run fails. That keeps the rules of the specification apart from the plumbing.
  */
 internal fun interface ContractChecks {
-    /** Checks the contract of [context] and reports every finding there; it never throws for an invalid contract. */
+    /** Checks the contract of [context] and reports every finding to it; never throws for an invalid contract. */
     fun run(context: CheckContext)
 
-    /** Whether the checks read the sources, so they only run when every source loaded without error. */
+    /** Whether the checks read the sources; if so, they only run when every source loaded without error. */
     val needsSources: Boolean get() = false
 }

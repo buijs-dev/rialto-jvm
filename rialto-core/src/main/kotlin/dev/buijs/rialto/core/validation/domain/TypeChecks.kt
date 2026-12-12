@@ -21,14 +21,21 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The rules of the kinds of type: an entity's identity is among its properties (D2.2, `RIALTO-P001`), the variants
- * of a union are of one kind with one identity type (D2.6, `RIALTO-P002`), and each variant has one discriminator
- * value and declares the discriminator, if at all, as a string (K2.8, `RIALTO-P012`).
+ * Checks the rules of the kinds of type.
+ *
+ * It reports:
+ * - an identity property of an entity that is not one of its properties or leads back to the entity (D2.2,
+ *   `RIALTO-P001`);
+ * - a union whose variants are not all entities or all value objects, or whose entity variants do not share one
+ *   identity type (D2.6, `RIALTO-P002`);
+ * - a union variant that has more than one discriminator value, or that declares the discriminator as anything other
+ *   than a string (K2.8, `RIALTO-P012`).
  */
 internal class TypeChecks(
     private val context: CheckContext,
 ) {
     private val types = context.contract.types
+    private val identities = Identities(context.contract)
 
     fun run() {
         types.forEach { (name, type) ->
@@ -45,10 +52,17 @@ internal class TypeChecks(
         entity: TypeDecl.Entity,
     ) {
         entity.identity.forEachIndexed { index, property ->
-            if (property !in entity.properties) {
+            val problem =
+                when {
+                    property !in entity.properties -> "is not one of its properties"
+                    identities.leadsBack(name, property) -> "leads back to '$name' itself, so it identifies nothing"
+                    else -> null
+                }
+
+            if (problem != null) {
                 context.error(
                     code = Code.MISSING_IDENTITY,
-                    message = "Identity '$property' of '$name' is not one of its properties",
+                    message = "Identity '$property' of '$name' $problem",
                     pointer = Pointer.of(Keys.TYPES, name, Keys.IDENTITY, index).text,
                     requirement = "D2.2",
                 )
@@ -80,7 +94,7 @@ internal class TypeChecks(
         variantTwice(name, union, at)
     }
 
-    /** The entity variants of a union share one identity type: the types of their identity properties are equal. */
+    /** Checks that the entity variants of a union share one identity type: the same types of identity properties. */
     private fun identityTypes(
         name: String,
         variants: List<TypeDecl.Entity>,
@@ -97,7 +111,7 @@ internal class TypeChecks(
         }
     }
 
-    /** A variant need not declare the discriminator; when it does, it is a `string`. */
+    /** Checks that a variant that declares the discriminator declares it as a `string`; it need not declare it. */
     private fun discriminator(union: TypeDecl.Union) {
         union.variants.values.distinct().forEach { variant ->
             // The format checks found each variant declared.
@@ -115,7 +129,7 @@ internal class TypeChecks(
         }
     }
 
-    /** Each variant is a different type, so that it has one discriminator value. */
+    /** Checks that no type is the variant of two discriminator values. */
     private fun variantTwice(
         name: String,
         union: TypeDecl.Union,

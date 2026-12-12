@@ -17,27 +17,38 @@ import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.diagnostics.valueOrFail
 import dev.buijs.rialto.core.document.LocatedDocument
+import dev.buijs.rialto.core.sources.RemoteSources
 import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.validation.ContractValidator
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
+import java.io.IOException
+import java.nio.file.FileSystemException
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** A contract over several files (K5): include, the merge of the fragments, and the bundled form. */
+/** Tests a contract over several files (K5): `include`, the merge of the fragments, and the bundled form. */
 class IncludeTest {
     @TempDir
     lateinit var work: Path
 
     private val contract: Path get() = work.resolve("contract.rialto.yaml")
 
-    /** Writes the root [text] and the [files] next to it. */
+    /** Writes the root with [text] and the [files], by path relative to it, next to it. */
     private fun write(
         text: String,
         files: Map<String, String> = emptyMap(),
@@ -50,7 +61,7 @@ class IncludeTest {
 
     private fun validate() = ContractValidator.validate(contract).diagnostics
 
-    /** The code, the file relative to the work directory, the pointer and the line of each finding. */
+    /** Validates the contract and returns the code, file (relative to [work]), pointer and line of each finding. */
     private fun findings() =
         validate().map {
             listOf(
@@ -188,6 +199,91 @@ class IncludeTest {
             listOf("RIALTO-K007", "contract.rialto.yaml", "/include/1", 3),
             listOf("RIALTO-K007", "contract.rialto.yaml", "/include/2", 3),
         )
+    }
+
+    @Test
+    fun `an include reads no directory its patterns cannot match, and one it cannot read is RIALTO-K007`() {
+        // given
+        write(
+            "${ROOT}include: [a.yaml, parts/*.yaml, \"n*/parts/*.yaml\"]\n",
+            mapOf(
+                "a.yaml" to "$FRAGMENT$THING",
+                "parts/b.yaml" to FRAGMENT,
+                "nested/parts/c.yaml" to FRAGMENT,
+                "parts/private/d.yaml" to FRAGMENT,
+                "private/e.yaml" to FRAGMENT,
+            ),
+        )
+        val directories = listOf("parts/private", "private").map { work.resolve(it).toFile() }
+        try {
+            directories.forEach { assumeTrue(it.setReadable(false) && !it.canRead()) }
+
+            // expect
+            assertThat(findings()).isEmpty()
+
+            // given
+            write("${ROOT}include: [a.yaml, \"parts/**/*.yaml\"]\n")
+
+            // when
+            val finding = validate().single()
+
+            // then
+            assertThat(finding.code).isEqualTo(Code.INCLUDE_NO_MATCH)
+            assertThat(finding.location.pointer).isEqualTo("/include/1")
+            assertThat(finding.message)
+                .isEqualTo("include 'parts/**/*.yaml' cannot be read: parts/private: Permission denied")
+            assertThat(ContractFiles.fragments(contract).map { it.fileName.toString() }).containsExactly("a.yaml")
+        } finally {
+            directories.forEach { it.setReadable(true) }
+        }
+    }
+
+    @Test
+    fun `an include or a source that is no path on this file system is a finding, and no input`() {
+        // given
+        write(
+            "${ROOT}sources:\n" +
+                "  api: {kind: openapi, path: \"a\\0.json\", version: 1.0.0, status: current}\n" +
+                "  db: {kind: sql, path: \"a\\0/*.sql\", dialect: postgresql}\n",
+        )
+
+        // expect
+        assertThat(validate().map { "${it.code.id} ${it.location.pointer} ${it.message}" }).containsExactly(
+            "RIALTO-S001 /sources/api/path Source 'api' cannot be read: $NUL",
+            "RIALTO-S001 /sources/db/path Source 'db' cannot be read: $NUL",
+        )
+        assertThat(ContractFiles.inputs(contract).map { it.fileName.toString() })
+            .containsExactly("contract.rialto.yaml", "contract.rialto.lock")
+
+        // when: bundling without validation leaves such a path as it is written
+        val output = work.resolve("out/bundled.json")
+        val bundled = ContractFiles.bundle(contract, output)
+
+        // then
+        assertThat(bundled.diagnostics).isEmpty()
+        assertThat(LocatedDocument.read(output).at("/sources/api/path")?.asString()).isEqualTo("a\u0000.json")
+
+        // given
+        write("${ROOT}include: [\"a\\0.yaml\", \"*/a\\0.yaml\"]\n", mapOf("parts/a.yaml" to FRAGMENT))
+
+        // expect
+        assertThat(validate().map { "${it.code.id} ${it.location.pointer}" })
+            .containsExactly("RIALTO-K007 /include/0", "RIALTO-K007 /include/1")
+        assertThat(validate()).allMatch { it.message.endsWith("cannot be read: $NUL") }
+        assertThat(ContractFiles.fragments(contract)).isEmpty()
+    }
+
+    @Test
+    fun `a file that two patterns write differently is read once`() {
+        // given
+        write(
+            "${ROOT}include: [./parts/a.yaml, parts/../parts/*.yaml, \"parts/**\"]\n",
+            mapOf("parts/a.yaml" to "$FRAGMENT$THING"),
+        )
+
+        // expect
+        assertThat(findings()).isEmpty()
+        assertThat(ContractFiles.fragments(contract)).containsExactly(work.resolve("parts/a.yaml"))
     }
 
     @Test
@@ -411,6 +507,50 @@ class IncludeTest {
     }
 
     @Test
+    fun `bundle keeps a text that YAML would read as a number (K5_1)`() {
+        // given: the bundle of an earlier run, which is replaced
+        work.resolve("copy.rialto.yaml").writeText("rialto: old\n")
+        write("${ROOT}types:\n  Code: {kind: enum, members: ['0x1F', '0o14', '.Inf', '.NaN', a]}\n")
+        val output = work.resolve("copy.rialto.yaml")
+
+        // when
+        val outcome = ContractFiles.bundle(contract, output)
+
+        // then
+        assertThat(outcome).isEqualTo(Outcome.Ok(output))
+        assertThat(LocatedDocument.read(output).root).isEqualTo(LocatedDocument.read(contract).root)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+        strings = [
+            "contract.rialto.yaml",
+            "parts/../contract.rialto.yaml",
+            "parts/a.yaml",
+            "api.json",
+            "link.yaml",
+        ],
+    )
+    fun `bundle does not write over the contract or a file it is made of`(name: String) {
+        // given
+        work.resolve("api.json").writeText("""{"openapi": "3.1.0", "components": {"schemas": {}}}""")
+        write(
+            "$ROOT# A comment.\nsources: {api: {kind: openapi, path: api.json, version: 1.0.0, status: current}}\n" +
+                "include: [parts/*.yaml]\n",
+            mapOf("parts/a.yaml" to "$FRAGMENT$THING"),
+        )
+        Files.createSymbolicLink(work.resolve("link.yaml"), contract)
+        val output = work.resolve(name)
+        val before = output.readText()
+
+        // expect
+        assertThatThrownBy { ContractFiles.bundle(contract, output) }
+            .isInstanceOf(FileSystemException::class.java)
+            .hasMessageContaining("is read for this contract")
+        assertThat(output.readText()).isEqualTo(before)
+    }
+
+    @Test
     fun `bundle writes a contract without sources or include as it is`() {
         // given
         write("$ROOT$THING")
@@ -474,8 +614,20 @@ class IncludeTest {
             "x/**           | y/a.yaml     | false",
             "**             | a/b.yaml     | true",
             "a/**/b/*.yaml  | a/b/c.yaml   | true",
+            "x*             | x/a.yaml     | false",
+            "a/*/c.yaml     | a/b/c.yaml   | true",
+            "a/*/c.yaml     | a/c.yaml     | false",
+            "**/b/**/c.yaml | a/b/b/c.yaml | true",
+            "./a.yaml       | a.yaml       | true",
+            "./x/./*.yaml   | x/a.yaml     | true",
+            "x/../a.yaml    | a.yaml       | true",
+            "*/./a.yaml     | x/a.yaml     | true",
+            "*/../a.yaml    | a.yaml       | false",
+            "x//a.yaml      | x/a.yaml     | true",
+            "x/**/          | x/a.yaml     | false",
+            "/*.yaml        | a.yaml       | false",
+            "a.b.yaml       | aXb.yaml     | false",
             "a+b(c).yaml    | a+b(c).yaml  | true",
-            "a?.yaml        | ab.yaml      | false",
             "[ab].yaml      | a.yaml       | false",
         ],
     )
@@ -484,8 +636,30 @@ class IncludeTest {
         path: String,
         matches: Boolean,
     ) {
+        // given
+        val file = work.resolve(path).also { it.parent.createDirectories() }
+        file.writeText("")
+
         // expect
-        assertThat(Glob.regex(pattern).matches(path)).isEqualTo(matches)
+        assertThat(Glob.files(work, pattern)).isEqualTo(if (matches) listOf(file) else emptyList<Path>())
+        assertThat(Glob.below(work, pattern)).isEqualTo(Glob.files(work, pattern))
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a question mark is literal, and matches no other character`() {
+        // given
+        work.resolve("ab.yaml").writeText("")
+
+        // expect
+        assertThat(Glob.files(work, "a?.yaml")).isEmpty()
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `a question mark is no path on Windows`() {
+        // expect
+        assertThatThrownBy { Glob.files(work, "a?.yaml") }.isInstanceOf(IOException::class.java)
     }
 
     @Test
@@ -522,6 +696,25 @@ class IncludeTest {
     }
 
     @Test
+    fun `what is no text in the sources or the include is no input, and a finding of the validation`() {
+        // given
+        write(
+            "${ROOT}sources: {api: {kind: openapi, path: 123}, db: {path: [a]}, x: 1}\ninclude: [42, parts/*.yaml]\n",
+            mapOf("parts/a.yaml" to FRAGMENT),
+        )
+
+        // when
+        val inputs = ContractFiles.inputs(contract).map { it.fileName.toString() }
+        val changes = RemoteSources.update(contract)
+        val codes = ContractValidator.validate(contract).diagnostics.map { it.code }
+
+        // then
+        assertThat(inputs).containsExactly("contract.rialto.yaml", "contract.rialto.lock", "a.yaml")
+        assertThat(changes.diagnostics).isEmpty()
+        assertThat(codes).containsOnly(Code.SCHEMA)
+    }
+
+    @Test
     fun `a root that does not exist is its only input, and one that cannot be read comes with its lock`() {
         // expect
         assertThat(ContractFiles.inputs(contract)).containsExactly(contract)
@@ -537,18 +730,23 @@ class IncludeTest {
     fun `an include never reaches outside the root's directory`() {
         // given
         val root = work.resolve("root").createDirectories().resolve("contract.rialto.yaml")
-        root.writeText("${ROOT}include: [../outside/*.yaml]\n")
-        work
-            .resolve("outside")
-            .createDirectories()
-            .resolve("a.yaml")
-            .writeText("$FRAGMENT$THING")
+        root.writeText("${ROOT}include: [../outside/*.yaml, ../outside/a.yaml, \"../**\", \"parts/*/../../../**\"]\n")
+        root.resolveSibling("parts/x").createDirectories()
+        val outside = work.resolve("outside").createDirectories()
+        outside.resolve("a.yaml").writeText("$FRAGMENT$THING")
+        val unread = outside.resolve("unread").createDirectories().toFile()
+        try {
+            assumeTrue(unread.setReadable(false) && !unread.canRead())
 
-        // when
-        val codes = ContractValidator.validate(root).diagnostics.map { it.code }
+            // when
+            val diagnostics = ContractValidator.validate(root).diagnostics
 
-        // then
-        assertThat(codes).containsExactly(Code.INCLUDE_NO_MATCH)
+            // then: it does not search there either, or it would report the directory it cannot read
+            assertThat(diagnostics).hasSize(4).allMatch { it.code == Code.INCLUDE_NO_MATCH }
+            assertThat(diagnostics).allMatch { it.message.endsWith("matches no file") }
+        } finally {
+            unread.setReadable(true)
+        }
     }
 
     @Test
@@ -571,6 +769,15 @@ class IncludeTest {
     }
 
     private companion object {
+        /** The reason this platform gives why a path with a NUL character is no path; empty when it accepts one. */
+        val NUL: String =
+            try {
+                Path.of("a\u0000")
+                ""
+            } catch (e: InvalidPathException) {
+                e.reason
+            }
+
         const val ROOT = "rialto: \"1.0.0\"\ninfo: {name: x, version: 1.0.0}\n"
         const val FRAGMENT = "rialto: \"1.0.0\"\n"
         const val THING =

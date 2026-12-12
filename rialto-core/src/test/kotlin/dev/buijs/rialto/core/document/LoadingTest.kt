@@ -34,7 +34,11 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** Loading a document with positions, and the steps before the checks: K001, K003 and K002. */
+/**
+ * Tests loading a document with positions, and the steps before the checks: `RIALTO-K001`, `K003` and `K002`.
+ *
+ * It also covers how diagnostics, locations and outcomes behave and print.
+ */
 class LoadingTest {
     @TempDir
     lateinit var work: Path

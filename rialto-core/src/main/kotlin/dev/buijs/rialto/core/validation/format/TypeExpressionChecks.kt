@@ -23,9 +23,11 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * A type expression in the contract and where it stands. The scalar a wrapper [wraps] is only checked for its
- * form; every other expression for its form, its named types and the rules of collections. [property] is the
- * property whose type it is, if any.
+ * A type expression in the contract and where it stands.
+ *
+ * The scalar a value type [wraps] is only checked for its form; every other expression is also checked for its named
+ * types, its map key and its use of `binary`. [property] is the property whose type it is, or null when it is not
+ * the type of a property.
  */
 internal data class TypeUse(
     val text: String,
@@ -34,7 +36,12 @@ internal data class TypeUse(
     val property: Property? = null,
 )
 
-/** The type expressions of the `types` section: the scalar each wrapper wraps, and the type of each property. */
+/**
+ * Returns the type expressions of the `types` section.
+ *
+ * These are the scalar each value type wraps and the type of each declared property. A projection has no type
+ * expressions of its own: it lists property paths.
+ */
 internal fun Contract.typeExpressions(): List<TypeUse> =
     buildList {
         types.forEach { (name, type) ->
@@ -52,7 +59,7 @@ internal fun Contract.typeExpressions(): List<TypeUse> =
         }
     }
 
-/** The type expressions of the `views` section: the context of each slot. */
+/** Returns the type expressions of the `views` section: the context of each slot. */
 internal fun Contract.slotExpressions(): List<TypeUse> =
     buildList {
         views.forEach { (name, view) ->
@@ -64,9 +71,11 @@ internal fun Contract.slotExpressions(): List<TypeUse> =
     }
 
 /**
- * Checks each type expression: its form (K2.12, `RIALTO-K006`), which the JSON Schema leaves to the tool (K1.7);
- * the named types it uses (K1.2, through [references]); a map key that is a named type must be an enum; and a
- * `binary` is never an element of a collection or a map value, and as a property declares `maxSize` (K2.11,
+ * Checks each type expression of the contract.
+ *
+ * Its form must parse (K2.12, `RIALTO-K006`), which the JSON Schema leaves to the tool (K1.7). The named types it uses
+ * must exist (K1.2, through [references]), and a map key that is a named type must be an enum (`RIALTO-K006`). A
+ * `binary` may not be an element of a collection or a map value, and a `binary` property declares `maxSize` (K2.11,
  * `RIALTO-P021`).
  */
 internal class TypeExpressionChecks(

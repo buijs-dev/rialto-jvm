@@ -14,9 +14,13 @@ package dev.buijs.rialto.core.utilities
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.deleteIfExists
 
-/** Paths relative to a directory, as contracts and diagnostics write them. */
+/** Tests paths relative to a directory, as contracts and diagnostics write them, and relocating such paths. */
 class PathUtilsTest {
     @Test
     fun `a file below the directory is its path from there, with slashes`() {
@@ -50,6 +54,25 @@ class PathUtilsTest {
     }
 
     @Test
+    fun `a file on another root, such as another drive, is its absolute path, with slashes`() {
+        // given: a file system of its own, as another drive is on Windows
+        val zip = Files.createTempFile("rialto-root", ".zip").apply { deleteExisting() }
+        FileSystems.newFileSystem(zip, mapOf("create" to "true")).use { other ->
+            // expect
+            assertThat(relativePath(other.getPath("/a/b"), Path.of("/x/y.yaml"))).isEqualTo(
+                Path
+                    .of("/x/y.yaml")
+                    .toAbsolutePath()
+                    .root
+                    .toString()
+                    .replace('\\', '/') + "x/y.yaml",
+            )
+        }
+
+        zip.deleteIfExists()
+    }
+
+    @Test
     fun `a relocated path names the same file from the new directory`() {
         // expect
         assertThat(relocatedPath("c/d.yaml", Path.of("/a/b"), Path.of("/a/out"))).isEqualTo("../b/c/d.yaml")
@@ -62,5 +85,11 @@ class PathUtilsTest {
         assertThat(relocatedPath("db/*.sql", Path.of("/a/b"), Path.of("/a/out"))).isEqualTo("../b/db/*.sql")
         assertThat(relocatedPath("db/**/v*/x.sql", Path.of("/a"), Path.of("/a/b"))).isEqualTo("../db/**/v*/x.sql")
         assertThat(relocatedPath("*.sql", Path.of("/a/b"), Path.of("/a/b"))).isEqualTo("*.sql")
+    }
+
+    @Test
+    fun `what is no path stays as it is written`() {
+        // expect
+        assertThat(relocatedPath("a\u0000/*.sql", Path.of("/a"), Path.of("/b"))).isEqualTo("a\u0000/*.sql")
     }
 }

@@ -14,7 +14,7 @@
 package dev.buijs.rialto.core.model
 
 /**
- * The keys of a contract document, as the JSON Schema of the specification names them: one constant per spelling.
+ * The keys of a contract document as the JSON Schema of the specification names them, one constant per spelling.
  *
  * Most keys never appear in code, because the model binds them by the name of its properties. These are the ones
  * code does spell out: where it reads or writes the document as a tree, where a property is named differently
@@ -22,7 +22,7 @@ package dev.buijs.rialto.core.model
  * compile error: the read finds nothing and the finding lands on the wrong line. Keeping them in one place, and
  * testing each against the schema, turns that into a failing test.
  *
- * A key has one constant however often the format uses the word: [TYPE] is the type of property, of an event
+ * A key has one constant however often the format uses the word: [TYPE] is the type of a property, of an event
  * and of a subject. Values the contract can hold, such as `entity` or `physical`, are not keys; they live in
  * [Values].
  */
@@ -165,4 +165,18 @@ internal object Keys {
     const val WHERE: String = "where"
     const val WIRE: String = "wire"
     const val WRAPS: String = "wraps"
+
+    // Constraints of a property -----------------------------------------------------------------
+    const val EXCLUSIVE_MAXIMUM: String = "exclusiveMaximum"
+    const val EXCLUSIVE_MINIMUM: String = "exclusiveMinimum"
+    const val FORMAT: String = "format"
+    const val MAX_ITEMS: String = "maxItems"
+    const val MAX_LENGTH: String = "maxLength"
+    const val MAXIMUM: String = "maximum"
+    const val MIN_ITEMS: String = "minItems"
+    const val MIN_LENGTH: String = "minLength"
+    const val MINIMUM: String = "minimum"
+    const val MULTIPLE_OF: String = "multipleOf"
+    const val PATTERN: String = "pattern"
+    const val UNIQUE_ITEMS: String = "uniqueItems"
 }

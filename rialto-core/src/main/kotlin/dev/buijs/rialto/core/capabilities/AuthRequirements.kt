@@ -23,24 +23,24 @@ import dev.buijs.rialto.core.model.Shape
 import dev.buijs.rialto.core.model.Verification
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The auth capabilities: enforcement on servers, sign-in on clients, guards in views. */
+/** Finds the auth capabilities: enforcement on servers, sign-in on clients and guards in views. */
 internal fun authRequirements(contract: Contract): List<Requirement> =
-    capabilities("auth", Side.SERVER) {
+    capabilities(Profiles.AUTH, Side.SERVER) {
         val auth = contract.auth
         auth?.let { enforcement(it) }
         contract.operations.forEach { (name, operation) -> operation(Pointer.of(Keys.OPERATIONS, name), operation) }
         contract.shapes.forEach { (name, shape) -> actors(Pointer.of(Keys.SHAPES, name, Keys.PROPERTIES), shape) }
         // P6.11: the values of a scope come from the verified tenant or actor (S4.1, S4.2).
         contract.storage.filterValues { it.scope.isNotEmpty() }.keys.forEach {
-            add("server", Pointer.of(Keys.STORAGE, it, Keys.SCOPE))
+            add(SERVER, Pointer.of(Keys.STORAGE, it, Keys.SCOPE))
         }
 
         auth?.let { signIn(contract, it) }
     }
 
-/** What the server verifies with: the auth section itself, an API key, introspection. */
+/** Adds what the server verifies with: the auth section itself, an API key and token introspection. */
 private fun Found.enforcement(auth: Auth) {
-    add("server", Pointer.of(Keys.AUTH))
+    add(SERVER, Pointer.of(Keys.AUTH))
     auth.apiKeys.keys
         .firstOrNull()
         ?.let { add("server.api-key", Pointer.of(Keys.AUTH, Keys.API_KEYS, it)) }
@@ -50,25 +50,29 @@ private fun Found.enforcement(auth: Auth) {
     }
 }
 
-/** R1.8: an operation with principals, a policy or a subject by actor needs the verified principal (S4.1). */
+/**
+ * Adds `auth.server` when the operation needs the verified principal (R1.8, S4.1).
+ *
+ * That is the case when it has principals, a policy, or a subject found by actor.
+ */
 private fun Found.operation(
     at: Pointer,
     operation: Operation,
 ) {
     val authorized = operation.principals.isNotEmpty() || operation.policy != null
     if (authorized || operation.subject?.actor == true) {
-        add("server", at)
+        add(SERVER, at)
     }
 }
 
-/** The properties of a shape that the verified actor fills. */
+/** Adds the shape properties that the verified actor fills: by role `actor`, or through `via`. */
 private fun Found.actors(
     at: Pointer,
     shape: Shape,
 ) {
     shape.properties.forEach { (property, declaration) ->
         if (declaration.role == Role.ACTOR) {
-            add("server", at / property / Keys.ROLE)
+            add(SERVER, at / property / Keys.ROLE)
         }
 
         if (declaration.via != null) {
@@ -77,7 +81,7 @@ private fun Found.actors(
     }
 }
 
-/** Signing in: the flow of each client, and the guard of the views. */
+/** Adds signing in: the flow of each client, and the guard of the views. */
 private fun Found.signIn(
     contract: Contract,
     auth: Auth,
@@ -96,3 +100,6 @@ private fun Found.signIn(
         add("view", Pointer.of(Keys.VIEWS), Side.VIEW)
     }
 }
+
+/** The capability of a server that verifies the principal: `auth.server`. */
+private const val SERVER = "server"

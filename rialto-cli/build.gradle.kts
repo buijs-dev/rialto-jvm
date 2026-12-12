@@ -18,6 +18,13 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+// The version of this command line, for `rialto --version`.
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("dev/buijs/rialto/cli/version.txt") { expand("version" to version) }
+}
+
 tasks.test {
     useJUnitPlatform()
 }

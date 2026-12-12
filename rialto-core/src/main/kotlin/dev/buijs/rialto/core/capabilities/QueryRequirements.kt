@@ -19,9 +19,9 @@ import dev.buijs.rialto.core.model.ListSpec
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The query capabilities of lists; both ends of a list need them. */
+/** Finds the query capabilities of list operations; both ends of a list need them, so they have no side. */
 internal fun queryRequirements(contract: Contract): List<Requirement> =
-    capabilities("query") {
+    capabilities(Profiles.QUERY) {
         contract.operations.forEach { (name, operation) ->
             operation.list?.let { list(Pointer.of(Keys.OPERATIONS, name, Keys.LIST), it) }
         }

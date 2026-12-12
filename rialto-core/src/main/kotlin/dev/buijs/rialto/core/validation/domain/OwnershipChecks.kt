@@ -19,24 +19,26 @@ import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
-/** An owned property: the [owner] type, the [property] and the entities it owns. */
+/** An owned property: the [owner] type, the [property] itself and the [entities] it owns. */
 internal data class Owned(
     val owner: String,
     val property: String,
     val entities: List<String>,
 ) {
-    val pointer: Pointer get() = Pointer.of(Keys.TYPES, owner, Keys.PROPERTIES, property, Keys.RELATION)
+    val pointer: Pointer
+        get() = Pointer.of(Keys.TYPES, owner, Keys.PROPERTIES, property, Keys.RELATION)
 }
 
 /**
- * The rules of ownership over the [owned] properties of a contract (D3.4, `RIALTO-P048`): one owner type per
- * entity, no cycle and no owned aggregate root.
+ * Checks the rules of ownership over the [owned] properties of a contract (D3.4, `RIALTO-P048`).
+ *
+ * Each entity has one owner type, ownership forms no cycle, and no aggregate root is owned.
  */
 internal class OwnershipChecks(
     private val context: CheckContext,
     private val owned: List<Owned>,
 ) {
-    /** Per owner type, the entities it owns. */
+    /** The entities each owner type owns, by owner type. */
     private val edges =
         owned.groupBy({ it.owner }, { it.entities }).mapValues { (_, lists) -> lists.flatten().toSet() }
 
@@ -46,7 +48,11 @@ internal class OwnershipChecks(
         roots()
     }
 
-    /** An entity is owned through properties of one type only. */
+    /**
+     * Checks that each entity is owned through properties of one type only.
+     *
+     * A violation is reported once per entity, at the first property of the second owner type.
+     */
     private fun owners() {
         owned
             .flatMap { property -> property.entities.map { it to property } }
@@ -65,7 +71,11 @@ internal class OwnershipChecks(
             }
     }
 
-    /** Ownership forms no cycle: an owned entity does not own, directly or through others, its owner. */
+    /**
+     * Checks that ownership forms no cycle.
+     *
+     * An owned entity must not own its owner, directly or through others; an entity that owns itself is a cycle too.
+     */
     private fun cycles() {
         owned.forEach { property ->
             if (property.entities.any { reaches(it, property.owner) }) {
@@ -81,7 +91,7 @@ internal class OwnershipChecks(
         }
     }
 
-    /** Whether ownership leads from the type [from] to [target], directly or through others. */
+    /** Whether ownership leads from the type [from] to [target], directly or through others; true when equal. */
     private fun reaches(
         from: String,
         target: String,
@@ -102,7 +112,7 @@ internal class OwnershipChecks(
         return false
     }
 
-    /** An owned entity is not the root of an aggregate of its own. */
+    /** Checks that no owned entity is an aggregate root. */
     private fun roots() {
         val types = context.contract.types
         owned.forEach { property ->

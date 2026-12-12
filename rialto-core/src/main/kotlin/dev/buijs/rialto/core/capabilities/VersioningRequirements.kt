@@ -21,9 +21,9 @@ import dev.buijs.rialto.core.model.SourceKind
 import dev.buijs.rialto.core.model.SourceStatus
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The versioning capabilities: several API versions, and deprecation. */
+/** Finds the versioning capabilities: several OpenAPI sources, and deprecation. */
 internal fun versioningRequirements(contract: Contract): List<Requirement> =
-    capabilities("versioning") { versions(contract) }
+    capabilities(Profiles.VERSIONING) { versions(contract) }
 
 private fun Found.versions(contract: Contract) {
     val openApi = contract.sources.filterValues { it.kind == SourceKind.OPENAPI }

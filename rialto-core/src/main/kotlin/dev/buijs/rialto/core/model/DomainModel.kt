@@ -24,7 +24,7 @@ import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.treeToValue
 import java.math.BigDecimal
 
-/** The `relation` of a property (D3.9); [label] as written in the contract. */
+/** The `relation` of a property to the type it points at (D3.9); [label] is the value as written in the contract. */
 enum class Relation(
     val label: String,
 ) {
@@ -52,23 +52,37 @@ data class Default(
     val phase: DefaultPhase,
 )
 
+/** The lower and upper bounds a [Property] or a [ShapeProperty] can declare; null where it declares none. */
+interface Bounded {
+    val minLength: Int?
+    val maxLength: Int?
+    val minimum: BigDecimal?
+    val maximum: BigDecimal?
+    val exclusiveMinimum: BigDecimal?
+    val exclusiveMaximum: BigDecimal?
+    val minItems: Int?
+    val maxItems: Int?
+}
+
 /**
- * A property of an entity or value object: its [type] as a type expression ([typeExpression]), and the
- * constraints every representation of it shares, on the wire, in storage and in a form. A [Shape] can narrow
- * these constraints for one use, never widen them.
+ * A property of an entity or a value object, with its [type] and constraints.
+ *
+ * The constraints hold for every representation of the property: on the wire, in storage and in a form. A [Shape]
+ * can narrow them for one use, never widen them. [type] is the type expression as written; [typeExpression] is its
+ * parsed form.
  */
 data class Property(
     val type: String,
     val nullable: Boolean = false,
-    val minLength: Int? = null,
-    val maxLength: Int? = null,
-    val minimum: BigDecimal? = null,
-    val maximum: BigDecimal? = null,
-    val exclusiveMinimum: BigDecimal? = null,
-    val exclusiveMaximum: BigDecimal? = null,
+    override val minLength: Int? = null,
+    override val maxLength: Int? = null,
+    override val minimum: BigDecimal? = null,
+    override val maximum: BigDecimal? = null,
+    override val exclusiveMinimum: BigDecimal? = null,
+    override val exclusiveMaximum: BigDecimal? = null,
     val multipleOf: BigDecimal? = null,
-    val minItems: Int? = null,
-    val maxItems: Int? = null,
+    override val minItems: Int? = null,
+    override val maxItems: Int? = null,
 
     /** For a `list<T>`: no two equal elements (D3.8); written only when true. */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
@@ -76,7 +90,7 @@ data class Property(
 
     val pattern: String? = null,
     val format: String? = null,
-    /** For a binary: the largest size in bytes, and the media types it may have (K2.11). */
+    /** For a binary: the largest size in bytes; [mediaTypes] lists the media types it may have (K2.11). */
     val maxSize: Long? = null,
     val mediaTypes: List<String> = emptyList(),
     val relation: Relation? = null,
@@ -86,21 +100,21 @@ data class Property(
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val immutable: Boolean = false,
 
-    /** Per enum property of the same type, the members while which this property is not null (D3.6). */
+    /** Per enum property of the same type, the members for which this property must not be null (D3.6). */
     val requiredWhen: Map<String, List<String>> = emptyMap(),
 
-    /** Per enum property of the same type, the members while which this property is null (D3.6). */
+    /** Per enum property of the same type, the members for which this property must be null (D3.6). */
     val absentWhen: Map<String, List<String>> = emptyMap(),
 
-    /** Another property of the same type that this one is at least (D3.7). */
+    /** The name of another property of the same type that this one must be at least (D3.7). */
     val minimumOf: String? = null,
 
-    /** Another property of the same type that this one is at most (D3.7). */
+    /** The name of another property of the same type that this one must be at most (D3.7). */
     val maximumOf: String? = null,
 
     val description: String? = null,
-) {
-    /** The parsed [type]; valid once the contract passed validation. */
+) : Bounded {
+    /** The parsed [type]; only safe to read once the contract passed validation, it throws on an invalid type. */
     @get:JsonIgnore
     val typeExpression: TypeExpression
         get() = requireNotNull(TypeExpression.parse(type)) { "Invalid type '$type'" }
@@ -117,8 +131,10 @@ data class TransitionRule(
     val to: String,
 
     /**
-     * Per property, what the transition writes with its [to] member (L5.7): `now`, `actor`, or
-     * `null` to clear it. Written with its `null` entries, which an empty-value filter would drop.
+     * Per property, the value the transition writes along with its [to] member (L5.7).
+     *
+     * A value is `now`, `actor`, or `null` to clear the property. The map is written with its `null` entries, which
+     * an empty-value filter would otherwise drop.
      */
     @get:JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
     val sets: Map<String, String?> = emptyMap(),
@@ -128,8 +144,10 @@ data class TransitionRule(
 )
 
 /**
- * The `transition` of an operation (L5): one [rule], written `<Type>.<rule>`, or the rule per value
- * at the JSON Pointer [select] in the request body (L5.6), written `{select, rules}`.
+ * The `transition` an operation performs (L5).
+ *
+ * Either one [rule], written `<Type>.<rule>`, or a choice of rule by value (L5.6), written `{select, rules}`: the
+ * value at the JSON Pointer [select] in the request body picks the rule from [rules].
  */
 data class TransitionRef(
     val rule: String? = null,
@@ -141,7 +159,7 @@ data class TransitionRef(
     val performed: List<String>
         get() = listOfNotNull(rule) + rules.values.distinct()
 
-    /** The entity of the first rule it performs. */
+    /** The entity of the first rule it performs, or null when it performs none. */
     @get:JsonIgnore
     val entity: String?
         get() = performed.firstOrNull()?.substringBefore('.')
@@ -169,12 +187,13 @@ data class TransitionRef(
 }
 
 /**
- * A named type under `types`, the domain model of the contract; the variant follows its `kind`. Every other
- * section refers to these types by name: operations take and return them, storage maps them onto tables,
- * views show them.
+ * A named type under `types`, the domain model of the contract.
+ *
+ * The subclass follows the type's `kind`. Every other section refers to these types by name: operations take and
+ * return them, storage maps them onto tables, views show them.
  */
 sealed class TypeDecl {
-    /** A concept with an [identity] that lives over time, such as an order; its state can follow [transitions]. */
+    /** A concept with an [identity] that lives over time, such as an order; its state may follow [transitions]. */
     data class Entity(
         val identity: List<String>,
         val aggregateRoot: Boolean = false,
@@ -199,7 +218,7 @@ sealed class TypeDecl {
         val description: String? = null,
     ) : TypeDecl()
 
-    /** One of several types, told apart by the value of [discriminator]: per value, the type of that variant. */
+    /** One of several types, told apart by the value of [discriminator]; [variants] maps each value to its type. */
     data class Union(
         val discriminator: String,
         val variants: Map<String, String>,
@@ -207,13 +226,13 @@ sealed class TypeDecl {
     ) : TypeDecl()
 
     /**
-     * A read-only view of the type [source] with a selection of its properties, possibly from nested types, such
-     * as a summary row of an order.
+     * A read-only selection of properties of the type [source], possibly from nested types, such as a summary row of
+     * an order.
      *
-     * @property paths per projection property its source property path: `{id: id, city:
-     *   destination.city}`; the list form `[id, state]` names properties after their source
-     * @property listed whether the properties are written as a list; by default when every property
-     *   is named after its source
+     * @property paths per projection property, the path of its source property: `{id: id, city: destination.city}`;
+     *   the list form `[id, state]` names each property after its source
+     * @property listed whether the properties are written as a list; when not given, true when every property is
+     *   named after its source
      */
     data class Projection(
         val source: String,
@@ -254,7 +273,12 @@ sealed class TypeDecl {
     }
 
     companion object {
-        /** Reads a type from its node: the `kind` chooses the variant, the other keys are its fields. */
+        /**
+         * Reads a type from its node.
+         *
+         * The `kind` chooses the subclass and the other keys are its fields; an unknown `kind` throws
+         * [IllegalArgumentException].
+         */
         @JvmStatic
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
         fun of(node: ObjectNode): TypeDecl {
@@ -298,8 +322,10 @@ sealed class TypeDecl {
             }
 
     /**
-     * The properties this type declares itself: those of an entity or a value; none for the other kinds. A projection
-     * names properties of its source, and a union only has those of its variants.
+     * The properties this type declares itself.
+     *
+     * Only an entity or a value declares properties; the other kinds return none. A projection names properties of
+     * its source, and a union only has those of its variants.
      */
     @get:JsonIgnore
     val declared: Map<String, Property>
@@ -330,7 +356,7 @@ enum class Role {
 
 /** How a command carries a property (L1.2): one form, or the list `[identity, command]`. */
 enum class As(
-    /** As written in the contract, and in diagnostics. */
+    /** The form as written in the contract and in diagnostics. */
     val label: String,
 ) {
     VALUE(Values.VALUE),
@@ -363,7 +389,7 @@ enum class As(
     }
 }
 
-/** A shape property; its constraints narrow those of the source property in this shape only (D3.5). */
+/** A property of a shape; its constraints narrow those of the source property, in this shape only (D3.5). */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class ShapeProperty(
     val role: Role,
@@ -376,22 +402,22 @@ data class ShapeProperty(
     val asForm: As? = null,
 
     val shape: String? = null,
-    val minLength: Int? = null,
-    val maxLength: Int? = null,
-    val minimum: BigDecimal? = null,
-    val maximum: BigDecimal? = null,
-    val exclusiveMinimum: BigDecimal? = null,
-    val exclusiveMaximum: BigDecimal? = null,
+    override val minLength: Int? = null,
+    override val maxLength: Int? = null,
+    override val minimum: BigDecimal? = null,
+    override val maximum: BigDecimal? = null,
+    override val exclusiveMinimum: BigDecimal? = null,
+    override val exclusiveMaximum: BigDecimal? = null,
     val multipleOf: BigDecimal? = null,
-    val minItems: Int? = null,
-    val maxItems: Int? = null,
+    override val minItems: Int? = null,
+    override val maxItems: Int? = null,
 
     /** For a `list<T>`: no two equal elements in this shape (D3.8); null unless true. */
     val uniqueItems: Boolean? = null,
 
     val pattern: String? = null,
     val format: String? = null,
-)
+) : Bounded
 
 enum class Command {
     @JsonProperty(Values.CREATE)
@@ -410,9 +436,11 @@ enum class UpdateStrategy {
 }
 
 /**
- * A shape under `shapes`: the form a type takes for one use, such as the input of a create command. It names
- * its [source] type and per property its [ShapeProperty.role] (who provides the value) and narrower constraints.
- * This way one entity can have a 'create', an 'update' and a 'read' form without declaring its properties again.
+ * A shape under `shapes`: the form a type takes for one use, such as the input of a create command.
+ *
+ * It names its [source] type and, per property, its [ShapeProperty.role] (who provides the value) and narrower
+ * constraints. This way one entity can have a 'create', an 'update' and a 'read' form without declaring its
+ * properties again.
  */
 data class Shape(
     val source: String,

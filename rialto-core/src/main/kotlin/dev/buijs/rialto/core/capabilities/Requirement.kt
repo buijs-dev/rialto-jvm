@@ -21,13 +21,13 @@ enum class Side {
 }
 
 /**
- * A capability or strategy a contract uses (C8.3), with the profile it belongs to and where it is used.
+ * A capability or strategy that a contract uses (C8.3).
  *
- * @property profile the profile, such as `domain`
+ * @property profile the profile it belongs to, such as `domain`
  * @property identifier the capability, such as `domain.entity`, or for a strategy its name, such as `merge-patch`
  * @property pointer the first place in the contract that uses it
- * @property strategy whether it is a strategy chosen for a [concern], not a capability
- * @property side the side the capability belongs to; null for one every side needs, such as a strategy
+ * @property strategy true for a strategy chosen for a [concern], false for a capability
+ * @property side the side it belongs to; null when every side needs it, as for most strategies
  * @property concern for a strategy, the concern it is chosen for: `pagination`, `identify`, `update`, and so on
  */
 data class Requirement(
@@ -39,9 +39,10 @@ data class Requirement(
     val concern: String? = null,
 ) {
     /**
-     * How a test contract's `# capabilities:` line names it: `<concern>: <strategy>` for a strategy, as the levels
-     * table of the specification does; the identifier of a capability, followed by its side when it has one
-     * (`rest.client [client]`).
+     * How the `# capabilities:` line of a test contract names this requirement.
+     *
+     * A strategy is written `<concern>: <strategy>`, as in the levels table of the specification. A capability is
+     * written as its identifier, followed by its side when it has one (`rest.client [client]`).
      */
     val notation: String
         get() =

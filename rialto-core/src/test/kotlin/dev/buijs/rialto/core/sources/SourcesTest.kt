@@ -24,9 +24,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.writeText
 
-/** Local sources (K1.9): OpenAPI and AsyncAPI documents, SQL files and migrations, and references into them. */
+/**
+ * Local sources (K1.9): OpenAPI and AsyncAPI documents, SQL files and migrations, and references into them.
+ *
+ * Also the dialect of a `jsonschema` source (K1.14), undeclared successors, and how references and REST bindings are
+ * taken apart.
+ */
 class SourcesTest {
     @TempDir
     lateinit var work: Path
@@ -57,6 +63,7 @@ class SourcesTest {
 
     private val api = "  api: {kind: openapi, path: api.json, version: 1.0.0, status: current}\n"
     private val db = "  db: {kind: sql, path: schema.sql, dialect: postgresql}\n"
+    private val migrated = "  db: {kind: sql, path: 'db/*.sql', dialect: postgresql}\n"
     private val thing =
         "types:\n  Thing: {kind: entity, identity: [id], properties: {id: {type: uuid}}}\n"
 
@@ -194,6 +201,54 @@ class SourcesTest {
     }
 
     @Test
+    fun `migrations of the same version are read in the order of their paths`() {
+        // given
+        listOf("V01__c.sql", "V1__b.sql", "V001__d.sql", "V1__a.sql").forEach { file("db/$it", "") }
+
+        // when
+        val ordered = migrations(work, "db/*.sql").map { it.fileName.toString() }
+
+        // then
+        assertThat(ordered).containsExactly("V001__d.sql", "V01__c.sql", "V1__a.sql", "V1__b.sql")
+    }
+
+    @Test
+    fun `each migration is read on its own, whatever it ends or starts with`() {
+        // given: a comment without a line break after it, and a byte order mark, as Windows editors write it
+        file("db/V1__a.sql", "CREATE TABLE thing (public_id UUID) -- init")
+        file("db/V2__b.sql", "\uFEFFALTER TABLE thing ADD COLUMN second TEXT")
+        file("db/V3__c.sql", "ALTER TABLE thing ADD COLUMN third TEXT")
+        file("schema.sql", "\uFEFFCREATE TABLE thing (public_id UUID);")
+
+        // when
+        val diagnostics = validate(sources = migrated + db.replace("db:", "file:"), rest = thing + storage("db#thing"))
+        val sources = load()
+
+        // then
+        assertThat(diagnostics).isEmpty()
+        assertThat(sources.table("db#thing")!!.columns.keys).containsExactly("public_id", "second", "third")
+        assertThat(sources.table("file#thing")!!.columns.keys).containsExactly("public_id")
+    }
+
+    @Test
+    fun `SQL with a part that does not end is RIALTO-S001, with the file and the line`() {
+        // given
+        file("db/V1__a.sql", "CREATE TABLE a (id INT);")
+        file("db/V2__b.sql", "-- second\nCREATE TABLE b (")
+        file("schema.sql", "SELECT 'x")
+
+        // when
+        val diagnostics = validate(sources = migrated + db.replace("db:", "file:"))
+
+        // then
+        assertThat(diagnostics.map { it.code }).containsOnly(Code.SOURCE_UNREADABLE)
+        assertThat(diagnostics.map { it.message }).containsExactly(
+            "Source 'db' cannot be read: V2__b.sql: The parenthesis that opens at line 2 does not end",
+            "Source 'file' cannot be read: schema.sql: The text that opens at line 1 does not end",
+        )
+    }
+
+    @Test
     fun `a migration, or a directory a migrations path walks, that cannot be read is RIALTO-S001`() {
         // given: a migration without read permission, and a directory below a `**` without it
         file("db/V1__a.sql", "create table a (id int);")
@@ -220,6 +275,24 @@ class SourcesTest {
             migration.setReadable(true)
             directory.setReadable(true)
         }
+    }
+
+    @Test
+    fun `migrations are found with a path that is not normalized, and in a directory that is a link`() {
+        // given
+        val directory = work.resolve("service/real").createDirectories()
+        directory.resolve("V1__a.sql").writeText("create table a (id int);")
+        work.resolve("service/link").createSymbolicLinkPointingTo(directory)
+        val contracts = work.resolve("contracts").createDirectories()
+        val found = listOf("V1__a.sql")
+
+        // expect: a link is followed where the path names it, not where a star meets it
+        assertThat(migrations(contracts, "../service/real/*.sql").map { it.fileName.toString() }).isEqualTo(found)
+        assertThat(migrations(work, "./service/link/*.sql").map { it.fileName.toString() }).isEqualTo(found)
+        assertThat(migrations(work, "service/link/**").map { it.fileName.toString() }).isEqualTo(found)
+        assertThat(migrations(work, "s*/link/*.sql").map { it.fileName.toString() }).isEqualTo(found)
+        assertThat(migrations(work, "service/l*/*.sql")).isEmpty()
+        assertThat(migrations(work, "**/*.sql")).containsExactly(directory.resolve("V1__a.sql"))
     }
 
     @Test

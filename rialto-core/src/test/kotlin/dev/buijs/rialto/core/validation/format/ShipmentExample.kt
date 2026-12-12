@@ -28,24 +28,32 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
-/** One change to the Shipment example: [value] at [pointer], and the one finding it must give. */
+/**
+ * One change to the Shipment example: [value] at [pointer], and the finding it must give.
+ *
+ * The finding has [code] and is located at [at], by default the changed [pointer] itself.
+ */
 internal data class Case(
     val pointer: String,
     val value: Any,
     val code: Code,
     val at: String = pointer,
-    /** A table that does not exist also leaves its columns unresolved: then the first finding is this one. */
+    /**
+     * Whether the finding need only come first, as the change also gives other findings of [code] beside [at].
+     *
+     * A table that does not exist also leaves its columns unresolved, so the table's finding comes first.
+     */
     val first: Boolean = false,
 )
 
-/** A change that leaves a name unresolved (`RIALTO-K004`). */
+/** Returns a change that leaves a name unresolved (`RIALTO-K004`). */
 internal fun ref(
     pointer: String,
     value: Any = "Nope",
     at: String = pointer,
 ) = Case(pointer = pointer, value = value, code = Code.UNRESOLVED_REFERENCE, at = at)
 
-/** A change that points into a source at a location it lacks (`RIALTO-S002`). */
+/** Returns a change that points into a source at a location it lacks (`RIALTO-S002`). */
 internal fun external(
     pointer: String,
     value: Any,
@@ -53,8 +61,10 @@ internal fun external(
 ) = Case(pointer = pointer, value = value, code = Code.SOURCE_REFERENCE, at = at)
 
 /**
- * The Shipment example of the test resources, which uses the whole format, copied with its sources into [work]:
- * each test changes it in a few places and validates the result.
+ * The Shipment example of the test resources, which uses the whole format.
+ *
+ * Its sources are copied into [work] on first use; each test changes the contract in a few places, writes it there
+ * and validates the result.
  */
 internal class ShipmentExample(
     private val work: Path,
@@ -71,7 +81,7 @@ internal class ShipmentExample(
 
     private var written = 0
 
-    /** The code and pointer of each finding of the example with [changes], a value by pointer. */
+    /** Returns the code and pointer of each finding of the example with [changes], a value by pointer. */
     fun findings(changes: Map<String, Any>): List<Pair<Code, String>> {
         val document = original.deepCopy()
         changes.forEach { (pointer, value) ->
@@ -83,7 +93,12 @@ internal class ShipmentExample(
         return ContractValidator.validate(file).diagnostics.map { it.code to it.location.pointer }
     }
 
-    /** One test per case: the change gives the finding of the case, and nothing else. */
+    /**
+     * Returns one test per case: the change gives the finding of the case, and nothing else.
+     *
+     * For a case with [Case.first], the finding must come first, and every other finding must have the same code and
+     * be located under the same parent.
+     */
     fun invalid(cases: List<Case>): List<DynamicTest> =
         cases.map { case ->
             DynamicTest.dynamicTest("${case.pointer} = ${case.value}") {
@@ -101,7 +116,7 @@ internal class ShipmentExample(
             }
         }
 
-    /** One test per set of changes: the example stays valid. */
+    /** Returns one test per set of changes, each checking that the example stays valid. */
     fun valid(changes: List<Map<String, Any>>): List<DynamicTest> =
         changes.map { change ->
             DynamicTest.dynamicTest(change.keys.joinToString()) {
@@ -125,20 +140,24 @@ internal class ShipmentExample(
     }
 }
 
-/** The contract model of [sections], YAML below the `rialto` and `info` every contract has; nothing is validated. */
+/**
+ * Returns the contract model of [sections], YAML that goes below the `rialto` and `info` every contract has.
+ *
+ * Nothing is validated.
+ */
 internal fun contractOf(sections: String): Contract =
     ContractMapper.json.treeToValue<Contract>(
         ContractMapper.yaml.readTree("rialto: '1.0.0'\ninfo: {name: test, version: 1.0.0}\n" + sections.trimIndent()),
     )
 
-/** A name reference at [pointer], as a section lists it. */
+/** Returns a name reference at [pointer], as a section lists it. */
 internal fun nameAt(
     kind: Kind,
     name: String,
     pointer: String,
 ) = Reference.Name(kind = kind, name = name, pointer = Pointer(pointer))
 
-/** An external reference at [pointer] into a source [use] accepts, by default an SQL source, as a section lists it. */
+/** Returns an external reference at [pointer] into a source [use] accepts (by default an SQL source). */
 internal fun externalAt(
     reference: String,
     pointer: String,

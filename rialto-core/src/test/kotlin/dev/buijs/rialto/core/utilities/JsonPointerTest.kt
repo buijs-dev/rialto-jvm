@@ -15,7 +15,7 @@ package dev.buijs.rialto.core.utilities
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** JSON Pointers (RFC 6901) as diagnostics write them. */
+/** Tests building and reading JSON Pointers (RFC 6901) as diagnostics write them. */
 class JsonPointerTest {
     @Test
     fun `a segment escapes tilde and slash`() {

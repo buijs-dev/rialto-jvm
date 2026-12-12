@@ -21,9 +21,9 @@ import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.UpdateStrategy
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The domain capabilities the types and shapes use. */
+/** Finds the domain capabilities that the types and shapes use. */
 internal fun domainRequirements(contract: Contract): List<Requirement> =
-    capabilities("domain") {
+    capabilities(Profiles.DOMAIN) {
         contract.types.forEach { (name, type) -> type(Pointer.of(Keys.TYPES, name), type) }
         contract.shapes.forEach { (name, shape) -> shape(Pointer.of(Keys.SHAPES, name), shape) }
     }

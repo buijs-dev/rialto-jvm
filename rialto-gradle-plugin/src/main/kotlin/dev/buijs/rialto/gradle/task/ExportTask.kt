@@ -11,17 +11,14 @@
  * specific language governing permissions and limitations under the License.
  */
 
-package dev.buijs.rialto.gradle
+package dev.buijs.rialto.gradle.task
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.sources.RemoteMode
 import dev.buijs.rialto.core.sources.RialtoLock
 import dev.buijs.rialto.core.utilities.relativePath
 import dev.buijs.rialto.export.ContractExporter
-import org.gradle.api.DefaultTask
+import dev.buijs.rialto.export.RemoteReads
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
@@ -35,19 +32,17 @@ import org.gradle.api.tasks.TaskAction
 import java.io.File
 
 /**
- * Exports the contract from annotated Kotlin sources (`rialtoExport`), merged into the base contract, and validates
- * it (C8.1). Without export sources it is skipped; sources without a Kotlin file, such as an empty directory, export
- * the base alone, so the tasks that read the exported contract still find it.
+ * Exports the contract from annotated Kotlin or Java sources, merged into the base, and validates it (`rialtoExport`).
+ *
+ * Without export sources the task is skipped. Sources without a Kotlin or Java file, such as an empty directory,
+ * export the base alone, so the tasks that read the exported contract still find it (C8.1).
  */
 @CacheableTask
-abstract class ExportTask : DefaultTask() {
+abstract class ExportTask : AbstractRialtoTask() {
     init {
         onlyIf("export sources are set") { !sources.isEmpty }
+        cacheWhenPinned { base }
     }
-
-    /** Remote sources from the cache only, as with Gradle's `--offline` (K4.3). */
-    @get:Internal
-    abstract val offline: Property<Boolean>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -56,17 +51,36 @@ abstract class ExportTask : DefaultTask() {
     @get:Internal
     abstract val base: RegularFileProperty
 
-    /** Every file the base depends on: the base, its lock, its fragments and its local sources. */
+    /**
+     * Every file the base depends on: the base, its lock, its fragments and its local sources.
+     *
+     * The export pins a remote source of the base in that lock when it is not pinned yet (K4), as `rialtoValidate`
+     * does in the lock of the contract it validates. So it is the run after the first that stays up to date and is
+     * cached.
+     */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val baseInputs: ConfigurableFileCollection
 
+    /** The path of each of [baseInputs] relative to the base; see [pathsFrom]. */
+    @get:Input
+    @get:Optional
+    val basePaths: Provider<List<String>>
+        get() = pathsFrom(base, baseInputs)
+
     @get:OutputFile
     abstract val output: RegularFileProperty
 
+    /** The file name of [output], which decides its format and is named in its lock (K4.7). */
+    @get:Input
+    val outputName: Provider<String>
+        get() = output.locationOnly.map { it.asFile.name }
+
     /**
-     * Where [base] lies seen from the directory of [output]. The export writes the source paths of [base] relative
-     * to [output], so the layout belongs in the cache key; [baseInputs] only covers the names of the files.
+     * The path of [base] relative to the directory of [output].
+     *
+     * The export rewrites the local source paths of [base] relative to [output], so this layout belongs in the cache
+     * key; [baseInputs] only covers the names of the files.
      */
     @get:Input
     @get:Optional
@@ -88,12 +102,9 @@ abstract class ExportTask : DefaultTask() {
                 sources = sources.files.map(File::toPath),
                 base = base.orNull?.asFile?.toPath(),
                 output = output.get().asFile.toPath(),
-                remote = if (offline.getOrElse(false)) RemoteMode.OFFLINE else RemoteMode.LOCKED,
+                remote = RemoteReads(mode = remoteMode()),
             )
 
-        log(this, outcome.diagnostics)
-        if (outcome is Outcome.Nok) {
-            throw failure(outcome)
-        }
+        report(outcome)
     }
 }

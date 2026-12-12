@@ -17,7 +17,7 @@ import java.nio.file.AccessDeniedException
 import java.nio.file.FileSystemException
 import java.nio.file.NoSuchFileException
 
-/** The operating system's message for a failed file operation, without the path of the file. */
+/** Returns the operating system's message for a failed file operation, without the path of the file. */
 fun osMessage(e: IOException): String =
     when (e) {
         is AccessDeniedException -> "Permission denied"

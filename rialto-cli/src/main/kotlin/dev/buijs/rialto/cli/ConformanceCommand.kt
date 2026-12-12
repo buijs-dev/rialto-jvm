@@ -19,48 +19,48 @@ import java.io.PrintStream
 import java.nio.file.Path
 
 /**
- * `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...`: runs a command once per test contract
- * of the specification, and reports per test contract whether it passed.
+ * Runs `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...`.
  *
- * The exit code is `0` when every test contract passed, and `1` when one failed or there are none.
+ * Runs the command once per test contract of the specification and prints per test contract whether it passed. The
+ * exit code is `0` when every test contract passed, `1` when one failed or there are none, and `64` on wrong usage.
  */
 internal fun conformance(
     args: List<String>,
-    out: PrintStream,
-    err: PrintStream,
+    stdout: PrintStream,
+    stderr: PrintStream,
 ): Int {
-    val arguments = ConformanceArguments.of(args) ?: return usage(err)
+    val arguments = ConformanceArguments.of(args) ?: return usage(stderr)
     val results = Conformance.run(arguments.spec, arguments.command, arguments.jobs)
     if (results.isEmpty()) {
-        err.println("error: no test contracts in ${arguments.spec.resolve(Conformance.CONTRACTS)}")
+        stderr.println("error: no test contracts in ${arguments.spec.resolve(Conformance.CONTRACTS)}")
         return 1
     }
 
-    results.forEach { printResult(it, arguments.verbose, out) }
+    results.forEach { printResult(it, arguments.verbose, stdout) }
     val failed = results.count { !it.passed }
     val passed = results.size - failed
-    out.println()
-    out.println("$passed passed, $failed failed; command: ${arguments.command.joinToString(" ")}")
+    stdout.println()
+    stdout.println("$passed passed, $failed failed; command: ${arguments.command.joinToString(" ")}")
     return if (failed == 0) 0 else 1
 }
 
-/** One line per test contract: `PASS <name>`, or `FAIL <name>: <why>`, with the output of the run when [verbose]. */
+/** Prints `PASS <name>` or `FAIL <name>: <why>`, followed by the output of a failed run when [verbose]. */
 private fun printResult(
     result: ConformanceResult,
     verbose: Boolean,
-    out: PrintStream,
+    stdout: PrintStream,
 ) {
     if (result.passed) {
-        out.println("PASS ${result.name}")
+        stdout.println("PASS ${result.name}")
         return
     }
 
-    out.println("FAIL ${result.name}: ${result.failure}")
+    stdout.println("FAIL ${result.name}: ${result.failure}")
     if (verbose && result.output.isNotBlank()) {
         result.output
             .trim()
             .lines()
-            .forEach { out.println("     $it") }
+            .forEach { stdout.println("     $it") }
     }
 }
 
@@ -73,8 +73,8 @@ internal class ConformanceArguments(
 ) {
     companion object {
         /**
-         * Reads [args], or returns null on wrong usage: no `--spec`, no command after `--`, or an option it does not
-         * know.
+         * Parses [args]; null on wrong usage, such as no `--spec`, no command after `--`, an unknown option or a
+         * `--jobs` below 1.
          */
         fun of(args: List<String>): ConformanceArguments? {
             val separator = args.indexOf("--")
@@ -87,39 +87,24 @@ internal class ConformanceArguments(
                 return null
             }
 
-            var spec: String? = null
-            var jobs = 1
-            var verbose = false
-            val options = args.take(separator).iterator()
-            while (options.hasNext()) {
-                when (options.next()) {
-                    "--spec" -> {
-                        spec = options.nextOrNull() ?: return null
-                    }
-                    "--jobs" -> {
-                        jobs = positiveNumber(options.nextOrNull()) ?: return null
-                    }
-                    "--verbose" -> {
-                        verbose = true
-                    }
-                    else -> {
-                        return null
-                    }
-                }
-            }
+            val options =
+                Options
+                    .of(args.take(separator), flags = setOf(VERBOSE), valued = setOf(SPEC, JOBS))
+                    ?.takeIf { it.operands.isEmpty() }
+                    ?: return null
 
-            if (spec == null) {
-                return null
-            }
-
-            return ConformanceArguments(Path.of(spec), jobs, verbose, command)
+            val spec = options.values[SPEC] ?: return null
+            val jobs = options.values[JOBS]?.let { positiveNumber(it) ?: return null } ?: 1
+            return ConformanceArguments(Path.of(spec), jobs, VERBOSE in options.flags, command)
         }
 
-        private fun Iterator<String>.nextOrNull(): String? = if (hasNext()) next() else null
+        private const val SPEC = "--spec"
+        private const val JOBS = "--jobs"
+        private const val VERBOSE = "--verbose"
 
         /** [text] as a number of at least 1, or null when it is no such number. */
-        private fun positiveNumber(text: String?): Int? {
-            val number = text?.toIntOrNull() ?: return null
+        private fun positiveNumber(text: String): Int? {
+            val number = text.toIntOrNull() ?: return null
             if (number < 1) {
                 return null
             }

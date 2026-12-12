@@ -22,7 +22,7 @@ import dev.buijs.rialto.core.document.ContractMapper
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.convertValue
 
-/** A REST reference: one operation, or one per API source. */
+/** The `rest` of an operation: one OpenAPI operation, or one per API source. */
 sealed class RestRef {
     data class Single(
         @get:JsonValue
@@ -59,7 +59,7 @@ data class Precondition(
     val version: String,
 )
 
-/** A read answered with 304 while the client has the current representation (R6). */
+/** A conditional read, answered with 304 while the client has the current representation (R6). */
 data class Conditional(
     val token: String,
     val version: String,
@@ -72,16 +72,18 @@ data class Deprecation(
 )
 
 /**
- * An operation under `operations`: one thing a client can ask of the service, such as creating an order or
- * listing orders. It ties the HTTP operation in the OpenAPI source ([rest]) to the domain: what goes in
- * ([input]) and comes out ([output]), which entity it addresses ([subject]), and what it does to it
- * ([lifecycle], [transitionRef], [link]). Most properties belong to one profile and are checked by it.
+ * An operation under `operations`: one thing a client can ask of the service, such as creating or listing orders.
+ *
+ * It ties the HTTP operation in the OpenAPI source ([rest]) to the domain: what goes in ([input]) and comes out
+ * ([output]), which entity it addresses ([subject]), and what it does to it ([lifecycle], [transitionRef], [link]).
+ * Most properties belong to one profile and are checked by it.
  */
 data class Operation(
     val rest: RestRef? = null,
     val input: String? = null,
     /**
-     * The type or shape of the response, or `list<T>` for a bare, unpaged array (R2.7), as written.
+     * The type or shape of the response as written, or `list<T>` for a bare, unpaged array (R2.7).
+     *
      * [outputType] is the type or shape it names in both forms.
      */
     val output: String? = null,
@@ -96,19 +98,18 @@ data class Operation(
     val errors: List<String> = emptyList(),
     /** `create`, `update`, `delete` or `restore` (L3). */
     val lifecycle: String? = null,
-    /**
-     * The entity the operation addresses (R1.7), or with `by: actor` the entity of the verified
-     * principal (R1.8).
-     */
+    /** The entity the operation addresses (R1.7); with `by: actor`, the entity of the verified principal (R1.8). */
     val subject: Subject? = null,
-    /** Reads soft-deleted rows explicitly: `include` (live and deleted) or `only` (P6.3). */
+    /** Which soft-deleted rows a read returns: `include` (live and deleted) or `only` (P6.3); null for live only. */
     val deleted: DeletedRows? = null,
     val idempotency: Idempotency? = null,
     val batch: Batch? = null,
 
     /**
-     * The transition this operation performs (L5): `<Type>.<rule>`, or a select by a value in the
-     * request body (L5.6). [transition] is the single rule.
+     * The transition this operation performs (L5): `<Type>.<rule>`, or a choice of rule by a value in the request
+     * body (L5.6).
+     *
+     * [transition] is the single rule of the first form.
      */
     @param:JsonProperty(Keys.TRANSITION)
     @get:JsonProperty(Keys.TRANSITION)
@@ -128,20 +129,24 @@ data class Operation(
     @get:JsonIgnore
     val transition: String? get() = transitionRef?.rule
 
-    /** The type or shape [output] names: `T` of `list<T>`, else [output] itself. */
+    /**
+     * The type or shape [output] names: `T` of `list<T>`, else [output] itself.
+     *
+     * Only a list of a named, non-nullable `T` counts as `list<T>`; any other [output] is returned unchanged.
+     */
     @get:JsonIgnore
     val outputType: String? get() = output?.let { listElementOf(it) ?: it }
 
-    /** Whether [output] is `list<T>`, a bare, unpaged array of [outputType] (R2.7). */
+    /** Whether [output] is `list<T>` with a named, non-nullable `T`: a bare, unpaged array of [outputType] (R2.7). */
     @get:JsonIgnore
     val outputList: Boolean get() = output?.let(::listElementOf) != null
 
-    /** [output] when it is one value, not `list<T>`. */
+    /** [output] when it is one value, not `list<T>`; null otherwise. */
     @get:JsonIgnore
     val singleOutput: String? get() = output?.takeUnless { outputList }
 
     private companion object {
-        /** `T` of `list<T>` with a named `T`, or null for anything else. */
+        /** The `T` of `list<T>` with a named, non-nullable `T`, or null for anything else. */
         fun listElementOf(text: String): String? {
             val list = TypeExpression.parse(text) as? TypeExpression.ListOf ?: return null
             return (list.element as? TypeExpression.Named)?.name?.takeUnless {
@@ -152,8 +157,10 @@ data class Operation(
 }
 
 /**
- * The `subject` of an operation (R1.7): an entity [type], written as its name, or with [by]
- * `actor` the entity whose identity the verified principal gives (R1.8), written `{type, by}`.
+ * The `subject` of an operation: the entity it addresses (R1.7).
+ *
+ * Written as the entity [type] alone, or as `{type, by}`; with [by] `actor` the identity of the entity comes from the
+ * verified principal (R1.8).
  */
 data class Subject(
     val type: String,
@@ -225,14 +232,16 @@ data class Idempotency(
 )
 
 /**
- * A batch operation (L4). [wire] holds JSON Pointers per role: `items` in the request, `results` in
- * the response, and `value`, `problem`, `index` and `status` in one result; `""` is the body itself.
+ * The `batch` of an operation, which handles many items in one request (L4).
+ *
+ * [wire] holds a JSON Pointer per role: `items` in the request, `results` in the response, and `value`, `problem`,
+ * `index` and `status` within one result. The pointer `""` stands for the body itself.
  */
 data class Batch(
     val atomic: Boolean,
     val maxItems: Int? = null,
 
-    /** Written with its `""` pointers, which an empty-value filter would drop. */
+    /** The JSON Pointer per role; written with its `""` pointers, which an empty-value filter would drop. */
     @get:JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
     val wire: Map<String, String>,
 ) {
@@ -248,7 +257,7 @@ data class ListSpec(
     val sort: SortSpec? = null,
     val pagination: Pagination,
     val count: CountSpec? = null,
-    /** Absent for a local list, an operation without `rest` (Q1.6). */
+    /** How the list maps onto the request and response; absent for a local list, one without `rest` (Q1.6). */
     val wire: ListWire? = null,
 )
 
@@ -265,8 +274,10 @@ data class FilterSpec(
 )
 
 /**
- * The 'sort' of a list (Q1.3, Q3.1): the client's sort in [encoding] with a [default], or a [fixed]
- * order the client cannot change; the [tiebreaker] follows either.
+ * The `sort` of a list (Q1.3, Q3.1).
+ *
+ * Either the client sorts, in [encoding], with a [default] order, or the list has a [fixed] order the client cannot
+ * change. The [tiebreaker] comes last in either.
  */
 data class SortSpec(
     val encoding: String? = null,
@@ -284,7 +295,7 @@ data class Tiebreaker(
     @get:JsonIgnore
     val effectiveDirection: String get() = direction ?: Values.ASC
 
-    /** As written: the field name alone, or `{field, direction}`. */
+    /** The tiebreaker as written: the field name alone, or `{field, direction}`. */
     @JsonValue
     fun json(): Any =
         if (direction == null) {

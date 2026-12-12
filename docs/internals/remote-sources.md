@@ -16,8 +16,8 @@ about the code. All classes are in `rialto-core`, package `dev.buijs.rialto.core
 | `RemoteSession` (`RemoteSession.kt`) | One run: resolves each remote source, then pins the result in the lock and reports what failed |
 | `RialtoLock` | Reads and writes the lock file: its name (`of`, `fileName`), its owner (`contract`), `read`, `update`, `text`, and `merge` with `rebase` for runs side by side |
 | `FileLocks` (`core.utilities`) | Exclusive locks on a file, across threads and processes, with the lock files in a directory the caller names |
-| `RialtoCache` | The cache directory: documents by hash under `sha256/` with the name `nameOf(url)`, file locks under `locks/` |
-| `httpFetch` (`core.utilities`) | The default of `RemoteAccess.fetch`: a GET over HTTP, 200 or an exception |
+| `RialtoCache` | The cache directory: documents by hash under `sha256/` with the name `nameOf(url)`, file locks under `locks/`; a blank `rialto.cache` or `RIALTO_CACHE` counts as not set |
+| `httpFetch` (`core.utilities`) | The default of `RemoteAccess.fetch`: a GET over HTTP, 200 or an exception, within `FetchLimits`: 2 minutes for the whole fetch, body included, and a body of 64 MiB at most |
 | `SourceChange` | One changed pin, as `rialto sources update` and `rialtoSourcesUpdate` report it |
 
 ### Modes
@@ -43,7 +43,7 @@ A run goes through one `RemoteSession`:
 ContractValidator.validate / RemoteSources.update
   └─ RemoteSession(contractFile, mode, diagnostics)
        ├─ readLock()                        once: LockState.Readable(pins) or LockState.Unreadable(reason), never empty
-       ├─ resolve(url, location)            once per remote source
+       ├─ resolve(url, location)            per remote source; a URL resolved before gives the same result (resolved)
        │    ├─ not https                    → rejectScheme: S005
        │    ├─ LockState.Unreadable         → remember as unpinned, no fetch
        │    ├─ fromCache                    → pinned, mode.readsCache and cached: the cached copy
@@ -53,9 +53,10 @@ ContractValidator.validate / RemoteSources.update
        │         ├─ hash ≠ pin              → rejectChanged: S004 (only when mode.enforcesPins)
        │         └─ otherwise               → store in the cache
        │    (every source read or downloaded is added to `accepted`: url → hash)
-       └─ finish()                          once, at the end of the run
-            ├─ LockState.Unreadable         → reportUnreadableLock: K010, naming the unpinned sources
-            ├─ any error in the run         → write nothing
+       ├─ checkLock()                       after the sources: K010 for LockState.Unreadable, naming the unpinned sources
+       └─ finish(failed)                    once, at the end of the run, after every check
+            ├─ LockState.Unreadable         → checkLock: nothing more when it was reported
+            ├─ failed: any error in the run → write nothing
             ├─ changesSince(pins)           → the SourceChanges to return
             ├─ !mode.writesLock, or accepted = pins → write nothing
             └─ writeLock(base = pins, next = accepted) → RialtoLock.merge, which is update { rebase(...) }
@@ -72,7 +73,10 @@ correct because every contract has its own lock (K4.6); `RialtoLock` refuses a l
 (K4.7), so a run never drops the pins of another contract.
 
 `RemoteSession` reports into the `Diagnostics` of the step that created it, so its findings appear between the others in
-the order of the sources, and `finish` sees every error of the run, not only those of remote sources.
+the order of the sources. A validation loads its sources with `Sources.open`, which reports an unreadable lock right
+away, so the checks that read the sources know they did not load, and leaves the lock to `Opened.finish`. The
+validator calls it after its last check, with whether the run had any error at all: a mistake in a type also writes
+nothing to the lock, as the guide says. `Sources.load` and `update` finish at once, with the errors they found.
 
 ## The lock file
 
@@ -81,7 +85,8 @@ the order of the sources, and `finish` sees every error of the run, not only tho
   its real path.
 - `read()` throws `RialtoLock.Unreadable` for every reason the lock is no lock: a directory, an IO error (message from
   `osMessage`, without the path), invalid YAML, not a mapping, `sources` not a mapping, a hash that is not a
-  lowercase SHA-256, entries without `contract`, or a `contract` that is not this root's file name. A missing file, an
+  lowercase SHA-256, a key twice (`STRICT_DUPLICATE_DETECTION`: a merge that keeps two lines of one URL), entries
+  without `contract`, or a `contract` that is not this root's file name. A missing file, an
   empty document, `~` and a mapping without `sources` are an empty lock.
 - `text(contract, content)` writes the header comment, `contract`, then `sources` sorted by URL, with both strings
   quoted as JSON strings. The same content always gives the same bytes, so a lock never changes without a change of
@@ -106,8 +111,8 @@ class loaders in one JVM. `RialtoLock.update(change)` makes every change of the 
 Why the file lock is not the lock file itself: the rename replaces the file, so a lock held on the old file no longer
 protects the new one. Why it lies in the cache and not next to the lock: no `.lck` file appears in a source tree. The
 key is the real path (links of the file and of its directory resolved), so every path to the same lock takes the same
-file lock. Without a writable cache only threads in this process take turns, and the atomic rename is the only
-protection between processes.
+file lock. Without a writable cache there is no file lock, so the change fails instead of risking another process:
+`FileLocks` throws an `IOException` ("cannot create a lock file in …"), which a run reports as `RIALTO-K010`.
 
 A change nested in a change of the same file in the same thread is refused with `IllegalStateException`: the outer
 change would overwrite the inner one.
@@ -136,8 +141,9 @@ same time.
 
 | Failure | Result |
 |---|---|
-| The lock cannot be read | `K010` from `finish`, with the sources left unpinned; the sources are not fetched; the lock is left as it is |
+| The lock cannot be read | `K010` from `checkLock`, with the sources left unpinned; the sources are not fetched; the lock is left as it is |
 | Any error in the run | Nothing is written: a failed run never pins a state that was only partly checked |
+| A fetch that takes longer than 2 minutes, or a body over 64 MiB | `S003` "Cannot fetch …: no complete answer within 120.0 s", or "… the body is larger than … bytes" |
 | The write fails and the run only drops unused entries | No error; the next run drops them |
 | The write fails with a new or changed hash | `K010` "Cannot write the lock", hint "Repair or remove …" |
 | `FileLocks.Timeout` | `K010` with the hint "Wait for the other run to finish, or stop it, then run again" |
@@ -151,9 +157,9 @@ contract as a whole.
 | Test class | What it covers |
 |---|---|
 | `RialtoLockTest` | The name rule, the owner check, reading every kind of unreadable lock, writing only a change, the exact bytes, atomic replace and its fallback, file locks across threads and holders, timeouts, links and loops of links, `rebase`, and `merge` with and without a conflict |
-| `RemoteSourcesTest` | The three modes, S003/S004/S005, dropping unused entries, unreadable and unwritable locks, two contracts in one directory, two roots with one lock name, concurrent runs and conflicts, the cache directory |
+| `RemoteSourcesTest` | The three modes, S003/S004/S005, one fetch for a URL that two sources share, no lock after an error outside the sources, dropping unused entries, unreadable and unwritable locks, two contracts in one directory, two roots with one lock name, concurrent runs and conflicts, the cache directory |
 | `RialtoCacheTest` | The cache directory, storing and finding a document by hash, and `nameOf` keeping names inside their directory |
-| `HttpFetchTest` | `httpFetch` against a server on the loopback interface: a 200, a redirect, another status |
+| `HttpFetchTest` | `httpFetch` against a server on the loopback interface: a 200, a redirect, another status, a body over the limit, and a server that keeps sending past the time limit |
 | `IncludeTest`, `RialtoPluginTest` | The lock as an input of a build (`ContractFiles.inputs`) |
 | `CommandsTest` | `rialto sources update` and `--offline` on the command line |
 | `ContractValidatorTest` | The test contracts of the specification, including `invalid/lock-directory/` and `invalid/lock-other-contract/` |

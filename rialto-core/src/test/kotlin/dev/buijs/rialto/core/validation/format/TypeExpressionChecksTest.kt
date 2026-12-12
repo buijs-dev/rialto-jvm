@@ -18,7 +18,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The type expressions of properties, wrappers and view slots (K2.12, K2.11), and the named types they use (K1.2). */
+/** Tests the type expressions of properties, wrappers and view slots (K2.12, K2.11) and the names they use (K1.2). */
 class TypeExpressionChecksTest {
     @TempDir
     lateinit var work: Path

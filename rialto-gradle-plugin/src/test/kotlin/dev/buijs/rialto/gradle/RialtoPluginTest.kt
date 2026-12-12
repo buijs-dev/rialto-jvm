@@ -18,6 +18,12 @@ import dev.buijs.rialto.core.diagnostics.Diagnostic
 import dev.buijs.rialto.core.diagnostics.Location
 import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.diagnostics.Severity
+import dev.buijs.rialto.gradle.task.AbstractRialtoTask
+import dev.buijs.rialto.gradle.task.AbstractRialtoTask.Companion.isPinned
+import dev.buijs.rialto.gradle.task.BundleTask
+import dev.buijs.rialto.gradle.task.ExportTask
+import dev.buijs.rialto.gradle.task.SourcesUpdateTask
+import dev.buijs.rialto.gradle.task.ValidateTask
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.gradle.api.GradleException
@@ -28,7 +34,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Path
 
-/** The plugin in the project model: its tasks, their inputs, and their actions run in this JVM. */
+/** Tests the plugin in the project model: its tasks, their inputs, and their actions run in this JVM. */
 class RialtoPluginTest {
     @TempDir
     lateinit var temporary: File
@@ -77,6 +83,8 @@ class RialtoPluginTest {
         assertThat(bundle.description).isNotBlank()
         assertThat(bundle.output.get().asFile).isEqualTo(dir.resolve("build/rialto/bundled.rialto.yaml"))
         assertThat(bundle.contractLocation.get()).isEqualTo("../../contract.rialto.yaml")
+        assertThat(bundle.contractPaths.get()).containsExactly("contract.rialto.yaml")
+        assertThat(bundle.json.get()).isFalse()
     }
 
     @Test
@@ -95,17 +103,21 @@ class RialtoPluginTest {
         write("db/V1__a.sql", "")
 
         // when
-        val inputs = project("contract.rialto.yaml").task<ValidateTask>("rialtoValidate").contractInputs.files
+        val task = project("contract.rialto.yaml").task<ValidateTask>("rialtoValidate")
+        val inputs = task.contractInputs.files
 
         // then
-        assertThat(inputs.map { it.relativeTo(dir).invariantSeparatorsPath }).containsExactly(
-            "contract.rialto.yaml",
-            "contract.rialto.lock",
-            "parts/a.yaml",
-            "api.json",
-            "db/V1__a.sql",
-            "db/V2__b.sql",
-        )
+        val paths =
+            listOf(
+                "contract.rialto.yaml",
+                "contract.rialto.lock",
+                "parts/a.yaml",
+                "api.json",
+                "db/V1__a.sql",
+                "db/V2__b.sql",
+            )
+        assertThat(inputs.map { it.relativeTo(dir).invariantSeparatorsPath }).containsExactlyElementsOf(paths)
+        assertThat(task.contractPaths.get()).containsExactlyElementsOf(paths)
     }
 
     @Test
@@ -205,6 +217,17 @@ class RialtoPluginTest {
     }
 
     @Test
+    fun `bundle fails on a contract that is not valid, also when the JSON Schema accepts it, and writes nothing`() {
+        // given
+        contracts.resolve("invalid/unknown-type.yaml").copyTo(dir.resolve("unknown.yaml"))
+        val task = project("unknown.yaml").task<BundleTask>("rialtoBundle")
+
+        // expect
+        assertThatThrownBy { task.bundle() }.hasMessage("Rialto found 1 error(s); see the messages above.")
+        assertThat(dir.resolve("build/rialto/bundled.rialto.yaml")).doesNotExist()
+    }
+
+    @Test
     fun `sources update locks nothing for a contract without remote sources, and fails on one that cannot be read`() {
         // given
         contracts.resolve("valid/minimal.yaml").copyTo(dir.resolve("minimal.yaml"))
@@ -221,6 +244,79 @@ class RialtoPluginTest {
 
         // expect
         assertThatThrownBy { unreadable.update() }.isInstanceOf(GradleException::class.java)
+    }
+
+    @Test
+    fun `sources update has nothing to do for an export without a base, and cannot run offline`() {
+        // given
+        val exporting = project()
+        exporting.extensions
+            .getByType(RialtoExtension::class.java)
+            .exportSources
+            .from(exporting.file("src"))
+
+        // expect
+        exporting.task<SourcesUpdateTask>("rialtoSourcesUpdate").update()
+
+        // given: a base without remote sources
+        write("base.rialto.yaml", BASE)
+        exporting.extensions
+            .getByType(RialtoExtension::class.java)
+            .exportBase
+            .set(exporting.file("base.rialto.yaml"))
+
+        // expect
+        exporting.task<SourcesUpdateTask>("rialtoSourcesUpdate").update()
+        assertThat(dir.resolve("base.rialto.lock")).doesNotExist()
+
+        // given
+        contracts.resolve("valid/minimal.yaml").copyTo(dir.resolve("minimal.yaml"))
+        val offline = project("minimal.yaml").task<SourcesUpdateTask>("rialtoSourcesUpdate")
+        offline.offline.set(true)
+
+        // expect
+        assertThatThrownBy { offline.update() }
+            .isInstanceOf(GradleException::class.java)
+            .hasMessage("rialtoSourcesUpdate fetches the remote sources again, so it cannot run with --offline")
+    }
+
+    @Test
+    fun `without a contract each task names the settings that give one`() {
+        // given
+        val project = project()
+        val validate = project.task<ValidateTask>("rialtoValidate")
+        val bundle = project.task<BundleTask>("rialtoBundle")
+        val update = project.task<SourcesUpdateTask>("rialtoSourcesUpdate")
+
+        // expect
+        listOf(validate::validate, bundle::bundle, update::update).forEach { action ->
+            assertThatThrownBy { action() }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessage(
+                    "No contract is set: set rialto.contract, or rialto.exportSources to export it from annotated code",
+                )
+        }
+
+        assertThat(validate.contractPaths.isPresent).isFalse()
+        assertThat(bundle.contractLocation.isPresent).isFalse()
+    }
+
+    @Test
+    fun `a result is for the cache once the lock pins the remote sources`() {
+        // given
+        write("contract.rialto.yaml", BASE)
+        val task = project("contract.rialto.yaml").task<ValidateTask>("rialtoValidate")
+
+        // expect
+        assertThat(isPinned(project().task<ValidateTask>("rialtoValidate").contract)).isTrue()
+        assertThat(isPinned(task.contract)).isTrue()
+
+        // given
+        val api = "{kind: openapi, path: 'https://x.example/api.json', version: 1.0.0, status: current}"
+        write("contract.rialto.yaml", "${BASE}sources: {api: $api}\n")
+
+        // expect
+        assertThat(isPinned(task.contract)).isFalse()
     }
 
     @Test
@@ -268,6 +364,8 @@ class RialtoPluginTest {
         assertThat(export.offline.get()).isFalse()
         assertThat(export.baseInputs.files).contains(dir.resolve("base.rialto.yaml"))
         assertThat(export.baseLocation.get()).isEqualTo("../../base.rialto.yaml")
+        assertThat(export.basePaths.get()).containsExactly("base.rialto.yaml", "base.rialto.lock")
+        assertThat(export.outputName.get()).isEqualTo("contract.rialto.yaml")
         assertThat(export.outputLock.get()).isEqualTo(dir.resolve("build/rialto/contract.rialto.lock"))
         assertThat(export.onlyIf.isSatisfiedBy(export)).isTrue()
         assertThat(project.task<ValidateTask>("rialtoValidate").taskDependencies.getDependencies(null)).contains(export)
@@ -300,7 +398,7 @@ class RialtoPluginTest {
         assertThat(dir.resolve("build/rialto/contract.rialto.yaml").readText()).contains("name: exported")
 
         // given
-        write("src/Thing.kt", "$IMPORTS@Value\ndata class Odd(@Decimal(scale = 2) val amount: BigDecimal)\n")
+        write("src/Thing.kt", "$IMPORTS@ValueObject\ndata class Odd(@Decimal(scale = 2) val amount: BigDecimal)\n")
 
         // expect
         assertThatThrownBy { export.export() }.hasMessage("Rialto found 1 error(s); see the messages above.")
@@ -309,16 +407,15 @@ class RialtoPluginTest {
     @Test
     fun `a task logs warnings and fails only on errors, with their count`() {
         // given
-        val task = project().tasks.register("probe", org.gradle.api.DefaultTask::class.java).get()
+        val task = project().tasks.register("probe", ProbeTask::class.java).get()
         val at = Location(Path.of("a.yaml"))
         val warning = Diagnostic(Severity.WARNING, Code.SCHEMA, "careful", at)
         val error = Diagnostic(Severity.ERROR, Code.SCHEMA, "wrong", at)
 
-        // when
-        log(task, listOf(warning, error))
-
-        // then
-        assertThat(failure(Outcome.Nok(listOf(warning, error, error))))
+        // expect
+        assertThat(task.group).isEqualTo("rialto")
+        assertThat(task.probe(Outcome.Ok("value", listOf(warning)))).isEqualTo("value")
+        assertThatThrownBy { task.probe(Outcome.Nok(listOf(warning, error, error))) }
             .isInstanceOf(GradleException::class.java)
             .hasMessage("Rialto found 2 error(s); see the messages above.")
     }
@@ -332,4 +429,9 @@ class RialtoPluginTest {
 
         private const val THING = "$IMPORTS@Entity(aggregateRoot = true)\ndata class Thing(@Identity val id: UUID)\n"
     }
+}
+
+/** A Rialto task that reports a given outcome, to test [AbstractRialtoTask.report] on its own. */
+abstract class ProbeTask : AbstractRialtoTask() {
+    fun <T> probe(outcome: Outcome<T>): T = report(outcome)
 }

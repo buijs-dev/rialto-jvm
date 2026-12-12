@@ -25,7 +25,6 @@ import dev.buijs.rialto.core.files.ContractFiles
 import dev.buijs.rialto.core.files.ContractWriter
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.schema.ContractSchema
-import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.validation.domain.DomainChecks
 import dev.buijs.rialto.core.validation.mapping.MappingChecks
 import io.mockk.every
@@ -43,12 +42,13 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
 import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 class ContractValidatorTest {
     @TempDir
     lateinit var work: Path
 
-    /** A contract [name] in [work] with [sections] after its `rialto` and `info`. */
+    /** Writes the contract [name] to [work], with [sections] after its `rialto` and `info`. */
     private fun contractFile(
         name: String,
         sections: String,
@@ -64,7 +64,7 @@ class ContractValidatorTest {
     /** The Shipment example, a contract that uses the whole format, with its sources and its split form. */
     private val shipment = Path.of(javaClass.getResource("/shipment")!!.toURI())
 
-    /** The test contracts of [directory]: single files and contracts over several files (their root). */
+    /** Returns the test contracts of [directory]: single files, and the roots of contracts over several files. */
     private fun testContracts(directory: String): List<Path> {
         val dir = contracts.resolve(directory)
         val roots =
@@ -190,19 +190,9 @@ class ContractValidatorTest {
 
         // then
         val location = result.diagnostics.single().location
-        assertThat(location.file.toString()).endsWith("parts/b.rialto.yaml")
+        assertThat(location.file).endsWithRaw(Path.of("parts", "b.rialto.yaml"))
         assertThat(location.pointer).isEqualTo("/types/Thing")
         assertThat(location.line).isEqualTo(3)
-    }
-
-    @Test
-    fun `include paths match within a segment with star and across segments with two`() {
-        // expect
-        assertThat(Glob.regex("parts/*.rialto.yaml").matches("parts/a.rialto.yaml")).isTrue()
-        assertThat(Glob.regex("parts/*.rialto.yaml").matches("parts/x/a.rialto.yaml")).isFalse()
-        assertThat(Glob.regex("contract/**/*.rialto.yaml").matches("contract/a.rialto.yaml")).isTrue()
-        assertThat(Glob.regex("contract/**/*.rialto.yaml").matches("contract/x/y/a.rialto.yaml")).isTrue()
-        assertThat(Glob.regex("a.b.yaml").matches("aXb.yaml")).isFalse()
     }
 
     @Test
@@ -242,8 +232,8 @@ class ContractValidatorTest {
         val bundled = ContractSchema::class.java.getResource("contract-1.0.0.schema.json")!!.readText()
         val specified = spec.resolve("spec/contract-1.0.0.schema.json").readText()
 
-        // expect
-        assertThat(bundled).isEqualTo(specified)
+        // expect: also where a checkout ends its lines with CRLF, as Git may on Windows
+        assertThat(bundled).isEqualToNormalizingNewlines(specified)
     }
 
     @Test
@@ -267,6 +257,57 @@ class ContractValidatorTest {
         // then
         assertThat(reread.diagnostics).isEmpty()
         assertThat(reread.valueOrFail().contract).isEqualTo(original)
+    }
+
+    @Test
+    fun `bundle writes a valid contract, and nothing for one with errors`(
+        @org.junit.jupiter.api.io.TempDir
+        work: Path,
+    ) {
+        // given
+        val valid = work.resolve("valid.rialto.yaml")
+        valid.writeText("rialto: '1.0.0'\ninfo: {name: x, version: 1.0.0}\n")
+        val unknown = work.resolve("unknown.rialto.yaml")
+        unknown.writeText(valid.readText() + "types:\n  V: {kind: value, properties: {a: {type: Nope}}}\n")
+        val output = work.resolve("out/bundled.rialto.yaml")
+
+        // when
+        val rejected = ContractValidator.bundle(unknown, output)
+
+        // then
+        assertThat(rejected.diagnostics.map { it.id }).containsExactly("RIALTO-K004")
+        assertThat(output.exists()).isFalse()
+
+        // expect
+        assertThat(ContractValidator.bundle(valid, output).valueOrFail()).isEqualTo(output)
+        assertThat(ContractValidator.validate(output).diagnostics).isEmpty()
+    }
+
+    @Test
+    fun `the document of a contract writes as the contract does, and a document keeps every key it holds`(
+        @org.junit.jupiter.api.io.TempDir
+        work: Path,
+    ) {
+        // given: an extension key in a type, which the model does not hold
+        val contract = ContractValidator.validate(shipment.resolve("shipment.rialto.yaml")).valueOrFail().contract
+        val fromModel = work.resolve("model/shipment.rialto.yaml")
+        val fromDocument = work.resolve("document/shipment.rialto.yaml")
+        val document = ContractWriter.document(contract)
+        val type = document.path("types").properties().first()
+        (type.value as tools.jackson.databind.node.ObjectNode).put("x-acme-table", "t")
+
+        // when
+        ContractWriter.write(contract, fromModel)
+        assertThat(fromModel.readText()).isEqualTo(ContractWriter.write(contract))
+        ContractWriter.write(ContractWriter.document(contract), fromDocument)
+        val before = fromDocument.readText()
+        ContractWriter.write(document, fromDocument)
+
+        // then
+        assertThat(before).isEqualTo(fromModel.readText())
+        assertThat(fromDocument.readText().lines().filterNot { "x-acme-table: t" in it })
+            .containsExactlyElementsOf(before.lines())
+        assertThat(fromDocument.readText()).contains("  ${type.key}:\n", "x-acme-table: t")
     }
 
     @Test
@@ -410,7 +451,10 @@ class ContractValidatorTest {
         // then
         assertThat(ContractValidator.validate(incomplete).diagnostics.map { it.code })
             .containsExactly(Code.UNRESOLVED_REFERENCE)
-        assertThat(read.valueOrFail().types.keys).containsExactly("Thing")
+        val structured = read.valueOrFail()
+        assertThat(structured.contract.types.keys).containsExactly("Thing")
+        val kind = structured.document.root.at("/types/Thing/kind")
+        assertThat(kind.asString()).isEqualTo("value")
         assertThat(invalid).isInstanceOf(Outcome.Nok::class.java)
         assertThat(invalid.diagnostics.map { it.code }.distinct()).containsExactly(Code.SCHEMA)
         assertThat(missing).isInstanceOf(Outcome.Nok::class.java)

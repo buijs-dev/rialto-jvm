@@ -27,8 +27,10 @@ data class Converter(
 )
 
 /**
- * The `source` of a mapped property: the path on the source side that corresponds to the target property, whatever
- * the direction (M2.8); or a path per form of `[identity, command]` (L1.7).
+ * The `source` of a mapped property: the path on the source side that corresponds to the target property (M2.8).
+ *
+ * The path is on the source side whatever the direction of the mapping. A property carried as `[identity, command]`
+ * has a path per form instead (L1.7).
  */
 sealed interface SourcePath {
     data class Path(
@@ -41,7 +43,7 @@ sealed interface SourcePath {
         val command: String,
     ) : SourcePath
 
-    /** Every source path: one, or that of each form. */
+    /** Every source path: the one path, or that of each form. */
     @get:JsonIgnore
     val paths: List<String> get() =
         when (this) {
@@ -61,10 +63,7 @@ sealed interface SourcePath {
     }
 }
 
-/**
- * The entry of one target property under `properties` of a mapping (M2.8): where its value comes from on the source
- * side, and how it converts.
- */
+/** The entry of one target property under `properties` of a mapping: where its value comes from, and how (M2.8). */
 data class PropertyMapping(
     val source: SourcePath? = null,
 
@@ -75,13 +74,13 @@ data class PropertyMapping(
     val converter: Converter? = null,
     val members: Map<String, String> = emptyMap(),
     val fallback: String? = null,
-    /** `keep`: an enum value outside [members] is carried over unchanged (M3.5). */
+    /** With `keep`, an enum value outside [members] is carried over unchanged (M3.5). */
     val unknown: String? = null,
     val nullAs: String? = null,
     val onDuplicate: String? = null,
-    /** `stored`: the property carries the stored version of the entity on the other side (M2.9). */
+    /** With `stored`, the property carries the stored version of the entity on the other side (M2.9). */
     val version: String? = null,
-    /** A boolean flag: true when this source property was present in the input (M3.11). */
+    /** The name of a boolean flag that is true when this source property was present in the input (M3.11). */
     val presence: String? = null,
 ) {
     /** Whether the property carries the stored version (`version: stored`, M2.9). */
@@ -98,9 +97,10 @@ data class PropertyMapping(
 }
 
 /**
- * A mapping under `mappings` (mapping profile, M): how one type or external schema converts into another, such
- * as a domain type into the schema of an OpenAPI body, property by property. Stating the correspondence in the
- * contract lets it be checked and generated instead of written by hand in each code base.
+ * A mapping under `mappings` (mapping profile, M): how one type or external schema converts into another.
+ *
+ * An example is a domain type converted into the schema of an OpenAPI body, property by property. Stating the
+ * correspondence in the contract lets it be checked and generated instead of written by hand in each code base.
  */
 data class Mapping(
     val source: String,

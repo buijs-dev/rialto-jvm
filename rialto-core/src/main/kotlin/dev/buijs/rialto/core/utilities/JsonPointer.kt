@@ -12,18 +12,36 @@
  */
 package dev.buijs.rialto.core.utilities
 
+import java.net.URLDecoder
+
 /** JSON Pointers (RFC 6901), as diagnostics use them to point at an element of a document. */
 object JsonPointer {
     /** Escapes one JSON Pointer segment. */
     fun segment(name: String): String = name.replace("~", "~0").replace("/", "~1")
 
-    /** A JSON Pointer from its [segments], each escaped. */
+    /** Builds a JSON Pointer from its [segments], each converted to a string and escaped. */
     fun of(vararg segments: Any): String = of(segments.map { it.toString() })
 
-    /** A JSON Pointer from its [segments], each escaped. */
+    /** Builds a JSON Pointer from its [segments], each escaped. */
     fun of(segments: Iterable<String>): String = segments.joinToString("") { "/" + segment(it) }
 
-    /** The unescaped segments of [pointer]; none for the whole document, null when it is not a JSON Pointer. */
+    /**
+     * Returns the JSON Pointer that [fragment], the fragment of a URI without its `#`, stands for (RFC 6901 §6).
+     *
+     * The fragment is percent-decoded, with a `+` kept as itself. Returns null when a `%` in it is not followed by two
+     * hexadecimal digits.
+     */
+    fun ofFragment(fragment: String): String? =
+        if (NO_ESCAPE in fragment) {
+            null
+        } else {
+            // In a form a `+` is a space, in a fragment it is itself.
+            URLDecoder.decode(fragment.replace("+", "%2B"), Charsets.UTF_8)
+        }
+
+    private val NO_ESCAPE = Regex("%(?![0-9A-Fa-f]{2})")
+
+    /** Returns the unescaped segments of [pointer]; none for the whole document, null when it is no JSON Pointer. */
     fun segments(pointer: String): List<String>? =
         when {
             pointer.isEmpty() -> emptyList()

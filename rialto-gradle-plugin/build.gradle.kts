@@ -2,7 +2,7 @@ plugins {
     id("dev.buijs.conventions.gradle-plugin")
 }
 
-description = "Gradle plugin that validates and bundles Rialto contracts"
+description = "Gradle plugin that validates, bundles and exports Rialto contracts"
 
 gradlePlugin {
     plugins {

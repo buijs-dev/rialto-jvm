@@ -45,6 +45,11 @@ class RialtoCacheTest {
             RialtoCache.dir(property = null, environment = null, home = "/h"),
         ).isEqualTo(Path.of("/h/.cache/rialto"))
         assertThat(inCache { RialtoCache.dir() }).isEqualTo(cache)
+        // An empty or blank value, as a CI variable that is not set gives, is no directory: not the working one.
+        assertThat(
+            RialtoCache.dir(property = "", environment = " ", home = "/h"),
+        ).isEqualTo(Path.of("/h/.cache/rialto"))
+        assertThat(RialtoCache.dir(property = " ", environment = "/e", home = "/h")).isEqualTo(Path.of("/e"))
         assertThat(inCache { RialtoCache.locks() }).isEqualTo(cache.resolve("locks"))
     }
 

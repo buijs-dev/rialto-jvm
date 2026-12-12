@@ -22,31 +22,42 @@ import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 
 /**
- * The cache of Rialto tooling: `~/.cache/rialto`, or the system property `rialto.cache`, else the environment
- * variable `RIALTO_CACHE`.
+ * The cache of Rialto tooling.
  *
- * It holds two things: the remote sources by content (`sha256/<hash>/<file name>`, K4), so a pinned version can
- * be read again without network; and the file locks under `locks`, through which runs that work on the same
- * contract take turns changing its lock ([RialtoLock]).
+ * It lies in the system property `rialto.cache`, else in the environment variable `RIALTO_CACHE`, each only when not
+ * blank, else in `~/.cache/rialto`. It holds two things: the remote sources by content (`sha256/<hash>/<file name>`,
+ * K4), so a pinned version can be read again without network; and the file locks under `locks`, through which runs
+ * that work on the same contract take turns changing its lock ([RialtoLock]).
  */
 object RialtoCache {
-    /** The root of the cache. */
+    /** Returns the root of the cache. */
     fun dir(): Path =
         dir(System.getProperty("rialto.cache"), System.getenv("RIALTO_CACHE"), System.getProperty("user.home"))
 
-    /** The root of the cache: the system [property], else the [environment] variable, else under [home]. */
+    /**
+     * Returns the root of the cache: the system [property], else the [environment] variable, else under [home].
+     *
+     * An empty or blank value counts as not set, so a CI variable that is not set never makes the working directory
+     * the cache.
+     */
     internal fun dir(
         property: String?,
         environment: String?,
         home: String,
-    ): Path = Path.of(property ?: environment ?: Path.of(home, ".cache", "rialto").toString())
+    ): Path =
+        listOfNotNull(property, environment)
+            .firstOrNull { it.isNotBlank() }
+            ?.let { Path.of(it) }
+            ?: Path.of(home, ".cache", "rialto")
 
-    /** The directory of the file locks. */
+    /** Returns the directory of the file locks. */
     internal fun locks(): Path = dir().resolve("locks")
 
     /**
-     * The cached document [name] with [hash], or null when it is missing, cannot be read or its content no longer
-     * has [hash]: then it is fetched again.
+     * Returns the cached document [name] with [hash], or null when it is missing, cannot be read or no longer has
+     * [hash].
+     *
+     * A null makes the caller treat the document as not cached: fetched again, or rejected in offline mode.
      */
     internal fun cached(
         hash: String,
@@ -72,8 +83,10 @@ object RialtoCache {
         }
 
     /**
-     * The file name the cache keeps the document at [url] under: the last path segment, made safe for any file
-     * system.
+     * Returns the file name the cache keeps the document at [url] under.
+     *
+     * It is the last path segment, without query or fragment, with every character other than `A-Za-z0-9._-` replaced
+     * by `_`, so it is safe on any file system. A segment that is empty or only dots becomes `source`.
      */
     internal fun nameOf(url: String): String {
         val segment =
@@ -85,7 +98,7 @@ object RialtoCache {
         return segment.takeUnless { it.isEmpty() || it.all { char -> char == '.' } } ?: "source"
     }
 
-    /** Where the document [name] with [hash] lives in the cache: `sha256/<hash>/<name>`. */
+    /** Returns where the document [name] with [hash] lives in the cache: `sha256/<hash>/<name>`. */
     private fun document(
         hash: String,
         name: String,

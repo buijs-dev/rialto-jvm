@@ -25,8 +25,9 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 
 /**
- * `rialto conformance`, with this command line itself as the tool under test: started as a program of its own, on
- * this JVM with the class path of the tests.
+ * Tests `rialto conformance` with this command line itself as the tool under test.
+ *
+ * The tool under test runs as a separate program, on this JVM with the class path of the tests.
  */
 class ConformanceCommandTest {
     @TempDir
@@ -40,7 +41,7 @@ class ConformanceCommandTest {
             "dev.buijs.rialto.cli.MainKt",
         )
 
-    /** The exit code, stdout and stderr of one run. */
+    /** Runs the command line in process and returns its exit code, stdout and stderr. */
     private fun run(vararg args: String): Triple<Int, String, String> {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
@@ -48,7 +49,11 @@ class ConformanceCommandTest {
         return Triple(code, out.toString(), err.toString())
     }
 
-    /** A specification in [work] with one valid test contract that is valid, and one that is not. */
+    /**
+     * Writes a specification to [work] with two test contracts that should be valid, of which only one is.
+     *
+     * Returns the path of the specification.
+     */
     private fun specWithAFailure(): String {
         val valid = work.resolve("examples/contracts/valid").createDirectories()
         valid
@@ -73,7 +78,7 @@ class ConformanceCommandTest {
         assertThat(out.lines()).contains("PASS valid/minimal.yaml", "PASS invalid/unknown-type.yaml")
         assertThat(out.lines().filter { it.startsWith("FAIL") }).isEmpty()
         assertThat(out)
-            .containsPattern("""\n\n\d+ passed, 0 failed; command: .* validate \{contract}\n$""")
+            .containsPattern("""\R\R\d+ passed, 0 failed; command: .* validate \{contract}\R$""")
         assertThat(code).isZero()
     }
 
@@ -162,6 +167,8 @@ class ConformanceCommandTest {
             "conformance --spec spec --jobs many -- rialto",
             "conformance --spec spec --jobs 0 -- rialto",
             "conformance --spec spec --level starter -- rialto",
+            "conformance --spec a --spec b -- rialto",
+            "conformance --spec spec extra -- rialto",
         ],
     )
     fun `wrong usage exits with 64`(args: String) {

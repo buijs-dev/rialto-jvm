@@ -26,14 +26,14 @@ import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The persistence capabilities of the storage section. */
+/** Finds the persistence capabilities of the storage section and of the commands on stored types. */
 internal fun persistenceRequirements(contract: Contract): List<Requirement> =
-    capabilities("persistence") {
+    capabilities(Profiles.PERSISTENCE) {
         contract.storage.forEach { (name, storage) -> storage(contract, name, storage) }
         commands(contract)
     }
 
-/** The storage of the type [name]. */
+/** Adds the capabilities of the storage of the type [name]. */
 private fun Found.storage(
     contract: Contract,
     name: String,
@@ -59,7 +59,7 @@ private fun Found.storage(
     writes(at, storage)
 }
 
-/** The joins among the columns of the stored type [name]. */
+/** Adds the joins among the columns of the stored type [name]. */
 private fun Found.columns(
     types: ContractTypes,
     name: String,
@@ -75,7 +75,12 @@ private fun Found.columns(
     }
 }
 
-/** A join without relation stores a value's id (P2.12). */
+/**
+ * Adds one join column.
+ *
+ * A join on a property without a relation stores the id of a value (`join.value`, P2.12). Any other join, also one
+ * whose property does not resolve, is a `reference`.
+ */
 private fun Found.join(
     at: Pointer,
     property: String,
@@ -84,11 +89,15 @@ private fun Found.join(
     if (declaration != null && declaration.relation == null) {
         add("join.value", at / property)
     } else {
-        add("reference", at)
+        add("reference", at / property)
     }
 }
 
-/** What a stored type keeps beside its columns: counts, links and owned children, and their order. */
+/**
+ * Adds what a stored type keeps beside its columns: counts, links and owned children, and their order.
+ *
+ * Children or links make one write of the type span several writes, so they also need `atomic-multi-write`.
+ */
 private fun Found.collections(
     at: Pointer,
     storage: Storage,
@@ -108,7 +117,7 @@ private fun Found.collections(
     }
 }
 
-/** The owned children of a stored type, and how each is reconciled. */
+/** Adds the owned children of a stored type and how each is reconciled. */
 private fun Found.children(
     at: Pointer,
     storage: Storage,
@@ -126,7 +135,7 @@ private fun Found.children(
     }
 }
 
-/** The order of a list: a position column or an order of the data (P4.13). */
+/** Adds how the owned children and links are ordered: by a position column or by their data (P4.13). */
 private fun Found.orders(
     at: Pointer,
     storage: Storage,
@@ -150,7 +159,7 @@ private fun Found.orders(
     }
 }
 
-/** How a stored type is written: with a version, with retries, and how it is deleted. */
+/** Adds how a stored type is written: with a version, with retries, and how it is deleted. */
 private fun Found.writes(
     at: Pointer,
     storage: Storage,
@@ -170,7 +179,7 @@ private fun Found.writes(
     }
 }
 
-/** The writes of the commands on a stored type. */
+/** Adds the writes of the commands on a stored type: an insert, and a partial update. */
 private fun Found.commands(contract: Contract) {
     contract.shapes.filterValues { it.source in contract.storage }.forEach { (name, shape) ->
         if (shape.command == Command.CREATE) {

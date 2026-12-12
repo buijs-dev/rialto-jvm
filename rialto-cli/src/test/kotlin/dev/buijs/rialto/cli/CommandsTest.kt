@@ -43,12 +43,114 @@ import kotlin.io.path.writeText
 class CommandsTest {
     private val contracts = Path.of(javaClass.getResource("/rialto-spec/examples/contracts")!!.toURI())
 
-    /** The exit code, stdout and stderr of one run. */
+    /** Runs the command line in process and returns its exit code, stdout and stderr. */
     private fun run(vararg args: String): Triple<Int, String, String> {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
         val code = run(args.toList(), PrintStream(out), PrintStream(err), RemoteAccess(fetch = { fetch(it) }))
         return Triple(code, out.toString(), err.toString())
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = ["--help", "-h", "help", "validate --help", "bundle --output out.yaml --help"])
+    fun `help prints the usage on stdout and exits with 0`(args: String) {
+        // when
+        val (code, out, err) = run(*args.split(" ").toTypedArray())
+
+        // then
+        assertThat(code).isZero()
+        assertThat(out).startsWith("Usage:").contains("rialto --help | --version")
+        assertThat(err).isEmpty()
+    }
+
+    @Test
+    fun `version prints the version of this command line`() {
+        // when
+        val (code, out, err) = run("--version")
+
+        // then
+        assertThat(code).isZero()
+        assertThat(out.trim()).matches("rialto \\d+\\.\\d+\\.\\d+(-SNAPSHOT)?")
+        assertThat(err).isEmpty()
+    }
+
+    @Test
+    fun `after a double dash every argument is a contract, also one that starts with dashes, and a single dash`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val contract = work.resolve("--odd.yaml")
+        contracts.resolve("valid/minimal.yaml").toFile().copyTo(contract.toFile())
+
+        // when
+        val (code, out, _) = run("validate", "--", contract.toString())
+        val dash = run("validate", "-")
+
+        // then
+        assertThat(code).isZero()
+        assertThat(out).contains("$contract: valid")
+        // A single dash is no option either: it is the name of a contract, here one that does not exist.
+        assertThat(dash.first).isEqualTo(1)
+        assertThat(dash.third).contains("error: - not found")
+    }
+
+    @Test
+    fun `a path that this file system cannot have is wrong usage`() {
+        // when
+        val (code, _, err) = run("validate", "a\u0000b.yaml")
+
+        // then
+        assertThat(code).isEqualTo(64)
+        assertThat(err).startsWith("error: 'a\u0000b.yaml' is no path:")
+    }
+
+    @Test
+    fun `a contract that does not exist is named once, with the reason`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val missing = work.resolve("missing.yaml").toString()
+
+        // when
+        val bundle = run("bundle", "--output", work.resolve("out.yaml").toString(), missing)
+        val update = run("sources", "update", missing)
+
+        // then
+        assertThat(bundle.third.trim()).isEqualTo("error[RIALTO-K001] missing.yaml: No such file or directory (K1.7)")
+        assertThat(update.third.trim()).isEqualTo(bundle.third.trim())
+    }
+
+    @Test
+    fun `a finding names its file relative to the root, so two fragments of one name are told apart (K5_5)`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        work.resolve("contract.rialto.yaml").writeText(
+            """
+            rialto: "1.0.0"
+            info: {name: two, version: 1.0.0}
+            include: ["x/*.yaml", "y/*.yaml"]
+            """.trimIndent(),
+        )
+        Files.createDirectories(work.resolve("x"))
+        Files.createDirectories(work.resolve("y"))
+        work
+            .resolve(
+                "x/types.yaml",
+            ).writeText("rialto: \"1.0.0\"\ntypes:\n  A: {kind: value, properties: {a: {type: Nope}}}\n")
+        work
+            .resolve(
+                "y/types.yaml",
+            ).writeText("rialto: \"1.0.0\"\ntypes:\n  B: {kind: value, properties: {b: {type: Nope}}}\n")
+
+        // when
+        val (_, _, err) = run("validate", work.resolve("contract.rialto.yaml").toString())
+
+        // then
+        assertThat(err).contains("x/types.yaml:3:").contains("y/types.yaml:3:")
     }
 
     @Test
@@ -90,6 +192,26 @@ class CommandsTest {
         assertThat(code).isEqualTo(0)
         assertThat(out).contains("bundled into")
         assertThat(run("validate", output.toString()).first).isEqualTo(0)
+    }
+
+    @Test
+    fun `bundle over the contract itself is refused, and leaves it as it is`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val contract = work.resolve("contract.rialto.yaml")
+        contract.writeText(contracts.resolve("valid/minimal.yaml").readText())
+        val before = contract.readText()
+
+        // when
+        val (code, _, err) = run("bundle", "--output", contract.toString(), contract.toString())
+
+        // then
+        assertThat(code).isEqualTo(1)
+        assertThat(err.trim())
+            .isEqualTo("error: cannot write $contract: it is read for this contract; write to another file")
+        assertThat(contract.readText()).isEqualTo(before)
     }
 
     @Test
@@ -152,7 +274,7 @@ class CommandsTest {
     @TempDir
     lateinit var cache: Path
 
-    /** What a remote source is served as: nothing, unless a test says otherwise. */
+    /** Serves a remote source; fails, as if offline, unless a test sets it. */
     private var fetch: (URI) -> ByteArray = { error("offline") }
     private val url = "https://x.example/api.json"
     private val api = """{"openapi": "3.1.0", "paths": {}}"""
@@ -162,7 +284,7 @@ class CommandsTest {
         System.clearProperty("rialto.cache")
     }
 
-    /** A contract in [work] with one remote source, and a cache of its own. */
+    /** Writes a contract with one remote source to [work] and points the cache at [cache]. */
     private fun remote(work: Path): Path {
         System.setProperty("rialto.cache", cache.toString())
         return work.resolve("contract.rialto.yaml").also {
@@ -209,6 +331,15 @@ class CommandsTest {
             "sources",
             "sources pin contract.rialto.yaml",
             "sources update",
+            // Options this command line does not know, or that are given twice, are wrong usage too.
+            "validate --ofline contract.rialto.yaml",
+            "validate --format=json contract.rialto.yaml",
+            "validate --format json --format text contract.rialto.yaml",
+            "validate --format --offline json contract.rialto.yaml",
+            "bundle --output --output contract.rialto.yaml",
+            "bundle --offline --offline --output out.yaml contract.rialto.yaml",
+            "sources update --offline",
+            "sources update --offline contract.rialto.yaml",
         ],
     )
     fun `wrong usage exits with 64`(args: String) {
@@ -238,6 +369,52 @@ class CommandsTest {
         assertThat(out).doesNotContain("bundled into")
         assertThat(err).contains("error[RIALTO-K007]")
         assertThat(output.exists()).isFalse()
+    }
+
+    @Test
+    fun `bundle validates the contract first, and without validation checks its structure only`(
+        @TempDir
+        work: Path,
+    ) {
+        // given: an unknown type, which the JSON Schema does not see
+        val output = work.resolve("bundled.rialto.yaml").toString()
+        val root = contracts.resolve("invalid/unknown-type.yaml").toString()
+
+        // when
+        val (code, out, err) = run("bundle", "--output", output, root)
+
+        // then
+        assertThat(code).isEqualTo(1)
+        assertThat(out).isEmpty()
+        assertThat(err).contains("error[RIALTO-K004]")
+        assertThat(Path.of(output).exists()).isFalse()
+
+        // when
+        val (unchecked, message, _) = run("bundle", "--no-validate", "--output", output, root)
+
+        // then
+        assertThat(unchecked).isZero()
+        assertThat(message).contains("bundled into")
+        assertThat(Path.of(output).exists()).isTrue()
+    }
+
+    @Test
+    fun `bundle reads remote sources as validate does, and with offline from the cache only`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val contract = remote(work).toString()
+        val output = work.resolve("bundled.rialto.yaml").toString()
+        fetch = { error("offline") }
+
+        // when
+        val (code, _, err) = run("bundle", "--offline", "--output", output, contract)
+
+        // then
+        assertThat(code).isEqualTo(1)
+        assertThat(err).contains("error[RIALTO-S003]").contains("cannot be fetched offline")
+        assertThat(run("bundle", "--no-validate", "--output", output, contract).first).isZero()
     }
 
     @Test
@@ -340,10 +517,11 @@ class CommandsTest {
             )
 
         // when
-        printDiagnostics(diagnostics, PrintStream(out), PrintStream(err))
+        printDiagnostics(diagnostics, Path.of("contract.rialto.yaml"), PrintStream(out), PrintStream(err))
 
-        // then
-        assertThat(err.toString()).isEqualTo("error[RIALTO-K002] a.yaml: wrong (K1.7)\n")
-        assertThat(out.toString()).isEqualTo("warning[RIALTO-K002] a.yaml: careful (K1.7)\n")
+        // then: each on a line of its own, ended as the platform ends a line
+        val end = System.lineSeparator()
+        assertThat(err.toString()).isEqualTo("error[RIALTO-K002] a.yaml: wrong (K1.7)$end")
+        assertThat(out.toString()).isEqualTo("warning[RIALTO-K002] a.yaml: careful (K1.7)$end")
     }
 }

@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.diagnostics
 
-/** The value of an outcome a test expects to be [Outcome.Ok]; the test fails with the findings when it is not. */
+/** Returns the value of an outcome a test expects to be [Outcome.Ok]; fails with the findings when it is not. */
 internal fun <T> Outcome<T>.valueOrFail(): T =
     when (this) {
         is Outcome.Ok -> value

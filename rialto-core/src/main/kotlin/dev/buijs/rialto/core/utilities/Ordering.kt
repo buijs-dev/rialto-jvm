@@ -13,9 +13,10 @@
 package dev.buijs.rialto.core.utilities
 
 /**
- * Strings in code point order, as the specification orders file names (K1.9, K5.2). [String.compareTo] compares
- * UTF-16 units instead, which puts a character outside the Basic Multilingual Plane, such as an emoji, before one
- * from U+E000 to U+FFFF; in code point order it comes after.
+ * Orders strings by code point, as the specification orders file names (K1.9, K5.2).
+ *
+ * [String.compareTo] compares UTF-16 units instead, which puts a character outside the Basic Multilingual Plane, such
+ * as an emoji, before one from U+E000 to U+FFFF; in code point order it comes after.
  */
 val codePointOrder: Comparator<String> =
     Comparator { a, b ->

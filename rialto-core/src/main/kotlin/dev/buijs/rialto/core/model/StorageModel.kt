@@ -19,7 +19,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonValue
 import tools.jackson.databind.JsonNode
 
-/** A column: a plain name, or a join to another table for a reference. */
+/** The column of a stored property: a plain name, or a join to another table for a reference. */
 sealed class ColumnRef {
     data class Plain(
         @get:JsonValue
@@ -32,7 +32,7 @@ sealed class ColumnRef {
         val key: String,
     ) : ColumnRef()
 
-    /** A join of two steps (P2.11): each step's [JoinStep.column] holds the storage key of a row of its table. */
+    /** A join of two steps (P2.11); each step's [JoinStep.column] holds the storage key of a row of its table. */
     data class JoinPath(
         @get:JsonProperty(Keys.JOIN)
         val steps: List<JoinStep>,
@@ -78,13 +78,20 @@ data class Computed(
     val count: String,
 )
 
-/** Deletion: `none`, `physical`, or soft deletion with a marker column. */
+/**
+ * How a stored type is deleted: `none`, `physical`, or soft deletion with a marker column.
+ *
+ * Any string other than `physical` reads as [None]; an object reads as [Soft].
+ */
 sealed class DeleteMode {
     data object None : DeleteMode()
 
     data object Physical : DeleteMode()
 
-    /** [by]: the column of the actor who deleted (P6.10). */
+    /**
+     * Soft deletion: [soft] is the marker column, [restore] allows a restore, and [by] is the column of the actor who
+     * deleted (P6.10).
+     */
     data class Soft(
         val soft: String,
         val restore: Boolean = false,
@@ -122,8 +129,10 @@ sealed class DeleteMode {
 }
 
 /**
- * An owned child: with [parentKey] the child holds the owner's key, with [ownerKey] a to-one owner holds the child's
- * (P4.4). A `list<T>` keeps its order in the position column [order] or sorts by [orderBy] (P4.13).
+ * The storage of an owned child (P4.4).
+ *
+ * With [parentKey] the child holds the owner's key; with [ownerKey] a to-one owner holds the child's key. A `list<T>`
+ * keeps its order in the position column [order] or sorts by [orderBy] (P4.13).
  */
 data class Child(
     val parentKey: String? = null,
@@ -133,15 +142,16 @@ data class Child(
     val ownerKey: String? = null,
     /** The integer column that holds the position of each element (P4.14). */
     val order: String? = null,
-    /** Entries `<property> asc|desc` of the element type (P4.15). */
+    /** The sort order as entries `<property> asc|desc` over properties of the element type (P4.15). */
     val orderBy: List<String> = emptyList(),
 )
 
 /**
- * A to-many reference in storage (P4.11): a link table holding the keys of owner and target, or,
- * without [table] and [targetKey], a read-only reference through the foreign key [ownerKey] in the
- * target's table (P4.12). A `list<T>` keeps its order in the position column [order] of the link
- * table or sorts by [orderBy] (P4.13).
+ * The storage of a to-many reference (P4.11).
+ *
+ * Usually a link [table] holding the keys of owner and target. Without [table] and [targetKey] it is a read-only
+ * reference through the foreign key [ownerKey] in the target's table (P4.12). A `list<T>` keeps its order in the
+ * position column [order] of the link table or sorts by [orderBy] (P4.13).
  */
 data class Link(
     val table: String? = null,
@@ -150,18 +160,19 @@ data class Link(
     val onDelete: String? = null,
     /** The integer column of the link table that holds the position of each element (P4.14). */
     val order: String? = null,
-    /** Entries `<property> asc|desc` of the element type (P4.15). */
+    /** The sort order as entries `<property> asc|desc` over properties of the element type (P4.15). */
     val orderBy: List<String> = emptyList(),
 ) {
-    /** Whether the reference is read-only: no link table to write (P4.12). */
+    /** Whether the reference is read-only because it has no link [table] to write (P4.12). */
     @get:JsonIgnore
     val readOnly: Boolean get() = table == null
 }
 
 /**
- * A visibility filter of a stored type (P6.11): every read and write of the type is limited to rows
- * whose [column] holds the value of [source], `tenant` (the verified tenant, S4.2) or `actor` (the
- * verified actor, S4.1).
+ * A visibility filter of a stored type (P6.11).
+ *
+ * Every read and write of the type is limited to rows whose [column] holds the value of [source]: `tenant` (the
+ * verified tenant, S4.2) or `actor` (the verified actor, S4.1).
  */
 data class ScopeEntry(
     val column: String,
@@ -180,8 +191,10 @@ data class UnionStorage(
 )
 
 /**
- * The storage of one type under `storage`, keyed by its name (persistence profile, P): the [table] in
- * the SQL source, the column of each property, and how children, links, versions, deletion and blobs are kept.
+ * The storage of one type under `storage`, keyed by the type's name (persistence profile, P).
+ *
+ * It names the [table] in the SQL source and the column of each property, and says how children, links, versions,
+ * deletion and blobs are kept.
  */
 data class Storage(
     val table: String,
@@ -198,7 +211,7 @@ data class Storage(
     val scope: List<ScopeEntry> = emptyList(),
     val retry: Retry? = null,
     val union: UnionStorage? = null,
-    /** Per binary property: the blob store that keeps it and the columns of its key and metadata (P7). */
+    /** Per binary property, the blob store that keeps it and the columns of its key and metadata (P7). */
     val blobs: Map<String, Blob> = emptyMap(),
     /** Lists of properties whose values are unique together (P3.6). */
     val unique: List<List<String>> = emptyList(),

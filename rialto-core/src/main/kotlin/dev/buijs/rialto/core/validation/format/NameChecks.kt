@@ -19,7 +19,11 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractChecks
 import dev.buijs.rialto.core.validation.Pointer
 
-/** No name is both a type and a shape (K1.3, `RIALTO-K005`): a reference to it would be ambiguous. */
+/**
+ * Checks that no name is both a type and a shape (K1.3, `RIALTO-K005`).
+ *
+ * A reference to such a name would be ambiguous. The finding points at the shape.
+ */
 internal object NameChecks : ContractChecks {
     override fun run(context: CheckContext) {
         val contract = context.contract

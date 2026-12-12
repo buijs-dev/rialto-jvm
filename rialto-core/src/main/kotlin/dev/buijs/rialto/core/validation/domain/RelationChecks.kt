@@ -25,13 +25,16 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The rules of `relation`:
- * - it is on a property whose type, or element type, is an entity or a union of entities, or, for `reference`, a
- *   value that is the identity type of exactly one entity (D3.9, `RIALTO-P049`);
- * - a value object owns nothing (D2.4, `RIALTO-P048`), and ownership has one owner type per entity, no cycle and no
- *   owned aggregate root ([OwnershipChecks]).
+ * Checks the rules of `relation`.
  *
- * Ownership is only judged on relations that pass the first rule.
+ * It reports:
+ * - a relation on a property whose type, or element type, is not an entity or a union of entities; `reference` is
+ *   also allowed on a value object that is the identity type of exactly one entity, but not on a collection of it
+ *   (D3.9, `RIALTO-P049`);
+ * - an owned relation on a property of a value object, which owns nothing (D2.4, `RIALTO-P048`).
+ *
+ * The remaining owned relations go to [OwnershipChecks], which checks one owner type per entity, no cycle and no owned
+ * aggregate root.
  */
 internal class RelationChecks(
     private val context: CheckContext,
@@ -46,7 +49,8 @@ internal class RelationChecks(
         val declaration: Property,
         val relation: Relation,
     ) {
-        val pointer: Pointer get() = Pointer.of(Keys.TYPES, owner, Keys.PROPERTIES, property, Keys.RELATION)
+        val pointer: Pointer
+            get() = Pointer.of(Keys.TYPES, owner, Keys.PROPERTIES, property, Keys.RELATION)
     }
 
     fun run() {
@@ -54,7 +58,7 @@ internal class RelationChecks(
         OwnershipChecks(context, owned).run()
     }
 
-    /** Every property with a relation, in the order of the contract. */
+    /** Returns every property with a relation, in the order of the contract. */
     private fun related(): List<Related> =
         contract.types.flatMap { (name, type) ->
             type.declared.mapNotNull { (property, declaration) ->
@@ -62,7 +66,11 @@ internal class RelationChecks(
             }
         }
 
-    /** What [related] owns; null for a reference, and for a relation that breaks a rule: that is reported. */
+    /**
+     * Returns what [related] owns, or null for a reference or a relation that breaks a rule.
+     *
+     * A broken rule is reported here.
+     */
     private fun owned(related: Related): Owned? {
         val expression = related.declaration.typeExpression
         val entities = entities(expression.single)
@@ -84,7 +92,7 @@ internal class RelationChecks(
         return Owned(related.owner, related.property, entities!!)
     }
 
-    /** D3.9: the relation of [related] is to no entity, union of entities or, for a reference, identity type. */
+    /** Reports that [related] is not an entity, a union of entities or, for a reference, an identity type (D3.9). */
     private fun relationType(related: Related) {
         val identity =
             if (related.relation == Relation.REFERENCE) ", or the identity type of exactly one entity" else ""
@@ -98,7 +106,7 @@ internal class RelationChecks(
         )
     }
 
-    /** D2.4: [related] is owned by a value object. */
+    /** Reports that [related] is owned by a value object (D2.4). */
     private fun valueOwner(related: Related) {
         context.error(
             code = Code.OWNERSHIP,
@@ -111,7 +119,11 @@ internal class RelationChecks(
         )
     }
 
-    /** The entities a property of [type] relates to: the entity, or each variant of a union of entities. */
+    /**
+     * Returns the entities a property of [type] relates to: the entity, or each variant of a union of entities.
+     *
+     * [type] is the type of one value, so the element of a collection. The result is null for any other type.
+     */
     private fun entities(type: TypeExpression): List<String>? =
         when (val declaration = types.declarationOf(type)) {
             is TypeDecl.Entity -> {
@@ -125,7 +137,7 @@ internal class RelationChecks(
             }
         }
 
-    /** The variants of a union of entities, or null when one is not an entity. */
+    /** Returns the variants of a union of entities, or null when one of them is not an entity. */
     private fun union(union: TypeDecl.Union): List<String>? =
         union.variants.values
             .toList()

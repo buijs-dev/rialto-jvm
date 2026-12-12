@@ -16,8 +16,10 @@ package dev.buijs.rialto.core.model
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * The `auth` section (auth profile, S): who issues tokens ([providers]), which clients sign in ([clients]), how
- * claims identify the caller ([claims]), and the [scopes] and [apiKeys] operations require.
+ * The `auth` section (auth profile, S).
+ *
+ * It says who issues tokens ([providers]), which clients sign in ([clients]), how claims identify the caller
+ * ([claims]), and which [scopes] and [apiKeys] operations require.
  */
 data class Auth(
     val providers: Map<String, Provider>,
@@ -29,7 +31,7 @@ data class Auth(
 
 data class Provider(
     val issuer: String,
-    /** Absent means jwt. */
+    /** How the provider's access tokens are verified; absent means [Verification.JWT]. */
     val verification: Verification? = null,
 )
 
@@ -42,7 +44,7 @@ enum class Verification {
     INTROSPECTION,
 }
 
-/** An API key of services: its OpenAPI apiKey scheme and the authored lookup (S6). */
+/** An API key that services sign in with: its OpenAPI `apiKey` scheme and the authored lookup (S6). */
 data class ApiKey(
     val scheme: String,
     val lookup: String,

@@ -24,9 +24,9 @@ import dev.buijs.rialto.core.model.UpdateStrategy
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The lifecycle capabilities of commands and operations. */
+/** Finds the lifecycle capabilities of commands, operations and entities. */
 internal fun lifecycleRequirements(contract: Contract): List<Requirement> =
-    capabilities("lifecycle") {
+    capabilities(Profiles.LIFECYCLE) {
         contract.shapes.forEach { (name, shape) -> command(Pointer.of(Keys.SHAPES, name), shape) }
         contract.operations.forEach { (name, operation) -> operation(Pointer.of(Keys.OPERATIONS, name), operation) }
         contract.types.forEach { (name, type) ->
@@ -76,13 +76,17 @@ private fun Found.operation(
     }
 }
 
-/** The transition an operation performs: by a rule, or of a delete from its states. */
+/**
+ * Adds the transition an operation performs.
+ *
+ * That is either a transition by a rule, or a delete that is allowed only from certain states (`from`).
+ */
 private fun Found.transition(
     at: Pointer,
     operation: Operation,
 ) {
     operation.transitionRef?.let { transition ->
-        add("transition", at / Keys.TRANSITION)
+        add(TRANSITION, at / Keys.TRANSITION)
         if (transition.select != null) {
             add("transition.select", at / Keys.TRANSITION)
         }
@@ -93,7 +97,7 @@ private fun Found.transition(
     }
 
     if (operation.from.isNotEmpty()) {
-        add("transition", at / Keys.FROM)
+        add(TRANSITION, at / Keys.FROM)
         add("transition.delete", at / Keys.FROM)
     }
 }
@@ -104,7 +108,7 @@ private fun Found.entity(
 ) {
     entity.transitions?.rules?.filterValues { it.sets.isNotEmpty() }?.keys?.forEach {
         val setsAt = at / Keys.TRANSITIONS / Keys.RULES / it / Keys.SETS
-        add("transition", setsAt)
+        add(TRANSITION, setsAt)
         add("transition.sets", setsAt)
     }
 
@@ -112,3 +116,6 @@ private fun Found.entity(
         add("immutable", at / Keys.PROPERTIES / it / Keys.IMMUTABLE)
     }
 }
+
+/** The capability of a transition: `lifecycle.transition`. */
+private const val TRANSITION = "transition"

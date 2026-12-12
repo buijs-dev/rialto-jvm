@@ -26,7 +26,7 @@ class RialtoPluginFunctionalTest {
 
     private val contracts = testContracts()
 
-    /** A project whose contract is [contract], a test contract copied with the support documents next to it. */
+    /** Writes a project whose contract is the test contract [contract]; all test contracts are copied into it. */
     private fun setup(contract: String) {
         contracts.copyRecursively(project.resolve("contracts"), overwrite = true)
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
@@ -132,6 +132,42 @@ class RialtoPluginFunctionalTest {
     }
 
     @Test
+    fun `a build without a contract fails with the settings that give one, not with a property of the task`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("build.gradle.kts").writeText("plugins { id(\"dev.buijs.rialto\") }\n")
+
+        listOf("rialtoValidate", "rialtoBundle", "rialtoSourcesUpdate").forEach { task ->
+            // when
+            val result = runner(task).buildAndFail()
+
+            // then
+            assertThat(result.output)
+                .contains("set rialto.contract, or rialto.exportSources")
+                .doesNotContain("property '")
+        }
+    }
+
+    @Test
+    fun `updates no sources offline, and none of an export without a base`() {
+        // given
+        setup("valid/minimal.yaml")
+
+        // expect
+        assertThat(runner("rialtoSourcesUpdate", "--offline").buildAndFail().output)
+            .contains("it cannot run with --offline")
+
+        // given
+        project.resolve("build.gradle.kts").writeText(
+            "plugins { id(\"dev.buijs.rialto\") }\nrialto { exportSources.from(\"src\") }\n",
+        )
+
+        // expect
+        assertThat(runner("rialtoSourcesUpdate", "--configuration-cache").build().output)
+            .contains("No remote sources to update: the export has no base contract (rialto.exportBase)")
+    }
+
+    @Test
     fun `validates a contract exported from annotated code, and is up to date the second time`() {
         // given
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
@@ -165,7 +201,42 @@ class RialtoPluginFunctionalTest {
     }
 
     @Test
-    fun `exports an empty contract from export sources without a Kotlin file, also with the configuration cache`() {
+    fun `validates a contract exported from annotated Java and Kotlin sources that name each other`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("src/main/java").mkdirs()
+        project.resolve("src/main/kotlin").mkdirs()
+        project.resolve("src/main/java/Thing.java").writeText(
+            "import dev.buijs.rialto.annotations.*;\nimport java.util.UUID;\n\n" +
+                "@Entity(aggregateRoot = true)\npublic record Thing(@Identity UUID id, Code code) {}\n",
+        )
+        project.resolve("src/main/kotlin/Code.kt").writeText(
+            "import dev.buijs.rialto.annotations.*\n\n@ValueObject\nvalue class Code(val value: String)\n",
+        )
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin", "src/main/java")
+            }
+            """.trimIndent(),
+        )
+
+        // when
+        val result = runner("rialtoValidate").build()
+
+        // then
+        assertThat(result.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText())
+            .contains("Thing:", "Code:", "wraps: string")
+    }
+
+    @Test
+    fun `exports an empty contract from sources without a Kotlin or Java file, also with the configuration cache`() {
         // given
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
         project.resolve("src/main/kotlin").mkdirs()
