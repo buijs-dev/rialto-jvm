@@ -161,6 +161,42 @@ class RialtoLockTest {
     }
 
     @Test
+    fun `a replace writes the content without reading the lock, and removes a lock without sources`() {
+        // given
+        file.writeText("sources: [unreadable")
+        val content = RialtoLock.Content(mapOf("https://a" to A))
+
+        // when
+        lock.replace(content)
+
+        // then
+        assertThat(lock.read()).isEqualTo(content)
+
+        // when
+        lock.replace(RialtoLock.Content())
+
+        // then
+        assertThat(file.exists()).isFalse()
+
+        // when
+        lock.replace(RialtoLock.Content())
+
+        // then
+        assertThat(file.exists()).isFalse()
+    }
+
+    @Test
+    fun `a replace refuses a lock that is a directory`() {
+        // given
+        file.createDirectories()
+
+        // expect
+        assertThatThrownBy { lock.replace(RialtoLock.Content(mapOf("https://a" to A))) }
+            .isInstanceOf(RialtoLock.Unreadable::class.java)
+            .hasMessageContaining("it is a directory")
+    }
+
+    @Test
     fun `the text of a lock is the same bytes for the same content`() {
         // given
         val expected =

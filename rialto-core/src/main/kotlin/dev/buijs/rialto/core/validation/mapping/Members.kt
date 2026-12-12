@@ -13,7 +13,6 @@
 
 package dev.buijs.rialto.core.validation.mapping
 
-import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
 import dev.buijs.rialto.core.validation.ContractTypes
@@ -77,7 +76,8 @@ internal class MemberLookup(
     /**
      * The values of the external schema at the path [name]: closed for a string schema with `enum`, open for one
      * without, null for a schema of any other type. The null in the `enum` of a nullable schema is no member, and
-     * without `type` an `enum` of strings only makes it a string schema as well.
+     * without `type` an `enum` of strings only makes it a string schema as well. A schema composed of several has
+     * the type and the members all of them admit (M2.8), see [ExternalSchema].
      */
     private fun external(
         side: MappingSide.External,
@@ -85,20 +85,18 @@ internal class MemberLookup(
     ): Members? {
         val schema = side.at(name) ?: return null
         val label = "values of ${side.reference}/$name"
-        val text = JSON_STRING in side.schema.typesOf(schema)
-        val values = schema.path(ENUM).values().filterNot { it.isNull }
-        val strings = values.filter { it.isString }.map { it.asString() }
-        val untyped = !schema.has(Keys.TYPE) && strings.size == values.size
+        val text = JSON_STRING in schema.types.orEmpty()
+        val values = schema.enum?.filterNot { it.isNull }
+        val strings = values.orEmpty().filter { it.isString }.map { it.asString() }
+        val untyped = schema.types == null && strings.size == values?.size
         return when {
-            !schema.has(ENUM) -> Members(closed = false, members = emptyList(), label = label).takeIf { text }
+            values == null -> Members(closed = false, members = emptyList(), label = label).takeIf { text }
             text || untyped -> Members(closed = true, members = strings, label = label)
             else -> null
         }
     }
 
     private companion object {
-        const val ENUM = "enum"
-
         /** The JSON Schema type of a string. */
         const val JSON_STRING = "string"
     }

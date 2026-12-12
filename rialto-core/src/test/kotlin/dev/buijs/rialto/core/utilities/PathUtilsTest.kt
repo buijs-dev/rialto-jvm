@@ -48,4 +48,19 @@ class PathUtilsTest {
         assertThat(relativePath(Path.of("x"), Path.of("x/y/z.yaml"))).isEqualTo("y/z.yaml")
         assertThat(relativePath(Path.of("x"), Path.of("x/y/z.yaml").toAbsolutePath())).isEqualTo("y/z.yaml")
     }
+
+    @Test
+    fun `a relocated path names the same file from the new directory`() {
+        // expect
+        assertThat(relocatedPath("c/d.yaml", Path.of("/a/b"), Path.of("/a/out"))).isEqualTo("../b/c/d.yaml")
+        assertThat(relocatedPath("../d.yaml", Path.of("/a/b"), Path.of("/a"))).isEqualTo("d.yaml")
+    }
+
+    @Test
+    fun `a relocated pattern moves only the directory before its first star`() {
+        // expect
+        assertThat(relocatedPath("db/*.sql", Path.of("/a/b"), Path.of("/a/out"))).isEqualTo("../b/db/*.sql")
+        assertThat(relocatedPath("db/**/v*/x.sql", Path.of("/a"), Path.of("/a/b"))).isEqualTo("../db/**/v*/x.sql")
+        assertThat(relocatedPath("*.sql", Path.of("/a/b"), Path.of("/a/b"))).isEqualTo("*.sql")
+    }
 }

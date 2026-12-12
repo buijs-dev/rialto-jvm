@@ -229,7 +229,7 @@ class ContractValidatorTest {
                 .associate { it.groupValues[1] to it.groupValues[2].split(",").map(String::trim) }
 
         // when
-        val codes = Code.entries
+        val codes = Code.entries.filter { it.standard }
 
         // then
         assertThat(codes.map { it.id }).containsExactlyElementsOf(table.keys)
@@ -267,6 +267,32 @@ class ContractValidatorTest {
         // then
         assertThat(reread.diagnostics).isEmpty()
         assertThat(reread.valueOrFail().contract).isEqualTo(original)
+    }
+
+    @Test
+    fun `the document of a contract writes as the contract does, and a document keeps every key it holds`(
+        @org.junit.jupiter.api.io.TempDir
+        work: Path,
+    ) {
+        // given: an extension key in a type, which the model does not hold
+        val contract = ContractValidator.validate(shipment.resolve("shipment.rialto.yaml")).valueOrFail().contract
+        val fromModel = work.resolve("model/shipment.rialto.yaml")
+        val fromDocument = work.resolve("document/shipment.rialto.yaml")
+        val document = ContractWriter.document(contract)
+        val type = document.path("types").properties().first()
+        (type.value as tools.jackson.databind.node.ObjectNode).put("x-acme-table", "t")
+
+        // when
+        ContractWriter.write(contract, fromModel)
+        ContractWriter.write(ContractWriter.document(contract), fromDocument)
+        val before = fromDocument.readText()
+        ContractWriter.write(document, fromDocument)
+
+        // then
+        assertThat(before).isEqualTo(fromModel.readText())
+        assertThat(fromDocument.readText().lines().filterNot { "x-acme-table: t" in it })
+            .containsExactlyElementsOf(before.lines())
+        assertThat(fromDocument.readText()).contains("  ${type.key}:\n", "x-acme-table: t")
     }
 
     @Test
@@ -390,5 +416,38 @@ class ContractValidatorTest {
         assertThat(inList).contains("does not fit the contract model at /mappings/0")
         assertThat(atTop)
             .startsWith("the contract passes the JSON Schema but does not fit the contract model at /rialto: ")
+    }
+
+    @Test
+    fun `reading the model judges the structure alone, not the references`() {
+        // given: an unknown type (K004), which validate reports and readModel leaves to a later validation
+        val incomplete =
+            contractFile(
+                name = "incomplete",
+                sections = "types: {Thing: {kind: value, properties: {a: {type: Nope}}}}\n",
+            )
+        val unstructured = contractFile(name = "unstructured", sections = "types: {Money: {kind: money}}\n")
+
+        // when
+        val read = ContractValidator.readModel(incomplete)
+        val invalid = ContractValidator.readModel(unstructured)
+        val missing = ContractValidator.readModel(work.resolve("missing.rialto.yaml"))
+
+        // then
+        assertThat(ContractValidator.validate(incomplete).diagnostics.map { it.code })
+            .containsExactly(Code.UNRESOLVED_REFERENCE)
+        val structured = read.valueOrFail()
+        assertThat(structured.contract.types.keys).containsExactly("Thing")
+        val kind = structured.document.root.at("/types/Thing/kind")
+        assertThat(kind.asString()).isEqualTo("value")
+        assertThat(invalid).isInstanceOf(Outcome.Nok::class.java)
+        assertThat(invalid.diagnostics.map { it.code }.distinct()).containsExactly(Code.SCHEMA)
+        assertThat(missing).isInstanceOf(Outcome.Nok::class.java)
+        assertThat(
+            missing.diagnostics.map {
+                it.location.file.fileName
+                    .toString()
+            },
+        ).containsExactly("missing.rialto.yaml")
     }
 }

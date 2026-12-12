@@ -97,9 +97,8 @@ internal class PresenceChecks(
                 property.type == TypeExpression.Scalar.BOOLEAN && !property.nullable
             }
             is MappingSide.External -> {
-                // As written, before resolving strips the null of a nullable reference.
                 val schema = target.schema.properties.getValue(name)
-                target.schema.typesOf(schema) == setOf(JSON_BOOLEAN) && !target.schema.nullable(schema)
+                schema.types == setOf(JSON_BOOLEAN) && !schema.nullable
             }
         }
 

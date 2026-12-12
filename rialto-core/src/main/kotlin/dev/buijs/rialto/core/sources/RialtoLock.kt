@@ -122,6 +122,25 @@ class RialtoLock(
             after
         }
 
+    /**
+     * Replaces what the lock holds with [content], without reading it first: also a lock that cannot be read is
+     * replaced. Without sources, the lock is removed. No other writer runs in between; throws when the lock cannot
+     * be written or removed.
+     */
+    fun replace(content: Content) {
+        FileLocks.exclusive(file, RialtoCache.locks(), timeout) {
+            if (Files.isDirectory(file)) {
+                throw Unreadable("it is a directory")
+            }
+
+            if (content.sources.isEmpty()) {
+                Files.deleteIfExists(file)
+            } else {
+                file.writeAtomically(text(contract, content).toByteArray())
+            }
+        }
+    }
+
     /** The result of [merge]. */
     internal sealed interface Merge {
         /** The lock holds the change. */

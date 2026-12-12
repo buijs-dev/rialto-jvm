@@ -28,6 +28,7 @@ import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.codePointOrder
 import dev.buijs.rialto.core.utilities.relativePath
+import dev.buijs.rialto.core.utilities.relocatedPath
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
@@ -193,7 +194,7 @@ object ContractFiles {
         bundled.path(Keys.SOURCES).forEach { source ->
             val path = source.path(Keys.PATH).asString()
             if (!RemoteSources.isRemote(path)) {
-                (source as ObjectNode).put(Keys.PATH, relativePath(target, from.resolve(path)))
+                (source as ObjectNode).put(Keys.PATH, relocatedPath(path, from, target))
             }
         }
 

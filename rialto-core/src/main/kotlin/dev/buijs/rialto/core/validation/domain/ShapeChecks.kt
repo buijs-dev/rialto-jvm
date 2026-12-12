@@ -41,11 +41,11 @@ internal class ShapeChecks(
 
     fun run() {
         contract.shapes.forEach { (name, shape) ->
-            val source = types.propertiesOf(shape.source).orEmpty()
+            val source = types.knownPropertiesOf(shape.source)
             shape.properties.forEach { (property, declaration) ->
-                // A shape of an enum has no properties to narrow; its own were reported as references.
-                val sourceProperty = source[property] ?: return@forEach
-                constraints(sourceProperty, declaration, Pointer.of(Keys.SHAPES, name, Keys.PROPERTIES, property))
+                // The checks of the format resolved each property of a shape on its source (K1.2).
+                val at = Pointer.of(Keys.SHAPES, name, Keys.PROPERTIES, property)
+                constraints(source.getValue(property), declaration, at)
             }
 
             if (shape.command == Command.CREATE) {

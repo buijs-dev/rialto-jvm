@@ -67,6 +67,11 @@ class PropertyPathChecksTest {
                 // The list form is located by index.
                 ref("/types/ShipmentSummary/properties/0", "nope"),
                 ref("/shapes/CountShipments/properties/nope", mapOf("role" to "caller")),
+                // A union of value objects shares no identity, and an enum has no properties: none to take.
+                ref("/types/Nope", projection("Recipient", "n" to "name"), "/types/Nope/properties/n"),
+                ref("/shapes/Nope", shape("Recipient", "name"), "/shapes/Nope/properties/name"),
+                ref("/types/Nope", projection("Priority", "n" to "name"), "/types/Nope/properties/n"),
+                ref("/shapes/Nope", shape("Priority", "name"), "/shapes/Nope/properties/name"),
             )
 
         private val VALID =
@@ -74,8 +79,8 @@ class PropertyPathChecksTest {
                 mapOf("/shapes/Nope" to shape("HandlingUnit", "id")),
                 mapOf("/types/Nope" to projection("ShipmentCity", "c" to "city")),
                 mapOf("/types/Nope" to projection("Shipment", "q" to "lines.quantity", "t" to "tags.name")),
-                // A union of value objects has no shared identity: it has no paths to check.
-                mapOf("/types/Nope" to projection("Recipient", "n" to "name")),
+                // A shape that takes no property of an enum has none to resolve.
+                mapOf("/shapes/Nope" to mapOf("source" to "Priority", "properties" to emptyMap<String, Any>())),
             )
 
         /** A projection of [source] with [paths], by property name. */
