@@ -46,7 +46,8 @@ jobs:
         run: |
           if git ls-remote --exit-code --heads https://github.com/buijs-dev/rialto-spec.git "refs/heads/$BRANCH" > /dev/null; then
             echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-            echo "gradle-args=-Prialto.spec=$GITHUB_WORKSPACE/rialto-spec" >> "$GITHUB_OUTPUT"
+            # Relative to rialto-jvm: an absolute path on Windows (D:\a\...) loses its backslashes to bash in the build step.
+            echo "gradle-args=-Prialto.spec=../rialto-spec" >> "$GITHUB_OUTPUT"
           else
             echo "ref=develop" >> "$GITHUB_OUTPUT"
             echo "gradle-args=" >> "$GITHUB_OUTPUT"
