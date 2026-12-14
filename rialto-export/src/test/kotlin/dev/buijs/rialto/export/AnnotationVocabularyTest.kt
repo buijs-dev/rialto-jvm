@@ -98,6 +98,7 @@ class AnnotationVocabularyTest {
     private fun section(): String =
         SPEC
             .readText()
+            .replace("\r\n", "\n")
             .substringAfter("\n## Vocabulary\n")
             .substringBefore("\n## ")
 

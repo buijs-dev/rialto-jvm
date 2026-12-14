@@ -9,7 +9,8 @@ name: CI
 # The convention plugins (dev.buijs.conventions.settings, dev.buijs.kotlin-style) come from the snapshots on Repsy.
 # Rialto supports Linux, macOS and Windows: the build and its tests also run on Windows, where paths, file locks and
 # line ends differ. The conformance run, which tests no platform code of its own, runs on Linux only, and so does the
-# coverage check: some lines, such as those for POSIX rights, run on Linux and macOS only.
+# coverage check: some lines, such as those for POSIX rights, run on Linux and macOS only. Windows skips the HTML
+# coverage report too: JaCoCo's parallel HTML reports share a jar there and fail on it with "Stream closed".
 on:
   push:
     branches: [ main, develop ]
@@ -67,7 +68,7 @@ jobs:
 
       - name: Build and test
         working-directory: rialto-jvm
-        run: ./gradlew check kotlinStyleCheck :rialto-cli:installDist ${{ steps.spec.outputs.gradle-args }} ${{ runner.os == 'Windows' && '-x koverVerify' || '' }} --continue --stacktrace
+        run: ./gradlew check kotlinStyleCheck :rialto-cli:installDist ${{ steps.spec.outputs.gradle-args }} ${{ runner.os == 'Windows' && '-x koverVerify -x koverHtmlReport' || '' }} --continue --stacktrace
 
       - name: Conformance
         if: runner.os == 'Linux'
