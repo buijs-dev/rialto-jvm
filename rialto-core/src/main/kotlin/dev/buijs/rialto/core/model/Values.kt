@@ -14,14 +14,14 @@
 package dev.buijs.rialto.core.model
 
 /**
- * The values a contract document can hold, as the JSON Schema of the specification names them in an `enum` or
- * `const`: one constant per spelling.
+ * The fixed words a contract document can hold as values, one constant per spelling.
  *
- * Where [Keys] are the names of the document, these are the words written after them: the `kind` of a type, the
- * `role` of a shape property, the members of each enum of the model. The model spells them out to bind an enum
- * constant to its word, or to tell a variant written as a word from one written as a mapping. A value that is
- * misspelled there is not a compile error: the contract fails to read, or reads as the wrong variant. Keeping them
- * in one place, and testing each against the schema, turns that into a failing test.
+ * They are the words the JSON Schema of the specification names in an `enum` or `const`. Where [Keys] are the names of
+ * the document, these are the words written after them: the `kind` of a type, the `role` of a shape property, the
+ * members of each enum of the model. The model spells them out to bind an enum constant to its word, or to tell a
+ * variant written as a word from one written as a mapping. A value that is misspelled there is not a compile error: the
+ * contract fails to read, or reads as the wrong variant. Keeping them in one place, and testing each against the
+ * schema, turns that into a failing test.
  *
  * A value has one constant however often the format uses the word: [ACTOR] is a role, the `by` of a subject, a
  * value a transition sets and the source of a scope.

@@ -18,9 +18,9 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Operation
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The REST capabilities: models on both ends, a client or a server adapter, and preconditions. */
+/** Finds the REST capabilities: models, client and server adapters, binaries, preconditions and conditional reads. */
 internal fun restRequirements(contract: Contract): List<Requirement> =
-    capabilities("rest") {
+    capabilities(Profiles.REST) {
         contract.operations.forEach { (name, operation) ->
             operation(contract, Pointer.of(Keys.OPERATIONS, name), operation)
         }
@@ -44,7 +44,7 @@ private fun Found.operation(
     }
 }
 
-/** The REST binding of an operation: a model, an adapter on each side, and the binary it carries. */
+/** Adds the REST binding of an operation: a model, an adapter on each side, and any binary it carries. */
 private fun Found.binding(
     contract: Contract,
     at: Pointer,

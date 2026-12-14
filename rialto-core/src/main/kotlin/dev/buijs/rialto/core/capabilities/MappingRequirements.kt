@@ -24,9 +24,9 @@ import dev.buijs.rialto.core.model.UpdateStrategy
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The mapping capabilities: of each entry, and of the properties of its contract sides. */
+/** Finds the mapping capabilities of each mapping entry and of the properties of its contract sides. */
 internal fun mappingRequirements(contract: Contract): List<Requirement> =
-    capabilities("mapping") {
+    capabilities(Profiles.MAPPING) {
         contract.mappings.forEachIndexed { index, mapping ->
             entry(contract, Pointer.of(Keys.MAPPINGS, index), mapping)
         }
@@ -42,7 +42,7 @@ private fun Found.entry(
     }
 
     if (mapping.variants.isNotEmpty()) {
-        add("union", at / Keys.VARIANTS)
+        add(UNION, at / Keys.VARIANTS)
     }
 
     properties(at / Keys.PROPERTIES, mapping)
@@ -82,7 +82,7 @@ private fun Found.property(
     input(at, property)
 }
 
-/** What an entry declares about its input: the duplicates of a set, and a presence flag. */
+/** Adds what a property entry declares about its input: how a set treats duplicates, and a presence flag. */
 private fun Found.input(
     at: Pointer,
     property: PropertyMapping,
@@ -98,7 +98,11 @@ private fun Found.input(
     }
 }
 
-/** The capabilities of the contract side [name] of a mapping: of its properties, and of the type or shape itself. */
+/**
+ * Adds the capabilities of the contract side [name] of a mapping: of its properties and of the type or shape itself.
+ *
+ * Sides that name an external schema (with a `#`) are not passed here.
+ */
 private fun Found.side(
     contract: Contract,
     at: Pointer,
@@ -117,11 +121,16 @@ private fun Found.side(
     }
 
     if (contract.types[name] is TypeDecl.Union) {
-        add("union", at)
+        add(UNION, at)
     }
 }
 
-/** The mapping capabilities the type of [property] needs. */
+/**
+ * Returns the mapping capabilities the type of [property] needs.
+ *
+ * A list needs `collection`; a set or a map needs `collection` and `collection.set`. Each named type adds the
+ * capability of its kind; an unparsable type needs nothing.
+ */
 private fun typeCapabilities(
     contract: Contract,
     property: Property,
@@ -139,10 +148,13 @@ private fun typeCapabilities(
             is TypeDecl.Enum -> found += "enum"
             is TypeDecl.Value -> found += if (type.wraps != null) "wrapper" else "nested"
             is TypeDecl.Entity -> found += "nested"
-            is TypeDecl.Union -> found += "union"
+            is TypeDecl.Union -> found += UNION
             else -> Unit
         }
     }
 
     return found
 }
+
+/** The capability of a union: `mapping.union`. */
+private const val UNION = "union"

@@ -21,9 +21,12 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks that the properties a projection or shape takes exist on its source (K1.2, `RIALTO-K004`). Unlike a
- * name, a property path can only be resolved through the source's own properties, so these use [ContractTypes].
- * A source that does not exist was reported as a reference; its properties are not checked.
+ * Checks that the properties a projection or shape takes exist on its source (K1.2, `RIALTO-K004`).
+ *
+ * Unlike a name, a property path can only be resolved through the source's own properties, so these checks use
+ * [ContractTypes]. A source that does not exist was reported as a reference, and its properties are not checked. A
+ * source without properties (an enum, or a union of value objects) has none to take, so each one asked of it is
+ * reported.
  */
 internal class PropertyPathChecks(
     private val context: CheckContext,
@@ -32,8 +35,10 @@ internal class PropertyPathChecks(
     private val lookup = ContractTypes(contract)
 
     /**
-     * Each path of a projection resolves on its source; the list form is located by index, the map form by name. A
-     * projection whose sources lead back to itself has no properties at all (K1.2).
+     * Checks that each path of each projection resolves on its source.
+     *
+     * A finding for the list form is located by index, for the map form by name. A projection whose sources lead back
+     * to itself is reported once, and its paths are not checked (K1.2).
      */
     fun projections() {
         contract.types.forEach { (name, type) ->
@@ -61,7 +66,7 @@ internal class PropertyPathChecks(
         }
     }
 
-    /** Each path of [type] resolves on its source. */
+    /** Checks that each path of [type] resolves on its source. */
     private fun paths(
         at: Pointer,
         type: TypeDecl.Projection,
@@ -77,7 +82,7 @@ internal class PropertyPathChecks(
         }
     }
 
-    /** Each property of a shape is a property of the type it shapes. */
+    /** Checks that each property of each shape is a property of its source. */
     fun shapes() {
         contract.shapes.forEach { (name, shape) ->
             val sourceProperties = lookup.propertiesOf(shape.source) ?: return@forEach

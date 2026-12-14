@@ -22,11 +22,17 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Link
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.model.UnionStorage
 import dev.buijs.rialto.core.validation.Pointer
 
+private const val PARENT_KEY = "parentKey"
+
 /**
- * The references of the `storage` section: each storage belongs to a declared type, and its table and every
- * column it names exist in the SQL source.
+ * Returns the references of the `storage` section.
+ *
+ * Each storage, and each variant of a union in it, must be named after a declared type, and its table and every
+ * column it names must exist in the SQL source: plain and joined columns, the keys and order of children and links,
+ * the version, soft-delete and storage-key columns, and the columns of blobs.
  */
 internal fun Contract.storageReferences(): List<Reference> =
     collectReferences {
@@ -52,13 +58,20 @@ internal fun Contract.storageReferences(): List<Reference> =
             softDelete(table, storage.delete, at / Keys.DELETE)
             column(table, storage.storageKey, at / Keys.STORAGE_KEY)
 
+            storage.union?.let { union(it, at / Keys.UNION) }
+
             storage.blobs.forEach { (property, blob) ->
                 blob(table, blob, at / Keys.BLOBS / property)
             }
         }
     }
 
-/** A column of [table], directly or through one or more joins. */
+/**
+ * Adds the columns a property's [column] names in [table], directly or through one or more joins.
+ *
+ * For a join, the join column is one of [table] and the key one of the joined table; along a join path, each step's
+ * column is one of the table before it and the key one of the last table.
+ */
 private fun ReferenceCollector.columnRef(
     table: String,
     column: ColumnRef,
@@ -86,8 +99,10 @@ private fun ReferenceCollector.columnRef(
 }
 
 /**
- * An owned child: the key the owner holds is a column of the owner's [table], the position one of the
- * [childTable] (P4.13).
+ * Adds the columns of an owned child (P4.4, P4.13).
+ *
+ * The key the owner holds is a column of the owner's [table]; the parent key and the position are columns of the
+ * [childTable], and are skipped when the child's type has no storage.
  */
 private fun ReferenceCollector.child(
     table: String,
@@ -97,11 +112,27 @@ private fun ReferenceCollector.child(
 ) {
     column(table, child.ownerKey, at / Keys.OWNER_KEY)
     if (childTable != null) {
+        column(childTable, child.parentKey, at / PARENT_KEY)
         column(childTable, child.order, at / Keys.ORDER)
     }
 }
 
-/** A to-many reference: through a link table, or read-only through a foreign key in the [targetTable]. */
+/** Adds each variant of [union] with a table of its own as a type, and its table (K1.13). */
+private fun ReferenceCollector.union(
+    union: UnionStorage,
+    at: Pointer,
+) = union.variants.forEach { (variant, stored) ->
+    val stands = at / Keys.VARIANTS / variant
+    type(variant, stands)
+    table(stored.getValue(Keys.TABLE), stands / Keys.TABLE)
+}
+
+/**
+ * Adds the table and columns of a to-many reference.
+ *
+ * With a link table, the owner key, target key and position are columns of that table (P4.13). Without one the link
+ * is read-only and its owner key is a foreign key in the [targetTable] (P4.11), skipped when the target is not stored.
+ */
 private fun ReferenceCollector.link(
     link: Link,
     targetTable: String?,
@@ -124,7 +155,7 @@ private fun ReferenceCollector.link(
     column(linkTable, link.order, at / Keys.ORDER)
 }
 
-/** The soft-delete marker and the column of who deleted are columns of the table (P6.1, P6.10). */
+/** Adds the soft-delete marker and the column of who deleted, as columns of [table] (P6.1, P6.10). */
 private fun ReferenceCollector.softDelete(
     table: String,
     delete: DeleteMode?,
@@ -136,7 +167,7 @@ private fun ReferenceCollector.softDelete(
     }
 }
 
-/** The key and metadata of a blob are columns of the table (P7.1). */
+/** Adds the key and metadata columns of a blob, as columns of [table] (P7.1). */
 private fun ReferenceCollector.blob(
     table: String,
     blob: Blob,
@@ -148,12 +179,16 @@ private fun ReferenceCollector.blob(
     column(table, blob.sha256, at / Keys.SHA256)
 }
 
-/** The table of the type [property] of [owner] refers to, when that type is stored. */
+/**
+ * Returns the table of the type that [property] of the entity [owner] refers to, or null when that type is not stored.
+ *
+ * For a collection this is the type of one element or map value, so for `map<Size, Line>` the table of `Line`.
+ */
 private fun Contract.targetTableOf(
     owner: String,
     property: String,
 ): String? {
     val type = (types[owner] as? TypeDecl.Entity)?.properties?.get(property)?.type ?: return null
-    val target = TypeExpression.parse(type)?.names()?.firstOrNull() ?: return null
-    return storage[target]?.table
+    val target = TypeExpression.parse(type)?.single as? TypeExpression.Named ?: return null
+    return storage[target.name]?.table
 }

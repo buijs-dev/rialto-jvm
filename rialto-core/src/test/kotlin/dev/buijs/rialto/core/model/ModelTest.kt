@@ -23,8 +23,9 @@ import org.junit.jupiter.params.provider.CsvSource
 import tools.jackson.module.kotlin.treeToValue
 
 /**
- * The model read from and written to its document forms, and the derived values the checks of the profiles read:
- * every element that is written in two forms (a name or an object, a string or a list) reads both and writes the
+ * Tests reading and writing the model, and the derived values the checks of the profiles read.
+ *
+ * Every element that can be written in two forms (a name or an object, a string or a list) reads both and writes the
  * form it was read in.
  */
 class ModelTest {

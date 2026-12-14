@@ -17,9 +17,9 @@ import dev.buijs.rialto.core.model.SourceKind
 import tools.jackson.databind.JsonNode
 
 /**
- * The dialect of the schemas in a source, as far as a tool needs it: which JSON Schema documents it reads (K1.14),
- * and whether the keywords next to a `$ref` count (M2.8).
+ * The JSON Schema dialect of the schemas in a source, as far as a tool needs it.
  *
+ * It tells which JSON Schema documents a tool reads (K1.14), and whether the keywords next to a `$ref` count (M2.8).
  * A `jsonschema` source names its dialect with `$schema` at its root: draft-07, 2019-09 or 2020-12, and 2020-12
  * without one, as in OpenAPI 3.1. Up to draft-07, and so in OpenAPI 3.0, a `$ref` replaces the schema it is in: the
  * keywords next to it do not count.
@@ -33,17 +33,21 @@ enum class SchemaDialect {
     UNSUPPORTED,
     ;
 
-    /** Whether the keywords next to a `$ref` count, as they do from 2019-09 on. */
+    /** Whether the keywords next to a `$ref` count, as they do from 2019-09 on; also true for [UNSUPPORTED]. */
     val refSiblingsCount: Boolean get() = this != DRAFT_07
 
     companion object {
         /** The keyword at the root of a JSON Schema document that names its dialect. */
         internal const val SCHEMA = $$"$schema"
 
-        /** `http` or `https`, with or without an empty fragment (K1.14). */
+        /** The `$schema` URIs of the supported dialects: `http` or `https`, with or without empty fragment (K1.14). */
         private val URI = Regex("""https?://json-schema\.org/(draft-07|draft/2019-09|draft/2020-12)/schema#?""")
 
-        /** The dialect a `$schema` of [value] names; [DRAFT_2020_12] without one. */
+        /**
+         * Returns the dialect a `$schema` of [value] names; [DRAFT_2020_12] when there is no `$schema`.
+         *
+         * A value that is not a string, including an explicit `null`, is [UNSUPPORTED].
+         */
         fun named(value: JsonNode?): SchemaDialect {
             if (value == null) {
                 return DRAFT_2020_12
@@ -59,9 +63,10 @@ enum class SchemaDialect {
         }
 
         /**
-         * The dialect of the schemas in a document of [kind] with [root]: a JSON Schema document names its own,
-         * OpenAPI 3.0 and AsyncAPI are read as draft-07, where the keywords next to a `$ref` do not count (M2.8), and
-         * later OpenAPI is 2020-12.
+         * Returns the dialect of the schemas in a document of [kind] with [root].
+         *
+         * A JSON Schema document names its own. OpenAPI 3.0 and AsyncAPI are read as draft-07, where the keywords next
+         * to a `$ref` do not count (M2.8); later OpenAPI, and any other kind, is 2020-12.
          */
         fun of(
             kind: SourceKind,

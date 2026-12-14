@@ -20,9 +20,11 @@ of the specification; this document is about the code. Remote sources have their
 | `SourceLoader` | Loads one source at a time and reports `RIALTO-S001`; private to `Sources.kt` |
 | `migrations(base, path)` | The files a migrations path matches, in version order |
 | `SqlSchema`, `SqlTable`, `SqlColumn` | A reader of DDL, and the tables and columns it gives |
+| `SqlLexer`, `SqlDialect` | Cut SQL into statements and tokens; and the settings in which dialects differ, for PostgreSQL only so far |
 | `SchemaDialect` | The dialect of the schemas in a source: draft-07, 2019-09 or 2020-12, and whether the keywords next to a `$ref` count (K1.14, M2.8) |
 | `SchemaRefs` | The `$ref` a tool follows, a JSON Pointer within the same document, and what it rejects in the parts a reference reaches (K1.12) |
 | `LocatedDocument` (`core.document`) | Reads an OpenAPI, AsyncAPI or JSON Schema document as a tree with the position of every element |
+| `YamlAliases` (`core.document`) | The aliases of a YAML source, each read as the node of its anchor |
 | `Glob` (`core.utilities`) | The path patterns of `include` and of migrations |
 | `FormatChecks` (`core.validation`) | Checks every reference of the contract, section by section |
 | `Reference`, `ReferenceCollector`, `SourceUse` (`core.validation.format`) | A reference and where it stands, with the kinds of source its key accepts; the `*References()` functions build them per section |
@@ -34,23 +36,24 @@ A run goes through the steps of `ContractValidator.validate`; sources are step 5
 ```text
 ContractValidator.validate
   ├─ 1–4. read, version, JSON Schema, model    any error stops here
-  ├─ 5. Sources.load(contract, document, remote)
+  ├─ 5. Sources.open(contract, document, remote)
   │    └─ per entry under sources, in order: SourceLoader.load(name, source)
   │         ├─ sql and '*' in path          → loadMigrations: migrations(...), SqlSchema.read
   │         │    └─ no file                 → S001 "matches no migration"
   │         ├─ "://" in path                → RemoteSession.resolve (S003, S004, S005)
   │         ├─ otherwise                    → the path relative to the contract
   │         ├─ file does not exist          → S001 "not found"
-  │         ├─ sql                          → SqlSchema.read(file text)
+  │         ├─ sql                          → SqlSchema.read(file)
   │         ├─ openapi, asyncapi, jsonschema → LocatedDocument.read(file)
   │         └─ exception while reading      → S001 "cannot be read"
-  │    └─ session.finish()                  the lock, see remote sources
+  │    └─ session.checkLock()               an unreadable lock (K010), see remote sources
   └─ 6. FormatChecks: ReferenceChecks.check(Reference.External) for every reference
        └─ sources.resolve(reference, declared)
             ├─ UnknownSource                → K004 "Unknown source …"
             ├─ Missing                      → S002 "'<location>' does not exist in <file>"
             ├─ Resolved                     → the kind of the source (S007), then the `$ref` it reaches (S006, S002)
             └─ Unloaded                     → nothing
+  └─ 8. opened.finish(failed)               the lock, after every check, see remote sources
 ```
 
 Loading never fails as a whole. A source that cannot be read is missing from `Sources.loaded` and is a finding in
@@ -67,14 +70,22 @@ reference into a source that did not load resolves to `Unloaded`, which is not r
 - **A document source** is read by `LocatedDocument.read`: as JSON when the file name ends in `.json`, otherwise as
   YAML. A remote source is read from its cached copy, which keeps the file name of the URL (`sha256/<hash>/<name>`),
   so the same rule applies. The text must be one document and a mapping, without a key used twice; anything else
-  throws and is `S001` "cannot be read" with the message of the exception. An empty file is an empty mapping.
+  throws and is `S001` "cannot be read" with the message of the exception. An empty file is an empty mapping. YAML is
+  read up to 64 MiB (`ContractMapper.yamlSettings`).
+- **An alias** in a YAML source is the node of the last anchor of its name before it, and is located at the alias.
+  `<<` is an ordinary key, as YAML 1.2 has no merge keys. An alias without an anchor, one in the node it stands for,
+  and aliases that together repeat more than 1,000,000 elements are `S001`: a few lines of aliases can stand for more
+  elements than fit in memory. Jackson does not give the anchor of a scalar, so `YamlAliases` reads the anchors from
+  the events of snakeyaml-engine, and only when the text has an `&`.
 - **A `jsonschema` source** is a document source. `SchemaDialect.of(kind, root)` gives the dialect of its schemas
   from `$schema` at the root, 2020-12 without one; OpenAPI 3.0 and AsyncAPI are read as draft-07, later OpenAPI as
   2020-12. A `$schema` the tool does not read is `RIALTO-S008` at the `path` of the source (`DialectChecks`), with
   the value as it is written.
-- **An SQL source** is read by `SqlSchema.read` on the text of the file. The reader skips what it does not
-  understand, so an SQL file is `S001` only when it does not exist or cannot be read.
-- **`dialect`** is read into the model (`Source.dialect`); the loader and `SqlSchema` do not use it.
+- **An SQL source** is read by `SqlSchema.read`. The reader skips a statement it does not understand, so an SQL file is
+  `S001` only when it does not exist, cannot be read, or has a part that does not end (see
+  [The SQL reader](#the-sql-reader)).
+- **`dialect`** is read into the model (`Source.dialect`); the loader and `SqlSchema` do not use it: all SQL is read as
+  that of PostgreSQL.
 
 ## Resolving a reference
 
@@ -98,8 +109,9 @@ A `Reference.External` is made for every place where the contract holds a refere
 operations of an operation, the `channel` of an event and of a stream, the `deadLetter` of a subscription, the
 `source` and `target` of a mapping when they contain `#`, the `scheme` of `auth.scopes` and `auth.apiKeys`, and in
 `storage` the `table` and every column the entry names (`columns`, joins and their keys, `children`, `links`,
-`version`, `delete`, `storageKey`, `blobs`). A column is checked as `<table>.<column>`, with `<table>` the reference
-of the table it belongs to. A `rest` operation is a `Reference.External` with `operation = true`: besides resolving,
+`version`, `delete`, `storageKey`, `blobs`) and the `table` of each variant of its `union`. A column is checked as `<table>.<column>`, with `<table>` the reference
+of the table it belongs to: the `ownerKey` of a child to that of the owner, its `parentKey` and `order` to that of the
+child, which is the table of the type of one element of the property (the value of a `map`). A `rest` operation is a `Reference.External` with `operation = true`: besides resolving,
 its location must be `/paths/<path>/<method>` with an HTTP method of OpenAPI (`RestOperation.of`), else it is `S002`,
 because a path item or an element inside an operation is no operation to bind to. `Contract.sourceReferences()` makes the `successor` of a source a `Reference.Name` of `Kind.SOURCE` (`K004`).
 
@@ -111,17 +123,20 @@ reference up the way validation resolved it, without parsing it again.
 
 `SourceLoader` treats an `sql` source with `*` in its `path` as migrations; `**` contains `*`, so it counts too.
 
-- **Matching.** `Glob.files(base, path)` walks from the directory before the first segment with `*`; when that
-  directory does not exist, nothing matches. A file matches when its path relative to `base` matches `Glob.regex`:
-  `*` is `[^/]*`, `**` any number of segments, a final `**` every file below its directory.
+- **Matching.** `Glob.files(base, path)` starts from the directory before the first segment with `*`, which may be a
+  symbolic link and may lie outside `base`, and follows the rest segment by segment: `*` is any text within a segment,
+  `**` any number of segments, a final `**` every file below its directory. When the directory does not exist, nothing
+  matches. The same patterns serve `include`, see
+  [contracts over several files](contracts-over-several-files.md#include-paths).
 - **Order.** `migrations` sorts the matches with one comparator. `versionOf` reads the version with
   `^V(\d+(?:[._]\d+)*)__` on the file name: `.` and `_` separate parts, and each part is a `BigInteger`, so a
   timestamp such as `V20261120120000` is a version. Two versions compare part by part; when one is a prefix of the
   other, the shorter comes first. A file with a version comes before one without. Files without a version compare by
-  `Path.toString()` in `codePointOrder`, the code point order of the specification. The directory of a file plays no part in the version, so `db/nested/V3__x.sql` comes between
+  `Path.toString()` in `codePointOrder`, the code point order of the specification, and so do files of one version, such
+  as `V1__` and `V01__`. The directory of a file plays no part in the version, so `db/nested/V3__x.sql` comes between
   `db/V2__` and `db/V10__`.
-- **One schema.** `loadMigrations` joins the texts of the files with `";\n"`, so a statement never spans two files,
-  and reads the result with `SqlSchema.read`.
+- **One schema.** `SqlSchema.read(files)` applies the files in that order to one map of tables. Each file is cut into
+  statements on its own, without a byte order mark, so a comment or statement never runs on into the next file.
 - **Build inputs.** `ContractFiles.inputs` uses the same `migrations` function, so the Gradle plugin tracks every
   matched file as an input of its tasks.
 
@@ -130,12 +145,20 @@ reference up the way validation resolved it, without parsing it again.
 `SqlSchema.read(sql)` applies the statements in order to a map of tables and gives `Map<String, SqlTable>`. It is a
 reader of DDL, not a full SQL parser.
 
-**Statements.** `statements` splits the text on `;` outside single-quoted strings, double-quoted identifiers
-(a doubled quote is an escaped quote), dollar-quoted bodies (`$$` or `$tag$`), `--` comments and `/* */` comments.
-The comments are left out. A string, body or comment that does not end runs to the end of the text.
+**Statements.** `SqlLexer.statements` splits the text on `;` outside parentheses and outside the spans of
+`SqlDialect.POSTGRESQL`, each read as a whole: texts (`'…'`, and `E'…'` with `\` as escape), double-quoted names, bodies
+between `$$` or `$tag$`, `--` comments, and `/* */` comments, which nest. A doubled quote is an escaped quote. The
+comments are left out, and so is the data after `COPY … FROM stdin;`, up to the line `\.`.
 
-**Names.** A table or column name is read without the schema (the part after the last `.`), without double quotes,
-and in lower case: `public."T"` is `t`.
+A parenthesis or span that does not end makes the script unreadable, "The text that opens at line 3 does not end": what
+follows could be in it or after it, and a guess would lose tables without a word.
+
+A `SqlDialect` holds what differs between dialects as data: the quote around names, the spans, and the statement that
+reads data. Another dialect is another value of it, not another reader.
+
+**Names.** A table or column name is read without the schema (the part after the last `.` outside quotes), without
+double quotes, and in lower case: `public."T"` is `t`, and `public."a.b"` is `a.b`. A reference splits a table and a
+column on the first `.`, so a contract cannot refer to a table with a `.` in its name, but it can to such a column.
 
 **What a statement does:**
 
@@ -191,8 +214,9 @@ column are skipped.
 | Failure | Result |
 |---|---|
 | A local source file does not exist | `S001` "Source '<name>' not found: <path>" at `/sources/<name>/path`; the source is not loaded |
-| A document source is not valid YAML or JSON, not a mapping, has two documents or a duplicate key | `S001` "Source '<name>' cannot be read: <message>" |
+| A document source is not valid YAML or JSON, not a mapping, has two documents or a duplicate key, or has an alias or number that stands for no value | `S001` "Source '<name>' cannot be read: <message>" |
 | Any other exception while reading a file | `S001` "cannot be read", with the message of the exception |
+| SQL with a parenthesis, text, quoted name, body or comment that does not end | `S001` "Source '<name>' cannot be read: <file>: The <part> that opens at line <n> does not end" |
 | A migrations path matches no file | `S001` "Source '<name>' matches no migration: <path>" |
 | A remote source fails | The codes of `RemoteSession`; see [Remote sources: internals](remote-sources.md) |
 | A reference names an undeclared source | `K004` "Unknown source '<source>' in '<reference>'" at the pointer of the reference |
@@ -204,11 +228,11 @@ column are skipped.
 
 | Test class | What it covers |
 |---|---|
-| `SourcesTest` | `S001` for a missing or broken source and for migrations that match nothing, `S002` by JSON Pointer and by table and column in any case, `K004` for an undeclared source and a `successor`, no second finding for a source that did not load, the version order of migrations (subdirectories, timestamps, files without a version), `ExternalRef` |
-| `SqlSchemaTest` | Type names, `NOT NULL`, primary keys (also as a constraint before the columns), defaults, identity, generated and serial columns, every `ALTER TABLE` action and the ones that are skipped, `DROP TABLE`, temporary tables, statements without columns, comments, strings and dollar-quoted bodies, `acceptsNull` |
+| `SourcesTest` | `S001` for a missing or broken source and for migrations that match nothing, `S002` by JSON Pointer and by table and column in any case, `K004` for an undeclared source and a `successor`, no second finding for a source that did not load, the version order of migrations (subdirectories, timestamps, files without a version, equal versions), each migration read on its own, SQL that does not end, `ExternalRef` |
+| `SqlSchemaTest` | Type names, `NOT NULL`, primary keys (also as a constraint before the columns), defaults, identity, generated and serial columns, every `ALTER TABLE` action and the ones that are skipped, `DROP TABLE`, temporary tables, statements without columns, comments, strings, dollar-quoted bodies and `COPY` data, each part that does not end, quoted names with a dot or quote, `acceptsNull` |
 | `format.*ReferencesTest` | Each place a reference can stand, set to an element that does not exist, gives `S002` or `K004` at its pointer, against the Shipment example in the test resources (`openapi.json`, `asyncapi.json`, `schema.sql`) |
-| `LocatedDocumentTest`, `LoadingTest` | Reading JSON and YAML, positions, one document, a mapping, duplicate keys, an empty document |
+| `LocatedDocumentTest`, `LoadingTest` | Reading JSON and YAML, positions, one document, a mapping, duplicate keys, an empty document, aliases and their limit, documents over 3 MiB |
 | `JsonPointerTest` | Escaping segments |
-| `IncludeTest` | `Glob.regex`, and the migrations of a source as inputs of a build (`ContractFiles.inputs`) |
+| `IncludeTest` | `Glob`, and the migrations of a source as inputs of a build (`ContractFiles.inputs`) |
 | `RialtoPluginTest` | The Gradle plugin tracks local sources and each migration as inputs |
 | `ContractValidatorTest` | The test contracts of the specification, including `invalid/missing-source.yaml` (`S001`) and `invalid/unresolved-external.yaml` (`S002`) |

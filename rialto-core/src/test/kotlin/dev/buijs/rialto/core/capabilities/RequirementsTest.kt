@@ -32,9 +32,11 @@ import kotlin.io.path.readLines
 import kotlin.io.path.readText
 
 /**
- * [Requirements] against the specification: the `# capabilities:` line of every shared test contract names exactly
- * what it detects, so a conformance runner selects the test contracts of a level correctly; and the capabilities of
- * a profile are those of its capability table.
+ * Tests [Requirements] against the specification.
+ *
+ * The `# capabilities:` line of every shared test contract must name exactly what [Requirements] detects, so that a
+ * conformance runner selects the test contracts of a level correctly. The capabilities of each profile must also be
+ * the ones of its capability table.
  */
 class RequirementsTest {
     @TestFactory
@@ -145,6 +147,16 @@ class RequirementsTest {
     }
 
     @Test
+    fun `a join is found at its column, whether it stores a value or a reference`() {
+        // when
+        val pointers = Requirements.of(contractOf(sections = FULL)).associate { it.identifier to it.pointer }
+
+        // then
+        assertThat(pointers["persistence.join.value"]).isEqualTo("/storage/Thing/columns/ref")
+        assertThat(pointers["persistence.reference"]).isEqualTo("/storage/Thing/columns/owned")
+    }
+
+    @Test
     fun `a mapping between projections needs what the properties they take from their source need`() {
         // given
         val contract =
@@ -190,7 +202,11 @@ class RequirementsTest {
             .containsExactly("mode: sse", "transport: sse")
     }
 
-    /** The model of [file], also of an invalid contract; null when it fails before there is one. */
+    /**
+     * Returns the model of [file], also for an invalid contract.
+     *
+     * Returns null when the file cannot be read or does not match the contract schema, so no model can be built.
+     */
     private fun modelOf(file: Path): Contract? {
         val document = (ContractFiles.read(file) as? Outcome.Ok)?.value ?: return null
         if (ContractSchema.checkContract(document).isNotEmpty()) {
@@ -200,7 +216,7 @@ class RequirementsTest {
         return (ContractValidator.model(document) as Outcome.Ok).value
     }
 
-    /** A capability table of a profile: per identifier its prerequisites and requirements. */
+    /** One row of the capability table of a profile: a capability with its prerequisites and requirements. */
     private data class Row(
         val identifier: String,
         val prerequisites: List<String>,
@@ -226,7 +242,7 @@ class RequirementsTest {
                     }
                 }.sorted()
 
-        /** The capability table of each profile in `spec/profiles`, with the requirement prefix of the profile. */
+        /** The capability table of each profile in `spec/profiles`, paired with the requirement prefix of it. */
         val TABLES: Map<String, Pair<String, List<Row>>> =
             SPEC.resolve("spec/profiles").listDirectoryEntries("*.md").associate { file ->
                 val text = file.readText()
@@ -249,7 +265,7 @@ class RequirementsTest {
                 file.name.removeSuffix(".md") to (prefix to rows)
             }
 
-        /** A contract that uses the capabilities no test contract covers, next to elements that use none. */
+        /** A contract that uses the capabilities no test contract covers, alongside elements that use none. */
         const val FULL = """
 types:
   Doc: {kind: value, properties: {file: {type: binary}}}
@@ -340,7 +356,7 @@ mappings:
   - {source: Code, target: ThingView, direction: toTarget}
 """
 
-        /** A contract that uses next to nothing: auth without views, and a shape of an unknown type. */
+        /** A contract that uses almost nothing: auth without views, and a shape of an unknown type. */
         const val SMALL = "auth: {providers: {p: {issuer: x}}}\nviews: {}\nshapes: {S: {source: Nope, properties: {}}}"
     }
 }

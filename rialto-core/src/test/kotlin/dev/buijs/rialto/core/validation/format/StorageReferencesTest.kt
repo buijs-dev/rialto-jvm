@@ -44,6 +44,46 @@ class StorageReferencesTest {
         )
     }
 
+    @Test
+    fun `an owned child holds the key of its owner, also as the value of a map with an enum as its key`() {
+        // given
+        val contract = contractOf(MAP_OF_LINES)
+
+        // expect
+        assertThat(contract.storageReferences()).contains(
+            externalAt("db#line.shipment_id", "/storage/Shipment/children/lines/parentKey"),
+            externalAt("db#line.position", "/storage/Shipment/children/lines/order"),
+        )
+    }
+
+    @Test
+    fun `a child whose type has no table, or is invalid, gives no columns`() {
+        // given
+        val contract = contractOf(CHILD_OF_TEXTS)
+
+        // expect
+        assertThat(contract.storageReferences()).containsExactly(
+            nameAt(Kind.TYPE, "Shipment", "/storage/Shipment"),
+            externalAt("db#shipment", "/storage/Shipment/table"),
+        )
+    }
+
+    @Test
+    fun `each variant of a union in storage is a type with a table`() {
+        // given
+        val contract = contractOf(JOINED_UNION)
+
+        // expect
+        assertThat(contract.storageReferences()).containsExactly(
+            nameAt(Kind.TYPE, "Unit", "/storage/Unit"),
+            externalAt("db#unit", "/storage/Unit/table"),
+            nameAt(Kind.TYPE, "Pallet", "/storage/Unit/union/variants/Pallet"),
+            externalAt("db#pallet", "/storage/Unit/union/variants/Pallet/table"),
+            nameAt(Kind.TYPE, "Ghost", "/storage/Unit/union/variants/Ghost"),
+            externalAt("nosource#x", "/storage/Unit/union/variants/Ghost/table"),
+        )
+    }
+
     @TestFactory
     fun `each table or column that does not exist gives its code at its pointer`(): List<DynamicTest> =
         ShipmentExample(work).invalid(INVALID)
@@ -68,6 +108,47 @@ class StorageReferencesTest {
                   lines: {ownerKey: id, order: position}
               Line:
                 table: db#line
+            """
+
+        private const val MAP_OF_LINES = """
+            types:
+              Size: {kind: enum, members: [small]}
+              Shipment: {kind: entity, identity: [id], properties: {id: {type: uuid}, lines: {type: 'map<Size, Line>'}}}
+              Line: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
+            storage:
+              Shipment:
+                table: db#shipment
+                children:
+                  lines: {parentKey: shipment_id, reconcile: identity, order: position}
+              Size: {table: db#size}
+              Line: {table: db#line}
+            """
+
+        private const val CHILD_OF_TEXTS = """
+            types:
+              Shipment:
+                kind: entity
+                identity: [id]
+                properties: {id: {type: uuid}, tags: {type: list<string>}, wrong: {type: list<nope>}}
+            storage:
+              Shipment:
+                table: db#shipment
+                children:
+                  tags: {parentKey: shipment_id, reconcile: identity}
+                  wrong: {parentKey: shipment_id, reconcile: identity}
+            """
+
+        private const val JOINED_UNION = """
+            types:
+              Pallet: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
+              Unit: {kind: union, discriminator: kind, variants: {pallet: Pallet}}
+            storage:
+              Unit:
+                table: db#unit
+                union:
+                  strategy: joined
+                  discriminator: kind
+                  variants: {Pallet: {table: db#pallet}, Ghost: {table: nosource#x}}
             """
 
         /** An owned list child that keeps its order in a position column. */
@@ -114,6 +195,20 @@ class StorageReferencesTest {
                 external(
                     pointer = "/storage/Shipment/children/lines/order",
                     value = "nope",
+                ),
+                external(
+                    pointer = "/storage/Shipment/children/lines/parentKey",
+                    value = "nope",
+                ),
+                external(
+                    pointer = "/storage/HandlingUnit/union",
+                    value = joined(variant = "Pallet", table = "db#nope"),
+                    at = "/storage/HandlingUnit/union/variants/Pallet/table",
+                ),
+                ref(
+                    pointer = "/storage/HandlingUnit/union",
+                    value = joined(variant = "Nope", table = "db#handling_unit"),
+                    at = "/storage/HandlingUnit/union/variants/Nope",
                 ),
                 external(
                     pointer = "/storage/Shipment/children/customsDeclaration/ownerKey",
@@ -184,7 +279,17 @@ class StorageReferencesTest {
                 ),
             )
 
-        /** A join over two steps to the warehouse table: the second step's [column], then its [key]. */
+        /** Returns the joined storage of a union, with [table] of its own for [variant]. */
+        private fun joined(
+            variant: String,
+            table: String,
+        ) = mapOf(
+            "strategy" to "joined",
+            "discriminator" to "kind",
+            "variants" to mapOf(variant to mapOf("table" to table)),
+        )
+
+        /** Returns a join over two steps to the warehouse table, with the second step's [column] and the [key]. */
         private fun joinPath(
             column: String,
             key: String,

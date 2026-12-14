@@ -16,16 +16,16 @@ package dev.buijs.rialto.core.validation.mapping
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Mapping
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.PropertyMapping
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The coverage of one mapping entry (M2.8, `RIALTO-P025`): in each direction, each required property of the output
- * is covered, and toward the source no two entries fill the same path, or one a path inside the other's (C5.2).
+ * Checks the coverage of one mapping entry in each of its directions (M2.8, `RIALTO-P025`).
  *
- * The names the entry uses are judged by [MappingNames].
+ * Each required property of the output must be covered, and no two entries may fill the same path, or one a path
+ * inside the other's (C5.2). Whether the names the entry uses exist is judged by [MappingNames].
  */
 internal class MappingCoverage(
     private val context: CheckContext,
@@ -34,38 +34,53 @@ internal class MappingCoverage(
     private val target: MappingSide,
     private val at: Pointer,
 ) {
-    /** The discriminator of each union one of the sides is a variant of. */
+    /** The discriminator of each union that one of the sides is a variant of. */
     private val discriminators: Set<String> =
-        context.contract.types.values
-            .filterIsInstance<TypeDecl.Union>()
-            .filter { union -> union.variants.values.any { it == source.reference || it == target.reference } }
-            .map { it.discriminator }
-            .toSet()
+        context.contract.discriminatorsOf(source) + context.contract.discriminatorsOf(target)
 
     /**
-     * One direction of the mapping, from [input] to [output], named [label] in a finding; [produces] tells whether
-     * an entry produces a property of the output.
+     * One direction of the mapping, from [input] to [output].
+     *
+     * [label] names it in a finding, [produces] tells whether some entry produces a property of the output, and
+     * [fills] returns the paths of the output that one entry fills.
      */
     private class Direction(
         val input: MappingSide,
         val output: MappingSide,
         val label: String,
         val produces: (String) -> Boolean,
+        val fills: (String, PropertyMapping) -> List<String>,
     )
 
     fun run() {
         if (mapping.direction != Values.TO_SOURCE) {
-            coverage(
-                Direction(input = source, output = target, label = Values.TO_TARGET, produces = ::producedInTarget),
+            check(
+                Direction(
+                    input = source,
+                    output = target,
+                    label = Values.TO_TARGET,
+                    produces = ::producedInTarget,
+                    fills = { key, _ -> listOf(key) },
+                ),
             )
         }
 
         if (mapping.direction != Values.TO_TARGET) {
-            coverage(
-                Direction(input = target, output = source, label = Values.TO_SOURCE, produces = ::producedInSource),
+            check(
+                Direction(
+                    input = target,
+                    output = source,
+                    label = Values.TO_SOURCE,
+                    produces = ::producedInSource,
+                    fills = { key, entry -> entry.source?.paths ?: listOf(key) },
+                ),
             )
-            competing()
         }
+    }
+
+    private fun check(direction: Direction) {
+        coverage(direction)
+        competing(direction)
     }
 
     private fun error(
@@ -76,9 +91,11 @@ internal class MappingCoverage(
     ) = context.error(Code.MAPPING_COVERAGE, message, pointer.text, hint, requirement)
 
     /**
-     * Each required property of the output of one direction is covered: by the entry that produces it (with
-     * `source`, `converter`, `custom: true` or `version: stored`), or by a property of the input with the same name
-     * that is not ignored. In a mapping of a union variant, the variant's constant covers the discriminator.
+     * Checks that each required property of the output of [direction] is covered.
+     *
+     * It is covered by an entry under `properties` that produces it, or by a property of the input with the same name
+     * that is not ignored. In a mapping of a union variant, the variant's constant covers the discriminator. An output
+     * whose required properties are unknown (null) is not checked.
      */
     private fun coverage(direction: Direction) {
         val output = direction.output
@@ -104,25 +121,29 @@ internal class MappingCoverage(
     }
 
     /**
-     * C5.2: toward the source, each entry fills its `source` path, or the property of its key without one. Two
-     * entries that fill the same path, or one a path inside the other's, compete: the mapping is ambiguous.
+     * Checks that no two entries compete for a path of the output of [direction] (C5.2).
+     *
+     * Toward the target each entry fills its key; toward the source its `source` paths, or its key without one. Two
+     * entries that fill the same path, or one a path inside the other's, make the mapping ambiguous. Presence flags
+     * fill nothing here.
      */
-    private fun competing() {
+    private fun competing(direction: Direction) {
+        val side = "${direction.output.reference} ${direction.label}"
         val filled = mutableMapOf<String, String>()
         mapping.properties
             .filterValues { it.presence == null }
             .forEach { (key, entry) ->
-                (entry.source?.paths ?: listOf(key)).distinct().forEach { path ->
+                direction.fills(key, entry).distinct().forEach { path ->
                     val other = filled.entries.firstOrNull { (seen, _) -> overlaps(seen, path) }
                     if (other == null) {
                         filled[path] = key
                     } else {
                         error(
                             message =
-                                "'$key' and '${other.value}' both fill '$path' of ${source.reference} " +
-                                    "${Values.TO_SOURCE}",
+                                "'$key' and '${other.value}' both fill " +
+                                    "'${listOf(path, other.key).maxBy { it.length }}' of $side",
                             pointer = at / Keys.PROPERTIES / key,
-                            hint = "Map the property from one entry, or make the others toTarget only",
+                            hint = "Fill it from one entry; one for the other direction goes in a mapping of its own",
                             requirement = "C5.2",
                         )
                     }
@@ -130,7 +151,7 @@ internal class MappingCoverage(
             }
     }
 
-    /** Whether two paths are the same, or one is inside the other. */
+    /** Returns whether two paths are the same, or one is inside the other. */
     private fun overlaps(
         one: String,
         other: String,
@@ -139,11 +160,16 @@ internal class MappingCoverage(
         return long == short || long.startsWith("$short.")
     }
 
-    /** Whether an entry produces [name] toward the target: its key or a path under it, a presence flag included. */
+    /** Returns whether an entry produces [name] toward the target: its key or a path under it, presence flags too. */
     private fun producedInTarget(name: String): Boolean =
         mapping.properties.keys.any { it == name || it.startsWith("$name.") }
 
-    /** Whether an entry produces [name] toward the source: its `source`, or its key when it has no `source`. */
+    /**
+     * Returns whether an entry produces [name] toward the source.
+     *
+     * An entry produces the first property of each of its `source` paths, or its key when it has no `source`. A
+     * presence flag produces nothing toward the source.
+     */
     private fun producedInSource(name: String): Boolean =
         mapping.properties.any { (key, entry) ->
             val paths = entry.source?.paths ?: listOf(key)

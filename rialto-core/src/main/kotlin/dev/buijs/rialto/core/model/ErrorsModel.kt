@@ -14,22 +14,26 @@
 package dev.buijs.rialto.core.model
 
 /**
- * The `errors` section (errors profile, E): how errors look on the wire, how a client tells one from another
- * ([identify]), and the application's own error [codes] next to the [StandardCodes].
+ * The `errors` section (errors profile, E).
+ *
+ * It says how errors look on the wire, how a client tells one from another ([identify]), and which error [codes]
+ * the application has of its own next to the [StandardCodes].
  */
 data class ErrorModel(
     val format: String,
     val validationStatus: Int,
     val types: Map<String, String> = emptyMap(),
     val identify: String,
-    /** With `identify: type`: the URI template, with one `{code}`, of every code without its own `type` (E2.2). */
+    /** With `identify: type`, the URI template with one `{code}` for every code without its own `type` (E2.2). */
     val codeTypes: String? = null,
     val wire: ErrorWire,
     val codes: Map<String, ErrorCode> = emptyMap(),
 ) {
     /**
-     * The problem `type` of [code] with `identify: type`: its own `type`, else [codeTypes] with
-     * the code filled in; `null` with `identify: member`.
+     * Returns the problem `type` of [code] with `identify: type`.
+     *
+     * That is the code's own `type`, else [codeTypes] with the code filled in. Returns null when [identify] is not
+     * `type`, or when the code has no `type` and there are no [codeTypes].
      */
     fun typeOf(code: String): String? =
         if (identify != "type") {
@@ -39,13 +43,15 @@ data class ErrorModel(
         }
 
     companion object {
-        /** The placeholder of [codeTypes]. */
+        /** The placeholder in [codeTypes] that is replaced by the code. */
         const val CODE_PLACEHOLDER: String = "{code}"
     }
 }
 
-/** The standard codes of the errors profile (Standard codes), which application codes must not reuse (E1.1). */
+/** The standard codes of the errors profile, which application codes must not reuse (E1.1). */
 object StandardCodes {
+    private const val CONFLICT = "conflict"
+
     /** Each standard code with its category. */
     val CATEGORIES: Map<String, String> =
         listOf(
@@ -75,10 +81,10 @@ object StandardCodes {
         ).associateWith { "validation" } +
             mapOf(
                 "notFound" to "not-found",
-                "unique" to "conflict",
-                "reference" to "conflict",
-                "invalidTransition" to "conflict",
-                "idempotencyKeyInUse" to "conflict",
+                "unique" to CONFLICT,
+                "reference" to CONFLICT,
+                "invalidTransition" to CONFLICT,
+                "idempotencyKeyInUse" to CONFLICT,
                 "versionMismatch" to "precondition-failed",
                 "preconditionRequired" to "precondition-required",
                 "maxSize" to "payload-too-large",

@@ -26,7 +26,7 @@ class RialtoPluginFunctionalTest {
 
     private val contracts = testContracts()
 
-    /** A project whose contract is [contract], a test contract copied with the support documents next to it. */
+    /** Writes a project whose contract is the test contract [contract]; all test contracts are copied into it. */
     private fun setup(contract: String) {
         contracts.copyRecursively(project.resolve("contracts"), overwrite = true)
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
@@ -91,6 +91,22 @@ class RialtoPluginFunctionalTest {
     }
 
     @Test
+    fun `sees a new fragment that the include matches, also when it reuses the configuration cache`() {
+        // given
+        setup("valid/fragments/contract.rialto.yaml")
+        runner("rialtoValidate", "--configuration-cache").build()
+
+        // when: a new fragment refers to a type that is not there
+        project
+            .resolve("contracts/valid/fragments/parts/more.rialto.yaml")
+            .writeText("rialto: \"1.0.0\"\ntypes:\n  More: {kind: value, properties: {x: {type: Missing}}}\n")
+        val result = runner("rialtoValidate", "--configuration-cache").buildAndFail()
+
+        // then
+        assertThat(result.output).contains("Reusing configuration cache.").contains("error[RIALTO-K004]")
+    }
+
+    @Test
     fun `bundles a contract over several files into one document`() {
         // given
         setup("valid/fragments/contract.rialto.yaml")
@@ -113,5 +129,138 @@ class RialtoPluginFunctionalTest {
 
         // then
         assertThat(result.output).contains("0 remote source(s) updated")
+    }
+
+    @Test
+    fun `a build without a contract fails with the settings that give one, not with a property of the task`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("build.gradle.kts").writeText("plugins { id(\"dev.buijs.rialto\") }\n")
+
+        listOf("rialtoValidate", "rialtoBundle", "rialtoSourcesUpdate").forEach { task ->
+            // when
+            val result = runner(task).buildAndFail()
+
+            // then
+            assertThat(result.output)
+                .contains("set rialto.contract, or rialto.exportSources")
+                .doesNotContain("property '")
+        }
+    }
+
+    @Test
+    fun `updates no sources offline, and none of an export without a base`() {
+        // given
+        setup("valid/minimal.yaml")
+
+        // expect
+        assertThat(runner("rialtoSourcesUpdate", "--offline").buildAndFail().output)
+            .contains("it cannot run with --offline")
+
+        // given
+        project.resolve("build.gradle.kts").writeText(
+            "plugins { id(\"dev.buijs.rialto\") }\nrialto { exportSources.from(\"src\") }\n",
+        )
+
+        // expect
+        assertThat(runner("rialtoSourcesUpdate", "--configuration-cache").build().output)
+            .contains("No remote sources to update: the export has no base contract (rialto.exportBase)")
+    }
+
+    @Test
+    fun `validates a contract exported from annotated code, and is up to date the second time`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("src/main/kotlin").mkdirs()
+        project.resolve("src/main/kotlin/Thing.kt").writeText(
+            "import dev.buijs.rialto.annotations.*\nimport java.util.UUID\n\n" +
+                "@Entity(aggregateRoot = true)\ndata class Thing(@Identity val id: UUID)\n",
+        )
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin")
+            }
+            """.trimIndent(),
+        )
+
+        // when
+        val first = runner("rialtoValidate").build()
+        val second = runner("rialtoValidate").build()
+
+        // then
+        assertThat(first.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(first.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(second.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+        assertThat(second.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+        assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText()).contains("Thing:")
+    }
+
+    @Test
+    fun `validates a contract exported from annotated Java and Kotlin sources that name each other`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("src/main/java").mkdirs()
+        project.resolve("src/main/kotlin").mkdirs()
+        project.resolve("src/main/java/Thing.java").writeText(
+            "import dev.buijs.rialto.annotations.*;\nimport java.util.UUID;\n\n" +
+                "@Entity(aggregateRoot = true)\npublic record Thing(@Identity UUID id, Code code) {}\n",
+        )
+        project.resolve("src/main/kotlin/Code.kt").writeText(
+            "import dev.buijs.rialto.annotations.*\n\n@ValueObject\nvalue class Code(val value: String)\n",
+        )
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin", "src/main/java")
+            }
+            """.trimIndent(),
+        )
+
+        // when
+        val result = runner("rialtoValidate").build()
+
+        // then
+        assertThat(result.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText())
+            .contains("Thing:", "Code:", "wraps: string")
+    }
+
+    @Test
+    fun `exports an empty contract from sources without a Kotlin or Java file, also with the configuration cache`() {
+        // given
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        project.resolve("src/main/kotlin").mkdirs()
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin")
+            }
+            """.trimIndent(),
+        )
+
+        // when
+        val first = runner("rialtoValidate", "--configuration-cache").build()
+        val second = runner("rialtoValidate", "--configuration-cache").build()
+
+        // then
+        assertThat(first.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(first.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(second.output).contains("Reusing configuration cache.")
+        assertThat(second.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+        assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText()).contains("name: exported")
     }
 }

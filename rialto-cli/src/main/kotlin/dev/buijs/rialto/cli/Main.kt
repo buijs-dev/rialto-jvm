@@ -16,9 +16,10 @@ package dev.buijs.rialto.cli
 import kotlin.system.exitProcess
 
 /**
- * The entry point of the `rialto` command: hands the exit code of [run] to the operating system. All behavior
- * lives in [run], which the tests call in process; this file is left out of the coverage, since exiting ends
- * the test JVM.
+ * Runs the `rialto` command and hands the exit code of [run] to the operating system.
+ *
+ * All behavior lives in [run], which the tests call in process. This file is left out of the coverage, since exiting
+ * ends the test JVM.
  */
 fun main(args: Array<String>) {
     exitProcess(run(args.toList(), System.out, System.err))

@@ -15,12 +15,14 @@ package dev.buijs.rialto.core.diagnostics
 
 /**
  * The diagnostic codes of Rialto tooling, shared by every implementation (see docs/diagnostics.md).
- * Each code names the first specification requirement it enforces.
  *
- * The codes are a public interface: every tool reports the same code for the same mistake, CI and editors
- * match on them, and the conformance tests of the specification check them. The prefix tells the kind: `K` the
- * contract format, `S` the sources, `P` the rules of a profile. The tests require this table to equal the
- * standard codes of the specification, so a code is added there first.
+ * Each code names the first specification requirement it enforces; a finding may name another one of its
+ * requirements ([Diagnostic.requirement]). The codes are a public interface: every tool reports the same code for the
+ * same mistake, CI and editors match on them, and the conformance tests of the specification check them.
+ *
+ * The prefix tells the kind: `K` the contract format, `S` the sources, `P` the rules of a profile, and `E` the
+ * exporter, which belongs to this tooling. The tests require the [standard] codes to equal those of the
+ * specification, so such a code is added there first.
  */
 enum class Code(
     val id: String,
@@ -124,7 +126,7 @@ enum class Code(
     MISSING_IDENTITY(
         id = "RIALTO-P001",
         requirement = "D2.2",
-        summary = "entity identity is not one of its properties",
+        summary = "entity identity is not one of its properties, or leads back to the entity itself",
     ),
     UNION_VARIANTS(
         id = "RIALTO-P002",
@@ -435,4 +437,44 @@ enum class Code(
             "enum mapping leaves a value without a counterpart or names a member a side lacks, or union mapping " +
                 "lacks variants or leaves a discriminator value without a counterpart",
     ),
+
+    // The codes of the exporter: of this tooling, not of the specification (C8.1).
+
+    UNSUPPORTED_TYPE(
+        id = "RIALTO-E001",
+        requirement = "C8.1",
+        summary = "a Kotlin or Java type has no contract type",
+    ),
+    EXPORT_CONFLICT(
+        id = "RIALTO-E002",
+        requirement = "C8.1",
+        summary = "an exported element is also declared in the base contract, or exported by two classes",
+    ),
+    ANNOTATION_ARGUMENT(
+        id = "RIALTO-E003",
+        requirement = "C8.1",
+        summary = "an annotation argument is missing or invalid",
+    ),
+    UNKNOWN_CLASS(
+        id = "RIALTO-E004",
+        requirement = "C8.1",
+        summary = "a referenced class is not exported",
+    ),
+    UNREADABLE_SOURCE(
+        id = "RIALTO-E005",
+        requirement = "C8.1",
+        summary =
+            "a Kotlin or Java source does not read as its language, uses a form the exporter does not read, is not " +
+                "UTF-8, or cannot be read",
+    ),
+    ;
+
+    /** Whether this is a standard code of the specification (K1.10): a `K`, `S` or `P` code, not an `E` code. */
+    val standard: Boolean
+        get() = id[RIALTO_PREFIX.length] in STANDARD_AREAS
+
+    private companion object {
+        const val RIALTO_PREFIX = "RIALTO-"
+        const val STANDARD_AREAS = "KSP"
+    }
 }

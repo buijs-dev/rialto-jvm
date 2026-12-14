@@ -18,9 +18,13 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.validation.Pointer
 
-/** The events capabilities: publishing, consuming, content modes and streams. */
+/**
+ * Finds the events capabilities: publishing, consuming, content modes and streams.
+ *
+ * A content mode counts only for events that are published or consumed.
+ */
 internal fun eventsRequirements(contract: Contract): List<Requirement> =
-    capabilities("events", Side.SERVER) {
+    capabilities(Profiles.EVENTS, Side.SERVER) {
         val used = published(contract) + consumed(contract)
         used.forEach { name ->
             contract.events[name]?.let { add("mode.${it.mode}", Pointer.of(Keys.EVENTS, name, Keys.MODE)) }
@@ -32,7 +36,11 @@ internal fun eventsRequirements(contract: Contract): List<Requirement> =
         }
     }
 
-/** Publishing, where operations and transition rules emit; returns the events they emit, in that order. */
+/**
+ * Adds publishing where operations and transition rules emit events.
+ *
+ * @return the events they emit, in the order found
+ */
 private fun Found.published(contract: Contract): Set<String> {
     val events = mutableSetOf<String>()
     contract.operations.filterValues { it.emits.isNotEmpty() }.forEach { (name, operation) ->
@@ -52,7 +60,11 @@ private fun Found.published(contract: Contract): Set<String> {
     return events
 }
 
-/** Consuming, at each subscription; returns the events they consume, in that order. */
+/**
+ * Adds consuming at each subscription.
+ *
+ * @return the events the subscriptions consume, in their order
+ */
 private fun Found.consumed(contract: Contract): Set<String> {
     contract.subscriptions.keys.forEach { add("consume", Pointer.of(Keys.SUBSCRIPTIONS, it)) }
     return contract.subscriptions.values

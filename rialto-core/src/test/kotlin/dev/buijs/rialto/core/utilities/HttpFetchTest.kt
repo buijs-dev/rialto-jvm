@@ -22,8 +22,9 @@ import org.junit.jupiter.api.Test
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
+import java.time.Duration
 
-/** [httpFetch], the network fetch of remote sources, against a server on the loopback interface. */
+/** Tests [httpFetch], the network fetch of remote sources, against a server on the loopback interface. */
 class HttpFetchTest {
     private lateinit var server: HttpServer
 
@@ -42,6 +43,22 @@ class HttpFetchTest {
             exchange.responseHeaders.add("Location", "/api.json")
             exchange.sendResponseHeaders(302, -1)
             exchange.close()
+        }
+
+        server.createContext("/large") { exchange ->
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out -> repeat(8) { out.write(ByteArray(1024)) } }
+        }
+
+        server.createContext("/slow") { exchange ->
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                repeat(50) {
+                    out.write(' '.code)
+                    out.flush()
+                    Thread.sleep(100)
+                }
+            }
         }
 
         server.createContext("/missing") { exchange ->
@@ -64,6 +81,31 @@ class HttpFetchTest {
         // then
         assertThat(direct).isEqualTo("""{"openapi": "3.1.0"}""")
         assertThat(redirected).isEqualTo("""{"openapi": "3.1.0"}""")
+    }
+
+    @Test
+    fun `throws on a body larger than the limit, also without a length up front`() {
+        // expect
+        assertThatThrownBy { httpFetch(uri("/large"), FetchLimits(maxBytes = 4096)) }
+            .hasMessage("the body is larger than 4096 bytes")
+        assertThat(httpFetch(uri("/large"), FetchLimits(maxBytes = 8192))).hasSize(8192)
+    }
+
+    @Test
+    fun `throws when the whole fetch takes longer than the limit, also when bytes keep coming`() {
+        // given
+        val started = System.nanoTime()
+
+        // expect
+        assertThatThrownBy { httpFetch(uri("/slow"), FetchLimits(time = Duration.ofMillis(500))) }
+            .hasMessage("no complete answer within 0.5 s")
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3))
+    }
+
+    @Test
+    fun `the limits are two minutes and 64 MiB by default`() {
+        // expect
+        assertThat(FetchLimits()).isEqualTo(FetchLimits(time = Duration.ofMinutes(2), maxBytes = 64L * 1024 * 1024))
     }
 
     @Test

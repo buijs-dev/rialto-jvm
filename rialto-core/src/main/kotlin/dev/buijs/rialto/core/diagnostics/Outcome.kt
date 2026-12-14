@@ -52,7 +52,7 @@ sealed class Outcome<out T> {
     }
 
     companion object {
-        /** [Ok] with [value] when none of [diagnostics] is an error, otherwise [Nok]. */
+        /** Returns [Ok] with [value] when none of [diagnostics] is an error, otherwise [Nok]. */
         fun <T> of(
             value: T,
             diagnostics: List<Diagnostic>,

@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
-/** A YAML contract or fragment uses only what JSON can express (K1.11); a source document need not. */
+/** Tests that a YAML contract or fragment may use only what JSON can express (K1.11), and a source may use more. */
 class JsonYamlTest {
     @TempDir
     lateinit var work: Path
@@ -48,6 +48,9 @@ class JsonYamlTest {
             "a: {true: x}                  | 1 | 5  | The key 'true', which is not a string, has no JSON form",
             "a: {~: x}                     | 1 | 5  | The key '~', which is not a string, has no JSON form",
             "a: {!!int 1: x}               | 1 | 5  | The key '1', which is not a string, has no JSON form",
+            "a: 1\\nb: [.inf]                | 2 | 5  | The number '.inf' has no JSON form",
+            "a: -.INF                      | 1 | 4  | The number '-.INF' has no JSON form",
+            "a: .NaN                       | 1 | 4  | The number '.NaN' has no JSON form",
             "a: [{b: 1, 2: c}]             | 1 | 12 | The key '2', which is not a string, has no JSON form",
         ],
     )
@@ -78,6 +81,8 @@ class JsonYamlTest {
             "!!str 1: x",
             "a: [1, {b: c}]\nd: {e: [f]}",
             "<<: x",
+            "a: '.inf'",
+            "a: 1e999",
         ],
     )
     fun `the core schema tags and keys that are strings are JSON`(text: String) {
@@ -94,7 +99,7 @@ class JsonYamlTest {
     @Test
     fun `a source document may use all of YAML, and a JSON contract is not scanned`() {
         // expect: anchors and aliases are common in OpenAPI documents written in YAML
-        assertThat(LocatedDocument.parse(Path.of("openapi.yaml"), "a: &x {b: 1}\nc: *x\n").at("/a/b")).isNotNull()
+        assertThat(LocatedDocument.parse(Path.of("openapi.yaml"), "a: &x {b: 1}\nc: *x\n").at("/c/b")).isNotNull()
         assertThat(read("{\"a\": 1}", "c.rialto.json").diagnostics).isEmpty()
     }
 }

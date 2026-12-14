@@ -18,8 +18,10 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The references of the `operations` section: the REST operations it binds to, its input and output, its
- * subject, the successor of a deprecated operation, the events it emits and the operation that counts a list.
+ * Returns the references of the `operations` section.
+ *
+ * For each operation: the REST operations it binds to, its input and output, its subject type, the successor of a
+ * deprecated operation, the events it emits and the operation that counts its list.
  */
 internal fun Contract.operationReferences(): List<Reference> =
     collectReferences {
@@ -40,8 +42,10 @@ internal fun Contract.operationReferences(): List<Reference> =
     }
 
 /**
- * The references of the `events`, `streams` and `subscriptions` sections: the data and channel of an event, the
- * events and channel of a stream, and the event and dead-letter channel of a subscription.
+ * Returns the references of the `events`, `streams` and `subscriptions` sections.
+ *
+ * These are the data and channel of an event, the events and channel of a stream, and the event and dead-letter
+ * channel of a subscription. Channels point into an AsyncAPI source.
  */
 internal fun Contract.eventReferences(): List<Reference> =
     collectReferences {
@@ -64,7 +68,11 @@ internal fun Contract.eventReferences(): List<Reference> =
         }
     }
 
-/** The references of the `mappings` section: the source and target of each mapping, in the contract or a source. */
+/**
+ * Returns the references of the `mappings` section.
+ *
+ * The source and target of each mapping is a type or shape of the contract, or a schema in a source.
+ */
 internal fun Contract.mappingReferences(): List<Reference> =
     collectReferences {
         mappings.forEachIndexed { index, mapping ->

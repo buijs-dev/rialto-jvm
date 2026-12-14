@@ -14,6 +14,7 @@
 package dev.buijs.rialto.core.validation.domain
 
 import dev.buijs.rialto.core.diagnostics.Code
+import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Property
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
@@ -22,11 +23,14 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The rules a property declares on another property of its type (D3.6, D3.7), and `uniqueItems` only on a list
- * (D3.8), each reported as `RIALTO-P038`:
+ * Checks the rules a property declares on other properties of its type, and where `uniqueItems` may appear.
+ *
+ * Each problem is reported as `RIALTO-P038`:
  * - `requiredWhen` and `absentWhen` are on a nullable property and name another enum property and its members; when a
- *   property declares both, they name the same property and share no member;
- * - `minimumOf` and `maximumOf` name another property with the same ordered scalar, directly or through a wrapper.
+ *   property declares both, they name the same properties and share no member (D3.6);
+ * - `minimumOf` and `maximumOf` name another property with the same ordered scalar, directly or through a wrapper
+ *   (D3.7);
+ * - `uniqueItems` is only on a `list<T>` (D3.8).
  */
 internal class PropertyRuleChecks(
     private val context: CheckContext,
@@ -41,7 +45,7 @@ internal class PropertyRuleChecks(
         val at: Pointer,
     )
 
-    /** Checks the property [name] of a type with [properties], at [at]. */
+    /** Checks the rules of the property [name], declared at [at] among the [properties] of its type. */
     fun check(
         name: String,
         property: Property,
@@ -57,7 +61,7 @@ internal class PropertyRuleChecks(
         if (property.uniqueItems && property.typeExpression !is TypeExpression.ListOf) {
             error(
                 message = "'uniqueItems' applies to list<T> only, not to '${property.type}'",
-                at = at / UNIQUE_ITEMS,
+                at = at / Keys.UNIQUE_ITEMS,
                 requirement = "D3.8",
             )
         }
@@ -69,7 +73,12 @@ internal class PropertyRuleChecks(
         requirement: String,
     ) = context.error(Code.PROPERTY_RULE, message, at.text, requirement = requirement)
 
-    /** D3.6: one rule names another enum property of the type and some of its members. */
+    /**
+     * Checks one condition rule, [rule], of a property (D3.6).
+     *
+     * The property must be nullable, and each property the rule names must be another enum property of the type, with
+     * members of that enum.
+     */
     private fun condition(
         rule: String,
         condition: Map<String, List<String>>,
@@ -82,7 +91,11 @@ internal class PropertyRuleChecks(
         val name = checked.name
         val ruleAt = checked.at / rule
         if (!checked.property.nullable) {
-            error(message = "'$name' declares $rule but is not nullable", at = ruleAt, requirement = "D3.6")
+            error(
+                message = "'$name' declares $rule but is not nullable",
+                at = ruleAt,
+                requirement = "D3.6",
+            )
         }
 
         condition.forEach { (other, members) ->
@@ -109,7 +122,12 @@ internal class PropertyRuleChecks(
         }
     }
 
-    /** D3.6: both rules on one property name the same property and share no member. */
+    /**
+     * Checks a property that declares both `requiredWhen` and `absentWhen` (D3.6).
+     *
+     * Both rules must name the same properties, and they must share no member, or the property would be required and
+     * absent at once.
+     */
     private fun both(
         name: String,
         property: Property,
@@ -147,7 +165,7 @@ internal class PropertyRuleChecks(
     private fun enumOf(property: Property): TypeDecl.Enum? =
         types.declarationOf(property.typeExpression) as? TypeDecl.Enum
 
-    /** D3.7: `minimumOf` and `maximumOf` name another property with the same ordered scalar. */
+    /** Checks that `minimumOf` or `maximumOf` names another property with the same ordered scalar (D3.7). */
     private fun bound(
         key: String,
         other: String?,
@@ -180,7 +198,7 @@ internal class PropertyRuleChecks(
         }
     }
 
-    /** The ordered scalar a property holds, directly or through a wrapper; null for any other type. */
+    /** Returns the ordered scalar a property holds, directly or through a wrapper; null for any other type. */
     private fun orderedScalar(property: Property): String? =
         types.scalarOf(property.typeExpression)?.name?.takeIf { it in TypeExpression.Scalar.ORDERED }
 
@@ -189,6 +207,5 @@ internal class PropertyRuleChecks(
         const val ABSENT_WHEN = "absentWhen"
         const val MINIMUM_OF = "minimumOf"
         const val MAXIMUM_OF = "maximumOf"
-        const val UNIQUE_ITEMS = "uniqueItems"
     }
 }

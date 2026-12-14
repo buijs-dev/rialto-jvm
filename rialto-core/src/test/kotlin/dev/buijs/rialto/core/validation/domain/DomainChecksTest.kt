@@ -19,7 +19,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The checks of the domain profile on small contracts, beside the shared test contracts. */
+/** Tests the checks of the domain profile on small contracts, in addition to the shared test contracts. */
 class DomainChecksTest {
     @TempDir
     lateinit var work: Path
@@ -97,6 +97,62 @@ class DomainChecksTest {
                             "RIALTO-P001 /types/A/identity/0",
                             "RIALTO-P002 /types/AC/variants",
                         ),
+                ),
+        )
+
+    @TestFactory
+    fun `an identity does not lead back to its own entity (D2_2)`(): List<DynamicTest> =
+        InlineContract(work = work).cases(
+            cases =
+                mapOf(
+                    // The default is checked too: it ends where the identity does.
+                    """
+                types:
+                  Node: {kind: entity, identity: [self], properties: {self: {type: Node, relation: reference}}}
+                  V: {kind: value, properties: {n: {type: Node, relation: reference, default: {value: x, phase: business}}}}
+                """ to listOf("RIALTO-P001 /types/Node/identity/0"),
+                    // Over two entities, at the property that leads back; C leads to the circle and is not on it.
+                    """
+                types:
+                  A: {kind: entity, identity: [no, b], properties: {no: {type: int32}, b: {type: B, relation: reference}}}
+                  B: {kind: entity, identity: [a], properties: {a: {type: A, relation: reference}}}
+                  C: {kind: entity, identity: [a], properties: {a: {type: A, relation: reference}}}
+                """ to
+                        listOf(
+                            "RIALTO-P001 /types/A/identity/1",
+                            "RIALTO-P001 /types/B/identity/0",
+                        ),
+                    // Through a collection, a value object, a projection or a union.
+                    """
+                types:
+                  L: {kind: entity, identity: [all], properties: {all: {type: list<L>, relation: reference}}}
+                  V: {kind: value, properties: {e: {type: E, relation: reference}}}
+                  E: {kind: entity, identity: [v], properties: {v: {type: V}}}
+                  P: {kind: projection, source: F, properties: [next]}
+                  F: {kind: entity, identity: [p], properties: {p: {type: P}, next: {type: F, relation: reference}}}
+                  U: {kind: union, discriminator: kind, variants: {g: G, h: H}}
+                  G: {kind: entity, identity: [u], properties: {u: {type: U, relation: reference}}}
+                  H: {kind: entity, identity: [u], properties: {u: {type: U, relation: reference}}}
+                """ to
+                        listOf(
+                            "RIALTO-P001 /types/L/identity/0",
+                            "RIALTO-P001 /types/E/identity/0",
+                            "RIALTO-P001 /types/F/identity/0",
+                            "RIALTO-P001 /types/G/identity/0",
+                            "RIALTO-P001 /types/H/identity/0",
+                        ),
+                    // The identity of another entity is fine, as is a reference back outside the identity, and a
+                    // value object that holds itself.
+                    """
+                types:
+                  Order: {kind: entity, identity: [id], properties: {id: {type: uuid}, first: {type: Line, relation: reference}}}
+                  Line:
+                    kind: entity
+                    identity: [order, no]
+                    properties: {order: {type: Order, relation: reference}, no: {type: int32}}
+                  Tree: {kind: value, properties: {children: {type: list<Tree>}}}
+                  Plant: {kind: entity, identity: [tree], properties: {tree: {type: Tree}}}
+                """ to emptyList(),
                 ),
         )
 
@@ -209,6 +265,8 @@ class DomainChecksTest {
                       p15: {type: int32}
                       p16: {type: int32, exclusiveMinimum: 1}
                       p17: {type: int32, exclusiveMaximum: 5}
+                      p18: {type: decimal, multipleOf: 1e-99999999}
+                      p19: {type: decimal, multipleOf: 3e-99999999}
                 shapes:
                   S:
                     source: T
@@ -230,6 +288,8 @@ class DomainChecksTest {
                       p15: {role: caller, multipleOf: 2}
                       p16: {role: caller, minimum: 2}
                       p17: {role: caller, maximum: 2}
+                      p18: {role: caller, multipleOf: 5}
+                      p19: {role: caller, multipleOf: 5}
                 """ to
                         listOf(
                             "RIALTO-P014 /shapes/S/properties/p1/minimum",
@@ -241,13 +301,15 @@ class DomainChecksTest {
                             "RIALTO-P014 /shapes/S/properties/p10/exclusiveMaximum",
                             "RIALTO-P014 /shapes/S/properties/p11/exclusiveMaximum",
                             "RIALTO-P014 /shapes/S/properties/p13/multipleOf",
+                            "RIALTO-P014 /shapes/S/properties/p19/multipleOf",
                         ),
+                    // An enum has no property to narrow: the one a shape takes of it does not resolve (K1.2).
                     """
                 types:
                   E: {kind: enum, members: [x]}
                 shapes:
                   S: {source: E, properties: {x: {role: caller}}}
-                """ to emptyList(),
+                """ to listOf("RIALTO-K004 /shapes/S/properties/x"),
                     // minItems and maxItems count the elements of a JSON array, a list or a set: a map is an object.
                     """
                 types:
@@ -265,6 +327,47 @@ class DomainChecksTest {
                       set: {role: caller, maxItems: 2}
                       map: {role: caller, minItems: 1}
                 """ to listOf("RIALTO-P014 /shapes/S/properties/map/minItems"),
+                ),
+        )
+
+    @TestFactory
+    fun `the bounds of a shape property admit a value, together with those of its source (D3_1)`(): List<DynamicTest> =
+        InlineContract(work = work).cases(
+            cases =
+                mapOf(
+                    """
+                types:
+                  T:
+                    kind: value
+                    properties:
+                      a: {type: int32}
+                      b: {type: string, maxLength: 10}
+                      c: {type: list<int32>, minItems: 5}
+                      d: {type: decimal, exclusiveMaximum: 3.0}
+                      e: {type: int32, minimum: 1, maximum: 9}
+                shapes:
+                  S:
+                    source: T
+                    properties:
+                      a: {role: caller, minimum: 20, maximum: 15}
+                      b: {role: caller, minLength: 11}
+                      c: {role: caller, maxItems: 4}
+                      d: {role: caller, minimum: 3}
+                      e: {role: caller, minimum: 2, maximum: 2}
+                """ to
+                        listOf(
+                            "RIALTO-P047 /shapes/S/properties/a/minimum",
+                            "RIALTO-P047 /shapes/S/properties/b/minLength",
+                            "RIALTO-P047 /shapes/S/properties/c/maxItems",
+                            "RIALTO-P047 /shapes/S/properties/d/minimum",
+                        ),
+                    // Bounds of the type that contradict each other are reported there only.
+                    """
+                types:
+                  T: {kind: value, properties: {a: {type: int32, minimum: 3, maximum: 2}}}
+                shapes:
+                  S: {source: T, properties: {a: {role: caller}}}
+                """ to listOf("RIALTO-P047 /types/T/properties/a/minimum"),
                 ),
         )
 

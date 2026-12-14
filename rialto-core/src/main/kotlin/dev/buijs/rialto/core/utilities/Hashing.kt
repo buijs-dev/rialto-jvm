@@ -16,7 +16,7 @@ import java.security.MessageDigest
 
 private val SHA256 = Regex("[0-9a-f]{64}")
 
-/** The SHA-256 of [bytes] in lower-case hex: the pin in the lock of a contract and the key of the cache. */
+/** Returns the SHA-256 of [bytes] in lower-case hex, as used for the pins in the lock of a contract and cache keys. */
 fun sha256(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 

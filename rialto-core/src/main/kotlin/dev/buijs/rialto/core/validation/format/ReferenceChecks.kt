@@ -23,10 +23,12 @@ import dev.buijs.rialto.core.sources.Sources
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
- * Checks that each [Reference] resolves (K1.2): a name must be declared (`RIALTO-K004`), and a
- * `<source>#<location>` must land in a declared source (`RIALTO-K004`) of a kind its key accepts (K1.13,
- * `RIALTO-S007`), at a location it has (`RIALTO-S002`), that reaches only `$ref`s a tool follows (K1.12,
- * `RIALTO-S006`).
+ * Checks that each [Reference] resolves (K1.2).
+ *
+ * A name must be declared (`RIALTO-K004`). A `<source>#<location>` must name a declared source (`RIALTO-K004`) of a
+ * kind its key accepts (K1.13, `RIALTO-S007`) and a location that source has (`RIALTO-S002`). Once it resolves, a REST
+ * binding must land on an operation (`RIALTO-S002`), a mapping side on a schema (`RIALTO-S007`), and what it reaches
+ * may only contain `$ref`s a tool follows (K1.12, `RIALTO-S006`) that point at something (`RIALTO-S002`).
  */
 internal class ReferenceChecks(
     private val context: CheckContext,
@@ -83,8 +85,11 @@ internal class ReferenceChecks(
     }
 
     /**
+     * Checks a `<source>#<location>` reference.
+     *
      * A declared source that could not be loaded was reported when loading, so it is not reported again here. A
-     * source of a kind the key does not accept is reported once (K1.13); its location is not looked up then.
+     * source of a kind the key does not accept is reported once (K1.13) and its location is then not looked up. The
+     * further checks run only when the location resolves.
      */
     private fun external(reference: Reference.External) {
         val ref = ExternalRef.of(reference.reference)
@@ -128,7 +133,7 @@ internal class ReferenceChecks(
         }
     }
 
-    /** A REST binding must land on an operation, not on the path item or an element inside the operation. */
+    /** Checks that a REST binding lands on an operation, not on a path item or an element inside an operation. */
     private fun operation(
         reference: Reference.External,
         ref: ExternalRef,
@@ -143,8 +148,10 @@ internal class ReferenceChecks(
     }
 
     /**
-     * A mapping side points at a schema (K1.13): in an OpenAPI or AsyncAPI document one of `#/components/schemas`,
-     * itself and not a place inside it; in a JSON Schema document any object, the root included.
+     * Checks that a mapping side points at a schema (K1.13, `RIALTO-S007`).
+     *
+     * In an OpenAPI or AsyncAPI document that is an object directly under `#/components/schemas`, not a place inside
+     * one; in a JSON Schema document it is any object, the root included.
      */
     private fun schema(
         reference: Reference.External,
@@ -173,8 +180,10 @@ internal class ReferenceChecks(
     }
 
     /**
-     * What a reference reaches in its document has only `$ref`s a tool follows (K1.12, `RIALTO-S006`), and each of
-     * those resolves (K1.2, `RIALTO-S002`).
+     * Checks the `$ref`s that a document reference reaches in its document.
+     *
+     * Each must be a form a tool follows (K1.12, `RIALTO-S006`) and must resolve in the document (K1.2,
+     * `RIALTO-S002`). SQL sources have no `$ref`s and are skipped.
      */
     private fun reached(
         reference: Reference.External,

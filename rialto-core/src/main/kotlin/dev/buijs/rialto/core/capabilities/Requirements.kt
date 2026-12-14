@@ -19,15 +19,19 @@ import dev.buijs.rialto.core.model.UpdateStrategy
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The capabilities and strategies a contract uses (K1.4, C8.3), per profile: what a generator must support to
- * generate from it. A generator checks only the requirements of the profiles it implements; it ignores the others.
+ * Finds the capabilities and strategies a contract uses (K1.4, C8.3): what a generator must support to generate it.
  *
- * Every shared test contract names these on its `# capabilities:` line, so a conformance runner can select the test
- * contracts of a level. This object is the one place that decides what a contract uses; each profile finds its own
- * capabilities in a file of this package.
+ * A generator checks only the requirements of the profiles it implements and ignores the others. Every shared test
+ * contract lists these on its `# capabilities:` line, so a conformance runner can select the test contracts of a
+ * level. This object is the one place that decides what a contract uses; each profile finds its own capabilities in
+ * its own file of this package.
  */
 object Requirements {
-    /** The requirements of [contract], per profile; each capability once, at the first place that uses it. */
+    /**
+     * Returns the requirements of [contract], grouped by profile, with the strategies last.
+     *
+     * Each capability appears once, with the pointer of the first place that uses it.
+     */
     fun of(contract: Contract): List<Requirement> =
         buildList {
             addAll(mappingRequirements(contract))
@@ -44,7 +48,11 @@ object Requirements {
             addAll(strategies(contract))
         }
 
-    /** The strategies a contract selects explicitly (C8.3), each with the concern it is chosen for. */
+    /**
+     * Returns the strategies a contract selects explicitly (C8.3), each with the concern it is chosen for.
+     *
+     * Each strategy appears once per profile and concern, so one name can be listed for two concerns.
+     */
     private fun strategies(contract: Contract): List<Requirement> {
         val found = mutableListOf<Requirement>()
 
@@ -61,31 +69,41 @@ object Requirements {
         contract.operations.forEach { (name, operation) ->
             val list = operation.list ?: return@forEach
             val listAt = Pointer.of(Keys.OPERATIONS, name, Keys.LIST)
-            add("query", "pagination", list.pagination.strategy, listAt / Keys.PAGINATION / Keys.STRATEGY)
+            add(Profiles.QUERY, "pagination", list.pagination.strategy, listAt / Keys.PAGINATION / Keys.STRATEGY)
             // A local list has no encodings (Q1.6).
-            list.filter?.encoding?.let { add("query", "filter", it, listAt / Keys.FILTER / Keys.ENCODING) }
-            list.sort?.encoding?.let { add("query", "sort", it, listAt / Keys.SORT / Keys.ENCODING) }
+            list.filter?.encoding?.let { add(Profiles.QUERY, "filter", it, listAt / Keys.FILTER / Keys.ENCODING) }
+            list.sort?.encoding?.let { add(Profiles.QUERY, "sort", it, listAt / Keys.SORT / Keys.ENCODING) }
         }
 
         contract.shapes.forEach { (name, shape) ->
             shape.strategy?.let {
                 val strategy = if (it == UpdateStrategy.MERGE_PATCH) "merge-patch" else "replace"
-                add("lifecycle", "update", strategy, Pointer.of(Keys.SHAPES, name, Keys.STRATEGY))
+                add(Profiles.LIFECYCLE, "update", strategy, Pointer.of(Keys.SHAPES, name, Keys.STRATEGY))
             }
         }
 
         contract.errors?.let {
-            add("errors", "identify", it.identify, Pointer.of(Keys.ERRORS, Keys.IDENTIFY))
-            add("errors", "location", it.wire.locationFormat, Pointer.of(Keys.ERRORS, Keys.WIRE, Keys.LOCATION_FORMAT))
+            add(
+                profile = Profiles.ERRORS,
+                concern = "identify",
+                strategy = it.identify,
+                pointer = Pointer.of(Keys.ERRORS, Keys.IDENTIFY),
+            )
+            add(
+                profile = Profiles.ERRORS,
+                concern = "location",
+                strategy = it.wire.locationFormat,
+                pointer = Pointer.of(Keys.ERRORS, Keys.WIRE, Keys.LOCATION_FORMAT),
+            )
         }
 
         // The content mode is how a server puts events on a broker; a stream client receives them as JSON (A5.1).
         contract.events.forEach { (name, event) ->
-            add("events", "mode", event.mode, Pointer.of(Keys.EVENTS, name, Keys.MODE), Side.SERVER)
+            add(Profiles.EVENTS, "mode", event.mode, Pointer.of(Keys.EVENTS, name, Keys.MODE), Side.SERVER)
         }
 
         contract.streams.forEach { (name, stream) ->
-            add("events", "transport", stream.transport, Pointer.of(Keys.STREAMS, name, Keys.TRANSPORT))
+            add(Profiles.EVENTS, "transport", stream.transport, Pointer.of(Keys.STREAMS, name, Keys.TRANSPORT))
         }
 
         // One name may be the strategy of two concerns of a profile: each concern keeps its own.

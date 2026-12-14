@@ -20,13 +20,13 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 
 /**
- * [Values] against the JSON Schema of the specification: a value the code spells out is a value the format allows.
+ * Checks [Values] against the JSON Schema of the specification: a value the code spells out is one the format allows.
  *
  * The compiler cannot tell a contract value from any other text, so a misspelled constant would make a contract
  * fail to read, or read as the wrong variant, without a single error. The schema is the list of values that exist.
  */
 class ValuesTest {
-    /** The JSON Schema of the validator, which ContractValidatorTest keeps equal to the one of the specification. */
+    /** The JSON Schema of the validator, which `ContractValidatorTest` keeps equal to the one of the specification. */
     private val schema: JsonNode =
         ContractSchema::class.java
             .getResourceAsStream("contract-1.0.0.schema.json")!!
@@ -38,7 +38,7 @@ class ValuesTest {
             .filter { it.type == String::class.java }
             .associate { it.name to it.get(null) as String }
 
-    /** Every text the schema below [schema] allows in an `enum` or a `const`, at any depth. */
+    /** Returns every text that [schema] allows in an `enum` or a `const`, at any depth. */
     private fun allowed(schema: JsonNode): Set<String> =
         schema
             .properties()

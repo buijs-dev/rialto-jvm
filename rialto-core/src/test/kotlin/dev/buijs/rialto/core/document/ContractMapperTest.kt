@@ -22,8 +22,9 @@ import tools.jackson.core.JacksonException
 import tools.jackson.core.ObjectReadContext
 import tools.jackson.core.TokenStreamFactory
 import tools.jackson.module.kotlin.readValue
+import java.nio.file.Path
 
-/** The configuration of the factories and mappers in [ContractMapper]. */
+/** Tests the configuration of the factories and mappers in [ContractMapper]. */
 class ContractMapperTest {
     private data class Ordered(
         val zeta: String,
@@ -140,6 +141,30 @@ class ContractMapperTest {
 
         // then
         assertThat(read).isEqualTo(quoting)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+        strings = [
+            "0x1F", "0o14", "0444", "1e3", ".5", "1.", "+1", "1_000",
+            ".Inf", "-.inf", "+.INF", ".NaN", "inf", "nan",
+            "null", "Null", "~", "", "True", "yes", "<<", "=",
+            "a: b", "a #b", "- a", "? a", "---", "...", "[a", "{a", "&a", "*a", "!a", "%a", "@a", "`a", "|", ">",
+            " a", "a ", "a\nb", "a\n", "\n a", "a\tb", "a\r\nb", "\"", "'", "\\",
+            "\u0085", "a\u0085", "\uFEFF", "\uFEFFa", "\u2028", "\u0001", "\uD83D\uDE00",
+        ],
+    )
+    fun `every text written as YAML reads back as that text, as a value and as a key`(text: String) {
+        // given
+        val document = ContractMapper.json.createObjectNode()
+        document.put("value", text).putArray("list").add(text)
+        document.putObject("keys").put(text, "x")
+
+        // when
+        val written = ContractMapper.yaml.writeValueAsString(document)
+
+        // then
+        assertThat(LocatedDocument.parse(Path.of("written.yaml"), written).root).isEqualTo(document)
     }
 
     @Test

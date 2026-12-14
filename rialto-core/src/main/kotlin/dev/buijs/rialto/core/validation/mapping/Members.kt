@@ -13,15 +13,16 @@
 
 package dev.buijs.rialto.core.validation.mapping
 
-import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.TypeDecl
 import dev.buijs.rialto.core.model.TypeExpression
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
- * The values one side of an enum mapping holds: [closed] when they are only [members] (a closed enum or a
- * string schema with `enum`), open when other values occur (an extensible enum, or a string schema without
- * `enum`). The members of an open string schema are unknown: empty.
+ * The values one side of an enum mapping holds.
+ *
+ * The side is [closed] when it holds only [members]: a closed enum, or a string schema with `enum`. It is open when
+ * other values occur: an extensible enum, or a string without `enum`. The members of an open string are unknown, so
+ * [members] is empty for it. [label] names the side in a finding.
  */
 internal data class Members(
     val closed: Boolean,
@@ -41,7 +42,7 @@ internal data class Members(
 internal class MemberLookup(
     private val types: ContractTypes,
 ) {
-    /** The values at the path [name] of [side] when it is an enum or a string; null otherwise. */
+    /** Returns the values at the path [name] of [side] when it is an enum or a string, or null otherwise. */
     fun of(
         side: MappingSide,
         name: String,
@@ -51,7 +52,11 @@ internal class MemberLookup(
             is MappingSide.External -> external(side, name)
         }
 
-    /** The contract property at the path [name]: a property, or `<p>.<q>`, `q` of the type of `p`. */
+    /**
+     * Returns the values of the contract property at the path [name], or null when it is neither an enum nor a string.
+     *
+     * The path is a property or a dotted path `<p>.<q>`, where `q` is a property of the type of `p`.
+     */
     private fun internal(
         side: MappingSide.Internal,
         name: String,
@@ -75,9 +80,12 @@ internal class MemberLookup(
     }
 
     /**
-     * The values of the external schema at the path [name]: closed for a string schema with `enum`, open for one
-     * without, null for a schema of any other type. The null in the `enum` of a nullable schema is no member, and
-     * without `type` an `enum` of strings only makes it a string schema as well.
+     * Returns the values of the external schema at the path [name].
+     *
+     * These are closed for a string schema with `enum`, open for one without, and null for a schema of any other type
+     * or for no schema at all. The null in the `enum` of a nullable schema is not a member, and a schema without
+     * `type` whose `enum` holds only strings is read as a string schema too. A schema composed of several has the type
+     * and the members all of them admit (M2.8), see [ExternalSchema].
      */
     private fun external(
         side: MappingSide.External,
@@ -85,20 +93,18 @@ internal class MemberLookup(
     ): Members? {
         val schema = side.at(name) ?: return null
         val label = "values of ${side.reference}/$name"
-        val text = JSON_STRING in side.schema.typesOf(schema)
-        val values = schema.path(ENUM).values().filterNot { it.isNull }
-        val strings = values.filter { it.isString }.map { it.asString() }
-        val untyped = !schema.has(Keys.TYPE) && strings.size == values.size
+        val text = JSON_STRING in schema.types.orEmpty()
+        val values = schema.enum?.filterNot { it.isNull }
+        val strings = values.orEmpty().filter { it.isString }.map { it.asString() }
+        val untyped = schema.types == null && strings.size == values?.size
         return when {
-            !schema.has(ENUM) -> Members(closed = false, members = emptyList(), label = label).takeIf { text }
+            values == null -> Members(closed = false, members = emptyList(), label = label).takeIf { text }
             text || untyped -> Members(closed = true, members = strings, label = label)
             else -> null
         }
     }
 
     private companion object {
-        const val ENUM = "enum"
-
         /** The JSON Schema type of a string. */
         const val JSON_STRING = "string"
     }

@@ -14,16 +14,21 @@
 package dev.buijs.rialto.core.conformance
 
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import kotlin.io.path.moveTo
 import kotlin.io.path.readLines
+import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 
 /**
- * A stand-in for the tool under test, run as a program of its own. It reads the test contract, its last argument,
- * and does what each `# tool: <action> <value>` line of that contract says, in order:
+ * A stand-in for the tool under test, run as a program of its own.
+ *
+ * It reads the test contract, its last argument, and does what each `# tool: <action> <value>` line of that contract
+ * says, in order:
  *
  * - `print <text>` and `error <text>` write to stdout and stderr;
- * - `arguments` prints the arguments it was started with, and `directory` the directory it runs in;
- * - `sleep` waits longer than any test allows;
+ * - `arguments` prints the arguments it was started with, and `directory` the real path of the directory it runs in;
+ * - `sleep` writes its process id to `<contract>.started`, at once and whole, and waits longer than any test allows;
  * - `exit <status>` ends with that status.
  */
 object FakeTool {
@@ -44,12 +49,25 @@ object FakeTool {
                 "print" -> println(value)
                 "error" -> System.err.println(value)
                 "arguments" -> println(args.joinToString(" | "))
-                "directory" -> println(Path.of("").toAbsolutePath())
-                "sleep" -> Thread.sleep(SLEEP_MILLIS)
+                "directory" -> println(Path.of("").toRealPath())
+                "sleep" -> sleep(Path.of(args.last()))
                 "exit" -> exitProcess(value.toInt())
             }
         }
     }
 
     private const val SLEEP_MILLIS = 60_000L
+
+    /**
+     * Writes the process id of this tool to `<contract>.started`, then sleeps.
+     *
+     * That tells a test the tool runs, so the runner is waiting for it. The id is written to a file next to it first
+     * and then moved, so a test never reads it half written.
+     */
+    private fun sleep(contract: Path) {
+        val written = Path.of("$contract.starting")
+        written.writeText(ProcessHandle.current().pid().toString())
+        written.moveTo(Path.of("$contract.started"), StandardCopyOption.ATOMIC_MOVE)
+        Thread.sleep(SLEEP_MILLIS)
+    }
 }

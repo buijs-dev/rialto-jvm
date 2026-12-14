@@ -18,15 +18,17 @@ import dev.buijs.rialto.core.utilities.JsonPointer
 import tools.jackson.databind.JsonNode
 
 /**
- * The `$ref` of a source document, as a tool follows it (K1.12): only a JSON Pointer from the root of the same
- * document, `#` or `#/…`. Everything else, a reference to another document, the document's own `$id`, an anchor
- * `#name`, a `$dynamicRef` or `$recursiveRef`, resolves differently per dialect and resolver, so it is not followed.
+ * Follows the `$ref`s of a source document the way a tool does (K1.12), and finds the ones it cannot follow.
+ *
+ * Only a JSON Pointer from the root of the same document, `#` or `#/…`, is followed. Everything else (a reference to
+ * another document or by the document's own `$id`, an anchor `#name`, a `$dynamicRef` or `$recursiveRef`) resolves
+ * differently per dialect and resolver, so it is not followed. An `$id` below the root is rejected too.
  *
  * A contract only depends on the parts of a source it reaches: what is under the place a reference points at, and,
  * through each `$ref` that is followed, what is under the place that one points at. [reached] lists what a tool
- * rejects in those parts; parts no reference reaches are not checked, so an AsyncAPI document may well refer to
- * Avro schemas elsewhere. Data in a schema, such as a `default` or an `example`, is no schema: a `$ref` in it is
- * not followed.
+ * rejects in those parts; parts no reference reaches are not checked, so an AsyncAPI document may well refer to Avro
+ * schemas elsewhere. Data in a schema, such as a `default` or an `example`, is no schema: a `$ref` in it is not
+ * followed.
  */
 object SchemaRefs {
     const val REF = $$"$ref"
@@ -37,26 +39,27 @@ object SchemaRefs {
     private val DATA = setOf("default", "example", "examples", "enum", "const")
 
     /**
-     * Keys whose value maps names onto schemas or other objects, such as the responses of an OpenAPI operation: a
-     * key there is a name, never a keyword.
+     * Keys whose value maps names onto schemas or other objects, such as the responses of an OpenAPI operation.
+     *
+     * A key in such a map is a name, never a keyword, so a property named `default` is still walked as a schema.
      */
     private val NAMED =
         setOf("properties", "patternProperties", $$"$defs", "definitions", "dependentSchemas", "schemas", "responses")
 
-    /** What a tool rejects at [pointer] in the source: the [keyword] with its [value] as written. */
+    /** Something a tool rejects at [pointer] in the source: the [keyword] with its [value] as written. */
     sealed interface Finding {
         val pointer: String
         val keyword: String
         val value: String
 
-        /** A keyword the tool does not follow (`RIALTO-S006`). */
+        /** A `$ref`, `$dynamicRef`, `$recursiveRef` or nested `$id` the tool does not follow (`RIALTO-S006`). */
         data class Unsupported(
             override val pointer: String,
             override val keyword: String,
             override val value: String,
         ) : Finding
 
-        /** A `$ref` the tool follows, to a place the document lacks (`RIALTO-S002`). */
+        /** A `$ref` the tool follows, to a place the document lacks or with a wrong encoding (`RIALTO-S002`). */
         data class Dangling(
             override val pointer: String,
             override val value: String,
@@ -65,15 +68,17 @@ object SchemaRefs {
         }
     }
 
-    /** The pointer within the document a `$ref` of [value] points at, or null when the tool does not follow it. */
-    fun target(value: String): String? =
-        when {
-            value == "#" -> ""
-            value.startsWith("#/") -> value.substring(1)
-            else -> null
-        }
+    /**
+     * Returns the pointer within the document that a `$ref` of [value] points at, percent-decoded as [value] is a URI.
+     *
+     * It is null when the tool does not follow the `$ref`, or when it is encoded wrong and so points at nothing.
+     */
+    fun target(value: String): String? = if (follows(value)) JsonPointer.ofFragment(value.substring(1)) else null
 
-    /** What the place [pointer] of [document] reaches that a tool rejects, in the order found. */
+    /** Checks whether a tool follows a `$ref` of [value]: a pointer from the root of the same document. */
+    private fun follows(value: String): Boolean = value == "#" || value.startsWith("#/")
+
+    /** Returns what a tool rejects in the parts of [document] that the place [pointer] reaches, in the order found. */
     fun reached(
         document: LocatedDocument,
         pointer: String,
@@ -86,7 +91,7 @@ object SchemaRefs {
         private val found = mutableListOf<Finding>()
         private val pending = ArrayDeque<String>()
 
-        /** Everything the place [pointer] reaches, each place once. */
+        /** Returns the findings in everything the place [pointer] reaches, each place once, without repeats. */
         fun from(pointer: String): List<Finding> {
             val visited = mutableSetOf<String>()
             pending += pointer
@@ -132,8 +137,8 @@ object SchemaRefs {
                 key == REF -> {
                     val target = target(value)
                     when {
-                        target == null -> found += Finding.Unsupported(pointer, key, value)
-                        document.at(target) == null -> found += Finding.Dangling(pointer, value)
+                        !follows(value) -> found += Finding.Unsupported(pointer, key, value)
+                        target == null || document.at(target) == null -> found += Finding.Dangling(pointer, value)
                         else -> pending += target
                     }
                 }

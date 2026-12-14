@@ -19,7 +19,12 @@ import dev.buijs.rialto.core.model.TypeExpression
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Collects the capabilities of one [profile], each once: at the first place that uses it. */
+/**
+ * Collects the capabilities of one [profile].
+ *
+ * Each capability is kept once, with the pointer and side of the first place that adds it. A capability gets the
+ * default [side] unless [add] names another one.
+ */
 internal class Found(
     private val profile: String,
     private val side: Side?,
@@ -37,20 +42,26 @@ internal class Found(
     fun all(): List<Requirement> = found.distinctBy { it.identifier }
 }
 
-/** The capabilities of [profile] that [find] adds, on [side] unless it names another; each once. */
+/** Returns the capabilities of [profile] that [find] adds, each once; [side] is the default side. */
 internal fun capabilities(
     profile: String,
     side: Side? = null,
     find: Found.() -> Unit,
 ): List<Requirement> = Found(profile, side).apply(find).all()
 
-/** Whether a type or shape carries a binary (K2.11). */
+/**
+ * Checks whether the type or shape [name] has a property of type `binary` (K2.11).
+ *
+ * Only properties whose type is exactly `binary` count; a list of binaries does not.
+ */
 internal fun Contract.carriesBinary(name: String): Boolean =
     selectedProperties(name).values.any { it.type == TypeExpression.Scalar.BINARY }
 
 /**
- * The properties of the type [name] as [ContractTypes] resolves them, also of a projection; of a shape the ones
- * it selects of its source (D4.2).
+ * Returns the properties of the type or shape [name], as [ContractTypes] resolves them.
+ *
+ * This also works for a projection. For a shape it returns only the properties the shape selects from its source
+ * (D4.2). An unknown name gives an empty map.
  */
 internal fun Contract.selectedProperties(name: String): Map<String, Property> {
     val properties = ContractTypes(this).propertiesOf(name).orEmpty()

@@ -22,7 +22,7 @@ package dev.buijs.rialto.core.model
  * [Property.typeExpression] to reason about a type instead of taking the string apart themselves.
  */
 sealed class TypeExpression {
-    /** A built-in type from [SCALARS]; only `decimal` carries a [precision] and [scale]. */
+    /** A built-in type from [SCALARS]; only `decimal(p,s)` carries a [precision] and [scale], plain `decimal` none. */
     data class Scalar(
         val name: String,
         val precision: Int? = null,
@@ -76,8 +76,9 @@ sealed class TypeExpression {
     ) : TypeExpression()
 
     /**
-     * `map<K, V>`: the key is one of [MAP_KEYS] or a named type, which must be an enum (checked against the contract);
-     * the value any type, nullable with `?`.
+     * `map<K, V>`, with a key from [MAP_KEYS] or a named type, and any value type, nullable with `?`.
+     *
+     * A named key must be an enum; that is checked against the contract elsewhere, not by the parser.
      */
     data class MapOf(
         val key: TypeExpression,
@@ -106,7 +107,7 @@ sealed class TypeExpression {
         }
 
     companion object {
-        /** `decimal(p,s)`, both written without leading zeros. */
+        /** Matches `decimal(p,s)`, both numbers written without leading zeros. */
         private val DECIMAL = Regex("""decimal\((0|[1-9]\d*),(0|[1-9]\d*)\)""")
 
         /** The largest precision of a `decimal(p,s)` (K2.12). */
@@ -114,7 +115,7 @@ sealed class TypeExpression {
         private val NAME = Regex("[A-Z][A-Za-z0-9]*")
         private val COLLECTION = Regex("""(list|set|map)<(.+)>""")
 
-        /** Scalars that can be the key of a map. */
+        /** The scalars that can be the key of a map. */
         val MAP_KEYS = setOf(Scalar.STRING, Scalar.UUID, Scalar.INT32, Scalar.INT64, Scalar.DATE)
 
         /** The built-in types of the format (K2), which every generator maps onto a type of its language. */
@@ -141,9 +142,10 @@ sealed class TypeExpression {
             )
 
         /**
-         * Parses [text], or returns null when it is not a valid type expression (K2.12, `RIALTO-K006`). Collections
-         * do not nest: the element, key and value of a collection are a scalar or a named type. The text is taken
-         * as written: no space around it or inside, except the one space a map may have after its comma.
+         * Parses [text], or returns null when it is not a valid type expression (K2.12, `RIALTO-K006`).
+         *
+         * Collections do not nest: the element, key and value of a collection are a scalar or a named type. The text
+         * is taken as written: no space around it or inside, except the one space a map may have after its comma.
          */
         fun parse(text: String): TypeExpression? {
             val collection =
@@ -216,9 +218,10 @@ sealed class TypeExpression {
         }
 
         /**
-         * `decimal(p,s)` from a [match] of [DECIMAL]. Null unless the precision is 1 to [MAX_PRECISION] and the scale
-         * 0 to the precision (K2.12). A number with more digits than an integer holds is out of range too: the type
-         * of a property is any string in the JSON Schema.
+         * Returns `decimal(p,s)` from a [match] of [DECIMAL], or null when it is out of range (K2.12).
+         *
+         * The precision must be 1 to [MAX_PRECISION] and the scale 0 to the precision. A number with more digits than
+         * an `Int` holds is out of range too, since the JSON Schema allows any string as the type of a property.
          */
         private fun parseDecimal(match: MatchResult): TypeExpression? {
             val (precisionText, scaleText) = match.destructured

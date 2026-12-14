@@ -15,7 +15,7 @@ package dev.buijs.rialto.core.utilities
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** File names in code point order (K1.9, K5.2), not in the UTF-16 order of [String.compareTo]. */
+/** Tests that file names sort in code point order (K1.9, K5.2), not in the UTF-16 order of [String.compareTo]. */
 class OrderingTest {
     private val emoji = "😀" // U+1F600, outside the Basic Multilingual Plane
     private val fullwidth = "！" // U+FF01

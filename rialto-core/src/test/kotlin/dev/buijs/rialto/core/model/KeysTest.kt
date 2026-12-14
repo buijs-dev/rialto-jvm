@@ -20,13 +20,13 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 
 /**
- * [Keys] against the JSON Schema of the specification: a key the code spells out is a key the format has.
+ * Checks [Keys] against the JSON Schema of the specification: a key the code spells out is a key the format has.
  *
  * The compiler cannot tell a contract key from any other text, so a misspelled constant would read nothing and
  * point findings at the wrong line without a single error. The schema is the list of keys that exist.
  */
 class KeysTest {
-    /** The JSON Schema of the validator, which ContractValidatorTest keeps equal to the one of the specification. */
+    /** The JSON Schema of the validator, which `ContractValidatorTest` keeps equal to the one of the specification. */
     private val schema: JsonNode =
         ContractSchema::class.java
             .getResourceAsStream("contract-1.0.0.schema.json")!!
@@ -41,7 +41,7 @@ class KeysTest {
     /** Keywords of JSON Schema whose value is a mapping of names to schemas, not a schema itself. */
     private val named = setOf("properties", $$"$defs", "patternProperties")
 
-    /** Every key the schema below [schema] declares under a `properties`, at any depth. */
+    /** Returns every key that [schema] declares under a `properties`, at any depth. */
     private fun declared(schema: JsonNode): Set<String> =
         schema
             .properties()

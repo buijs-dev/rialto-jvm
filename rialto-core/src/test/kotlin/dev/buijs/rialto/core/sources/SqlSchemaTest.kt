@@ -14,13 +14,20 @@
 package dev.buijs.rialto.core.sources
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 
 class SqlSchemaTest {
     private fun columns(
         sql: String,
         table: String = "t",
     ) = SqlSchema.read(sql).getValue(table).columns
+
+    private fun columnsByTable(tables: Map<String, SqlTable>): Map<String, List<String>> =
+        tables.mapValues { (_, table) -> table.columns.map { it.key } }
 
     @Test
     fun `reads type names without length or precision, also of several words`() {
@@ -194,16 +201,14 @@ class SqlSchemaTest {
                 CREATE TABLE copy AS SELECT * FROM scratch;
                 CREATE TABLE IF NOT EXISTS fresh (id INT);
                 CREATE TABLE odd (lonely, id INT, UNIQUE (id), PRIMARY KEY, PRIMARY KEY nope, PRIMARY KEY (nope));
-                CREATE TABLE open (id INT
                 """.trimIndent(),
             )
         val oddId = tables.getValue("odd").columns.getValue("id")
 
         // then
-        assertThat(tables.keys).containsExactly("scratch", "fresh", "odd", "open")
+        assertThat(tables.keys).containsExactly("scratch", "fresh", "odd")
         assertThat(tables.getValue("odd").columns.keys).containsExactly("id")
         assertThat(oddId.primaryKey).isFalse()
-        assertThat(tables.getValue("open").columns.keys).containsExactly("id")
     }
 
     @Test
@@ -251,21 +256,96 @@ class SqlSchemaTest {
     }
 
     @Test
-    fun `reads quotes, comments and bodies that do not end, and doubled quotes`() {
+    fun `reads doubled quotes, dollars that open no body, and a comment at the end`() {
         // when
-        val statements =
-            SqlSchema.statements(
+        val tables =
+            SqlSchema.read(
                 "CREATE TABLE t (note TEXT DEFAULT 'it''s; fine', p INT DEFAULT $1, " +
-                    $$"q TEXT DEFAULT $x);\n" +
-                    "CREATE TABLE u (id INT); -- a comment at the end",
+                    $$"q TEXT DEFAULT $x, a$b$c INT);\n" +
+                    $$"CREATE TABLE u (id INT, r$b$s INT); DROP TABLE a,,b; -- a comment at the end",
             )
 
         // then
-        assertThat(statements).hasSize(2)
-        assertThat(SqlSchema.statements("CREATE TABLE t (id INT); /* never closed")).hasSize(1)
-        assertThat(SqlSchema.statements("SELECT 'never closed; at all")).hasSize(1)
-        assertThat(SqlSchema.statements($$"DO $body$ never closed; ")).hasSize(1)
-        assertThat(SqlSchema.read("DROP TABLE a,,b;").keys).isEmpty()
+        assertThat(columnsByTable(tables))
+            .isEqualTo(mapOf("t" to listOf("note", "p", "q", $$"a$b$c"), "u" to listOf("id", $$"r$b$s")))
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(
+        strings = [
+            """INSERT INTO a VALUES (E'customer\'s; (');""",
+            """INSERT INTO a VALUES (e'a \\', E'it''s \'');""",
+            """INSERT INTO a VALUES (DATE'2026-01-01', 'C:\');""",
+            $$"CREATE FUNCTION f() RETURNS void AS $body1$ DROP TABLE t; it's ( $body1$ LANGUAGE sql;",
+            $$"CREATE FUNCTION f() RETURNS void AS $é_2$ DROP TABLE t; $$ $é_2$ LANGUAGE sql;",
+            "/* a /* nested; */ comment's ( */",
+            "CREATE RULE r AS ON INSERT TO a DO ALSO (DELETE FROM b; DELETE FROM c);",
+            "COPY a (id, note) FROM stdin;\n1\tcustomer's (\n2\t/*\n\\.\n",
+            "COPY a FROM STDIN WITH (FORMAT csv);\r\n1,\"it's\r\n\\.\r\n",
+        ],
+    )
+    fun `the statement after one that PostgreSQL reads as a whole is read`(sql: String) {
+        // when
+        val tables = SqlSchema.read("CREATE TABLE t (id INT);\n$sql\nCREATE TABLE u (id INT);")
+
+        // then
+        assertThat(tables.keys).containsExactly("t", "u")
+    }
+
+    @Test
+    fun `data that COPY reads may run to the end of the script`() {
+        // when
+        val tables = SqlSchema.read("CREATE TABLE t (id INT);\nCOPY t FROM stdin;\n1\tit's (")
+
+        // then
+        assertThat(tables.keys).containsExactly("t")
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '`',
+        value = [
+            "CREATE TABLE t (                        | The parenthesis that opens at line 2 does not end",
+            "CREATE TABLE t (id INT                  | The parenthesis that opens at line 2 does not end",
+            "ALTER TABLE t ADD PRIMARY KEY (         | The parenthesis that opens at line 2 does not end",
+            "CREATE TABLE t (a NUMERIC(3, b INT);    | The parenthesis that opens at line 2 does not end",
+            "SELECT 'never closed; at all            | The text that opens at line 2 does not end",
+            "SELECT E'never closed\\'                 | The text that opens at line 2 does not end",
+            "SELECT E'never closed\\                  | The text that opens at line 2 does not end",
+            "ALTER TABLE \"t ADD a INT;               | The quoted name that opens at line 2 does not end",
+            $$"DO $body$ never closed; $$              | The body that opens at line 2 does not end",
+            "/* never /* closed */                   | The comment that opens at line 2 does not end",
+        ],
+    )
+    fun `a script with a part that does not end is refused, with the line it opens at`(
+        sql: String,
+        message: String,
+    ) {
+        // expect
+        assertThatThrownBy { SqlSchema.read("CREATE TABLE t (id INT);\n$sql\n") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage(message)
+    }
+
+    @Test
+    fun `a quoted name may hold a dot, a quote, a comma or a parenthesis`() {
+        // when
+        val tables =
+            SqlSchema.read(
+                """
+                CREATE TABLE "my.schema"."my.table" ("a.b" INT, "a ""b"" c" INT, "c, (d" INT, PRIMARY KEY ("a.b"));
+                CREATE TABLE "Old.Name" (id INT);
+                ALTER TABLE public."Old.Name" RENAME TO "new.name";
+                ALTER TABLE "new.name" RENAME COLUMN id TO "x.y";
+                """.trimIndent(),
+            )
+        val key = tables.getValue("my.table").columns.values
+
+        // then
+        assertThat(columnsByTable(tables))
+            .isEqualTo(mapOf("my.table" to listOf("a.b", "a \"b\" c", "c, (d"), "new.name" to listOf("x.y")))
+        assertThat(key.single { it.primaryKey }.name).isEqualTo("a.b")
     }
 
     @Test

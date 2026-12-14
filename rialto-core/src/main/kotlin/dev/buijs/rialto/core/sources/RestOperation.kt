@@ -16,9 +16,10 @@ package dev.buijs.rialto.core.sources
 import dev.buijs.rialto.core.utilities.JsonPointer
 
 /**
- * The OpenAPI operation a REST binding of an operation names (`rest`): `<source>#/paths/<path>/<method>`, taken
- * apart. Only such a pointer names an operation; one that lands elsewhere in the document, such as the path item
- * `/paths/~1orders` or its `parameters`, does not.
+ * The OpenAPI operation that the REST binding (`rest`) of an operation names, taken apart.
+ *
+ * The binding is `<source>#/paths/<path>/<method>`. Only such a pointer names an operation; one that lands elsewhere
+ * in the document, such as the path item `/paths/~1orders` or its `parameters`, does not.
  *
  * @property source the API source, by its name under `sources`
  * @property path the path template, such as `/orders/{orderId}`
@@ -33,7 +34,7 @@ data class RestOperation(
         /** The HTTP methods of an OpenAPI path item. */
         val METHODS: Set<String> = setOf("get", "put", "post", "delete", "options", "head", "patch", "trace")
 
-        /** The operation [reference] names, or null when it does not point at `/paths/<path>/<method>`. */
+        /** Returns the operation [reference] names, or null when it does not point at `/paths/<path>/<method>`. */
         fun of(reference: String): RestOperation? {
             val ref = ExternalRef.of(reference)
             val segments = JsonPointer.segments(ref.location) ?: return null

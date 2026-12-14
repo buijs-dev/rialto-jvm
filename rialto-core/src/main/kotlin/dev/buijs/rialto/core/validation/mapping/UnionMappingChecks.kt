@@ -16,12 +16,17 @@ package dev.buijs.rialto.core.validation.mapping
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Mapping
+import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The discriminator values of a union mapping (M3.10, `RIALTO-P050`): `variants` maps each discriminator value of
- * the source onto one of the target; equal values do not correspond.
+ * Checks the discriminator values of a union mapping (M3.10, `RIALTO-P050`).
+ *
+ * `variants` maps discriminator values of the source onto those of the target; equal values do not correspond by
+ * themselves. In each direction the mapping declares, each value of the side the values come from has a counterpart,
+ * and toward the source that counterpart is unique. Each key and value of `variants` must be a discriminator value of
+ * its side, when that side declares them.
  */
 internal class UnionMappingChecks(
     private val context: CheckContext,
@@ -31,12 +36,11 @@ internal class UnionMappingChecks(
     private val at: Pointer,
 ) {
     fun run() {
-        val union = (source as? MappingSide.Internal)?.union != null || (target as? MappingSide.Internal)?.union != null
-        if (!union) {
-            return
-        }
-
         if (mapping.variants.isEmpty()) {
+            if (!betweenUnions()) {
+                return
+            }
+
             error(
                 message =
                     "A union mapping declares variants, from each discriminator value of the source to one of " +
@@ -47,14 +51,55 @@ internal class UnionMappingChecks(
         }
 
         val sourceValues = discriminatorValues(source)
-        sourceValues.orEmpty().filter { it !in mapping.variants }.forEach { value ->
-            error(
-                message = "Discriminator value '$value' of ${source.reference} has no counterpart in variants",
-                pointer = at / Keys.VARIANTS,
-            )
+        val targetValues = discriminatorValues(target)
+        if (mapping.direction != Values.TO_SOURCE) {
+            counterparts(source, sourceValues, mapping.variants.keys)
         }
 
-        declared(sourceValues, discriminatorValues(target))
+        if (mapping.direction != Values.TO_TARGET) {
+            counterparts(target, targetValues, mapping.variants.values.toSet())
+            oneToOne()
+        }
+
+        declared(sourceValues, targetValues)
+    }
+
+    /**
+     * Returns whether the mapping needs `variants`: one side is a union of the contract, or both are union schemas.
+     *
+     * One union schema alone is not enough: its other side may be a type that holds what the variants have in common.
+     */
+    private fun betweenUnions(): Boolean {
+        val sides = listOf(source, target)
+        val schemas = sides.filterIsInstance<MappingSide.External>()
+        return sides.any { it is MappingSide.Internal && it.union != null } ||
+            schemas.count { it.schema.union } == sides.size
+    }
+
+    /** Checks that each of the [values] of [side], the side the values come from, is among the [mapped] ones. */
+    private fun counterparts(
+        side: MappingSide,
+        values: Set<String>?,
+        mapped: Set<String>,
+    ) = values.orEmpty().filter { it !in mapped }.forEach { value ->
+        error(
+            message = "Discriminator value '$value' of ${side.reference} has no counterpart in variants",
+            pointer = at / Keys.VARIANTS,
+        )
+    }
+
+    /** Checks that, toward the source, each value of the target maps back to a single value of the source. */
+    private fun oneToOne() {
+        val seen = mutableMapOf<String, String>()
+        mapping.variants.forEach { (from, to) ->
+            val other = seen.putIfAbsent(to, from)
+            if (other != null) {
+                error(
+                    message = "'$from' and '$other' both map onto '$to', which has one counterpart toward the source",
+                    pointer = at / Keys.VARIANTS / from,
+                )
+            }
+        }
     }
 
     private fun error(
@@ -62,7 +107,7 @@ internal class UnionMappingChecks(
         pointer: Pointer,
     ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.10")
 
-    /** Each key and value of `variants` is a discriminator value of its side, when the side declares them. */
+    /** Checks that each key and value of `variants` is a discriminator value of its side, if the side declares them. */
     private fun declared(
         sourceValues: Set<String>?,
         targetValues: Set<String>?,
@@ -84,7 +129,7 @@ internal class UnionMappingChecks(
         }
     }
 
-    /** The discriminator values of a union side, or null when the side does not declare them. */
+    /** Returns the discriminator values of a union side, or null when the side does not declare them. */
     private fun discriminatorValues(side: MappingSide): Set<String>? =
         when (side) {
             is MappingSide.Internal -> side.union?.variants?.keys

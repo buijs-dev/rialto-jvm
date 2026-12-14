@@ -55,6 +55,34 @@ class SchemaRefsTest {
     }
 
     @Test
+    fun `a ref is percent-encoded, as a URI fragment is, and one that is encoded wrong points at nothing`() {
+        // given
+        val document =
+            document(
+                json = $$"""
+                {"My Type": {"$ref": "other.json"}, "a/b": {"é+%zz": {"$ref": "#/gone"}}, "%zz": {}, "A": [
+                  {"$ref": "#/My%20Type"}, {"$ref": "#%2Fa~1b/%C3%A9+%25zz"}, {"$ref": "#/a~1b/%c3%a9+%25zz"},
+                  {"$ref": "#/%zz"}, {"$ref": "#/%2"}
+                ]}
+                """,
+            )
+
+        // when
+        val found = SchemaRefs.reached(document, "/A")
+
+        // then
+        assertThat(found).containsExactly(
+            SchemaRefs.Finding.Unsupported("/A/1", $$"$ref", "#%2Fa~1b/%C3%A9+%25zz"),
+            SchemaRefs.Finding.Dangling("/A/3", "#/%zz"),
+            SchemaRefs.Finding.Dangling("/A/4", "#/%2"),
+            SchemaRefs.Finding.Unsupported("/My Type", $$"$ref", "other.json"),
+            SchemaRefs.Finding.Dangling("/a~1b/é+%zz", "#/gone"),
+        )
+        assertThat(SchemaRefs.target("#/a%20b+c")).isEqualTo("/a b+c")
+        assertThat(SchemaRefs.target("#/a%2")).isNull()
+    }
+
+    @Test
     fun `data is no schema, but a property or a response named like data is`() {
         // given: a ref in a default, an example and an enum, and a property and a response named default
         val document =

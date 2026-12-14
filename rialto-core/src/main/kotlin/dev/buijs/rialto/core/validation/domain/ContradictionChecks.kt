@@ -16,21 +16,23 @@ package dev.buijs.rialto.core.validation.domain
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.model.Property
+import dev.buijs.rialto.core.model.ShapeProperty
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
-import java.math.BigDecimal
 
 /**
- * A property that contradicts itself (D3.1, `RIALTO-P047`): a lower bound above its upper bound, so no value fits,
- * or a default that its own type, nullability or declarative constraints reject. An authored `invariant` is not
- * checked: the tool cannot run it.
+ * Reports a property that contradicts itself (D3.1, `RIALTO-P047`).
+ *
+ * That is a property whose lower and upper bound leave no value that fits, or whose default is rejected by its own
+ * type, nullability or declarative constraints (see [DefaultValues]). An authored `invariant` is not checked, since
+ * the tool cannot run it.
  */
 internal class ContradictionChecks(
     private val context: CheckContext,
 ) {
     private val values = DefaultValues(context.contract)
 
-    /** Checks the property [name] at [at]. */
+    /** Checks the bounds and the default of the type property [name] at [at]. */
     fun check(
         name: String,
         property: Property,
@@ -49,54 +51,40 @@ internal class ContradictionChecks(
         }
     }
 
+    /**
+     * Checks the bounds the shape property [name] declares at [at], combined with those of its [source] (D3.5).
+     *
+     * A value must meet both, so a bound of the shape replaces the same bound of the source and the other source
+     * bounds still hold. Only contradictions that involve a bound of the shape are reported, at that bound.
+     */
+    fun check(
+        name: String,
+        shape: ShapeProperty,
+        source: Property,
+        at: Pointer,
+    ) {
+        val own = shape.bounds
+        (source.bounds + own)
+            .contradictions()
+            .filter { it.lower in own || it.upper in own }
+            .forEach { (lower, upper) -> contradicts(name, lower, upper, at / (lower.takeIf { it in own } ?: upper)) }
+    }
+
     private fun bounds(
         name: String,
         property: Property,
         at: Pointer,
-    ) {
-        fun contradicts(
-            lower: String,
-            upper: String,
-        ) = context.error(
-            code = Code.CONTRADICTORY_PROPERTY,
-            message = "'$name' declares $lower above its $upper: no value fits",
-            pointer = (at / lower).text,
-            requirement = "D3.1",
-        )
+    ) = property.bounds.contradictions().forEach { (lower, upper) -> contradicts(name, lower, upper, at / lower) }
 
-        if (above(property.minLength, property.maxLength)) {
-            contradicts("minLength", "maxLength")
-        }
-
-        if (above(property.minItems, property.maxItems)) {
-            contradicts("minItems", "maxItems")
-        }
-
-        if (above(property.minimum, property.maximum)) {
-            contradicts("minimum", "maximum")
-        }
-
-        // An exclusive bound admits no value at the bound itself.
-        if (atOrAbove(property.minimum, property.exclusiveMaximum)) {
-            contradicts("minimum", "exclusiveMaximum")
-        }
-
-        if (atOrAbove(property.exclusiveMinimum, property.maximum)) {
-            contradicts("exclusiveMinimum", "maximum")
-        }
-
-        if (atOrAbove(property.exclusiveMinimum, property.exclusiveMaximum)) {
-            contradicts("exclusiveMinimum", "exclusiveMaximum")
-        }
-    }
-
-    private fun <T : Comparable<T>> above(
-        lower: T?,
-        upper: T?,
-    ) = if (lower == null || upper == null) false else lower > upper
-
-    private fun atOrAbove(
-        lower: BigDecimal?,
-        upper: BigDecimal?,
-    ) = if (lower == null || upper == null) false else lower >= upper
+    private fun contradicts(
+        name: String,
+        lower: String,
+        upper: String,
+        at: Pointer,
+    ) = context.error(
+        code = Code.CONTRADICTORY_PROPERTY,
+        message = "'$name' has $lower above its $upper: no value fits",
+        pointer = at.text,
+        requirement = "D3.1",
+    )
 }

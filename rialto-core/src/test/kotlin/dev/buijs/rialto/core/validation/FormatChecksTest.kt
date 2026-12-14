@@ -20,8 +20,9 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
 /**
- * The format checks as a whole: they run every rule over every section, in the order of the document. What each
- * section refers to and what each rule reports is tested per file in the `format` package.
+ * Tests the format checks as a whole: they run every rule over every section, in the order of the document.
+ *
+ * What each section refers to and what each rule reports is tested per file in the `format` package.
  */
 class FormatChecksTest {
     @TempDir

@@ -16,7 +16,7 @@ for generated code.
 | `TypeExpression` | `core.model` | The parser of type expressions, and its result: `Scalar`, `Named`, `ListOf`, `SetOf`, `MapOf` |
 | `Property` | `core.model` | A property as declared: `type` as text, `nullable`, the constraints, `maxSize`, `mediaTypes`; `typeExpression` parses `type` |
 | `TypeDecl.Enum`, `TypeDecl.Union` | `core.model` | An enum (`members`, `extensible`) and a union (`discriminator`, `variants`) |
-| `TypeExpressionChecks` | `core.validation.format` | Reports an invalid type expression (`RIALTO-K006`), a named type that is not declared (`RIALTO-K004`) and a `binary` in a collection (`RIALTO-P021`) |
+| `TypeExpressionChecks` | `core.validation.format` | Reports an invalid type expression (`RIALTO-K006`), a named type that is not declared (`RIALTO-K004`), and a `binary` in a collection or without `maxSize` (`RIALTO-P021`) |
 | `ContractTypes` | `core.validation` | Looks up the properties of a type and resolves property paths through named types, lists and sets |
 | `ContractSchema` | `core.schema` | The JSON Schema of the specification; checks the structure. A type expression is only a non-empty string there (K1.7) |
 
@@ -42,7 +42,7 @@ apart.
 | Input | Result |
 |---|---|
 | A name in `SCALARS` (`boolean` … `binary`) | `Scalar(name)` |
-| `decimal(p,s)` | `Scalar("decimal", p, s)`; null when `s > p`, or when `p` or `s` does not fit an `Int` |
+| `decimal(p,s)` | `Scalar("decimal", p, s)`; null when `p` is not 1 to 38, when `s > p`, when `p` or `s` has a leading zero, or when either does not fit an `Int` |
 | `[A-Z][A-Za-z0-9]*` | `Named(name)`; whether it is declared is checked elsewhere |
 | `list<T>`, `list<T?>` | `ListOf(element, nullableElements)` |
 | `set<T>`, `set<T?>` | `SetOf(element, nullableElements)` |
@@ -71,7 +71,7 @@ apart.
 | `types/<U>/variants/<v>` of a union | the variant is not under `types` | `RIALTO-K004` |
 
 A map key that names no type is `RIALTO-K004` only; whether it is an enum is not asked then. `Code.TYPE_EXPRESSION`
-(`RIALTO-K006`) names K2.1 as its requirement, as the table of standard codes does.
+(`RIALTO-K006`) names K2.12 as its requirement, as the table of standard codes does.
 
 ## What the JSON Schema covers
 
@@ -85,13 +85,13 @@ integer. The model reads them as `Int`, and `maxSize` as `Long`.
 
 ## What the tooling does not check
 
-`FormatChecks` is the only set in `ContractValidator.checks`. `Code` defines `RIALTO-P002`, `RIALTO-P003`,
-`RIALTO-P012`, as its table equals the standard codes of the specification, but no check reports them; `RIALTO-P021`
-is reported only for a `binary` in a collection. So rialto-jvm does not report:
+The format checks run first; `ContractValidator.checks` holds the profile checks that run after them, `DomainChecks`
+and `MappingChecks`. The union and discriminator rules of the type checks report `RIALTO-P002` and `RIALTO-P012`.
+`Code` defines every standard code of the specification, also those of profiles that have no checks yet, such as
+`RIALTO-P003` of the query profile. So rialto-jvm does not report yet:
 
-- a union variant that declares the discriminator with a type other than `string`, or a variant that is a union, or
-  variants that mix entities and value objects;
-- a `binary` without `maxSize`, as a query field, or in a type an operation carries as JSON;
+- a `binary` as a query field, or in a type an operation carries as JSON (`RIALTO-P021`), which need the query and
+  REST profiles;
 - a `json` property as a query field.
 
 ## Failure handling

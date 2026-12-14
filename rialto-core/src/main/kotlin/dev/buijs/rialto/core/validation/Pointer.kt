@@ -16,8 +16,9 @@ package dev.buijs.rialto.core.validation
 import dev.buijs.rialto.core.utilities.JsonPointer
 
 /**
- * A JSON Pointer that is built one segment at a time: `Pointer.of(Keys.STORAGE, name) / Keys.TABLE`. Each segment
- * is escaped as it is added.
+ * A JSON Pointer built one segment at a time, as in `Pointer.of(Keys.STORAGE, name) / Keys.TABLE`.
+ *
+ * Each segment is escaped as it is added.
  */
 @JvmInline
 internal value class Pointer(

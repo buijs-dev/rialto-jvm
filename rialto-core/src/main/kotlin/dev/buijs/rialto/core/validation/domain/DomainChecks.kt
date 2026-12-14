@@ -19,11 +19,11 @@ import dev.buijs.rialto.core.validation.ContractChecks
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The checks of the domain profile (D) over `types` and `shapes`: the kinds of type ([TypeChecks]), each property
- * on its own ([ContradictionChecks]) and its rules on other properties ([PropertyRuleChecks]), relations and
- * ownership ([RelationChecks]), and shapes ([ShapeChecks]).
+ * Runs the checks of the domain profile (D) over `types` and `shapes`.
  *
- * They run on a contract whose format checks found no error, so every name they look up is declared and every type
+ * These are the kinds of type ([TypeChecks]), each property on its own ([ContradictionChecks]), its rules on other
+ * properties ([PropertyRuleChecks]), relations and ownership ([RelationChecks]), and shapes ([ShapeChecks]). They
+ * run on a contract whose format checks found no error, so every name they look up is declared and every type
  * expression is valid.
  */
 internal object DomainChecks : ContractChecks {

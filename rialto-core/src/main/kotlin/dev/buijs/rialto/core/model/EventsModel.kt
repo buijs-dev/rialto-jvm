@@ -14,8 +14,9 @@
 package dev.buijs.rialto.core.model
 
 /**
- * An event under `events` (events profile, A): a fact the service publishes, its [data] type, and the
- * [channel] in the AsyncAPI source it is published on.
+ * An event under `events` (events profile, A): a fact the service publishes.
+ *
+ * [data] is the type of its payload and [channel] the channel in the AsyncAPI source it is published on.
  */
 data class Event(
     val type: String,

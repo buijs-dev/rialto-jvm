@@ -16,23 +16,27 @@ package dev.buijs.rialto.core.conformance
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.entry
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import java.io.File
 import java.nio.file.Path
 import java.time.Duration
 import kotlin.io.path.createDirectories
+import kotlin.io.path.notExists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/**
- * The conformance runner, against test contracts written for each test and [FakeTool] as the tool under test.
- */
+/** Tests the conformance runner with test contracts written per test and [FakeTool] as the tool under test. */
 class ConformanceTest {
     @TempDir
     lateinit var spec: Path
 
     private val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
 
-    /** [FakeTool] as a command: this JVM with the class path of the tests. */
+    /** The command that runs [FakeTool]: this JVM with the class path of the tests. */
     private val tool =
         listOf(java, "-cp", System.getProperty("java.class.path"), FakeTool::class.java.name)
 
@@ -172,8 +176,9 @@ class ConformanceTest {
 
     @Test
     fun `a relative path to the program still works from the directory of each test contract`() {
-        // given
+        // given: on Windows only when Java is on the drive of the working directory, else no relative path leads there
         contract("valid/a.yaml")
+        assumeTrue(Path.of("").toAbsolutePath().root == Path.of(java).root)
         val relative =
             Path
                 .of("")
@@ -187,6 +192,41 @@ class ConformanceTest {
 
         // then
         assertThat(results).containsExactly(entry("valid/a.yaml", null))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["/", "\\"])
+    fun `a relative path to the program is made absolute, with a backslash only on Windows`(separator: String) {
+        // given: a file of this module, which is no program, so the reason names the path that was started
+        contract("valid/a.yaml")
+        val relative = listOf("src", "..", "build.gradle.kts").joinToString(separator)
+        val absolute = separator == "/" || File.separatorChar == '\\'
+
+        // when
+        val result = Conformance.run(spec, listOf(relative)).single()
+
+        // then: elsewhere a backslash is part of a name, so there is no such file, and it is started as written
+        val started = if (absolute) Path.of(relative).toAbsolutePath().toString() else relative
+        assertThat(result.failure).startsWith("cannot start the command: ").contains("\"$started\"")
+    }
+
+    @Test
+    fun `an interrupted run stops the commands it started`() {
+        // given
+        val file = contract("valid/slow.yaml", "# tool: sleep")
+        var thrown: Throwable? = null
+        val runner = Thread { thrown = runCatching { Conformance.run(spec, tool) }.exceptionOrNull() }
+
+        // when: interrupted once the tool runs, so the runner waits for it
+        runner.start()
+        val pid = started(file)
+        runner.interrupt()
+        runner.join(10_000)
+
+        // then
+        assertThat(runner.isAlive).isFalse()
+        assertThat(thrown).isInstanceOf(InterruptedException::class.java)
+        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false)).isFalse()
     }
 
     @Test
@@ -252,5 +292,33 @@ class ConformanceTest {
         assertThatThrownBy { Conformance.run(spec, tool, jobs = 0) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("jobs must be at least 1, but is 0")
+        assertThatThrownBy { Conformance.run(spec, tool, timeout = Duration.ZERO) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage("timeout must be positive, but is PT0S")
+    }
+
+    /**
+     * Waits until [FakeTool] runs for the test contract [file] and returns its process id.
+     *
+     * The tool writes its id to `<contract>.started` before it sleeps. This waits at most [START_SECONDS], so a tool
+     * that never starts fails the test instead of hanging it.
+     */
+    private fun started(file: Path): Long {
+        val started = Path.of("$file.started")
+        val deadline = System.nanoTime() + Duration.ofSeconds(START_SECONDS).toNanos()
+        while (started.notExists()) {
+            check(System.nanoTime() < deadline) { "FakeTool did not start within $START_SECONDS s" }
+            Thread.sleep(POLL_MILLIS)
+        }
+
+        return started.readText().toLong()
+    }
+
+    private companion object {
+        /** How many seconds [FakeTool] gets to start, as it runs in a JVM of its own. */
+        const val START_SECONDS = 30L
+
+        /** How many milliseconds a test waits between looks whether [FakeTool] has started. */
+        const val POLL_MILLIS = 20L
     }
 }

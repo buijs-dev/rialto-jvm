@@ -32,20 +32,23 @@ import dev.buijs.rialto.core.validation.format.typeReferences
 import dev.buijs.rialto.core.validation.format.viewReferences
 
 /**
- * The checks of the contract format itself, over every section: each reference to a contract element resolves
- * (K1.2, `RIALTO-K004`), and so does each external reference into a source (`RIALTO-S002`), of a kind its key
- * accepts (K1.13, `RIALTO-S007`) and reaching only `$ref`s a tool follows (K1.12, `RIALTO-S006`); each `jsonschema`
- * source has a supported dialect (K1.14, `RIALTO-S008`); no name is both a type and a shape (K1.3, `RIALTO-K005`);
- * and each type expression is valid (K2.12, `RIALTO-K006`).
+ * Checks the contract format itself, across every section, so that a valid contract is a connected whole.
  *
- * The JSON Schema only checks the structure of each element on its own; it cannot see that a name used in one
- * place is declared in another. These checks close that gap for slice 0, so a valid contract is a connected
- * whole: every name it uses exists, and every `<source>#<location>` lands in a loaded source. The profile checks
- * of later slices build on that and can look names up without checking them again.
+ * The JSON Schema only checks the structure of each element on its own; it cannot see that a name used in one place
+ * is declared in another. These checks close that gap (slice 0), so the profile checks of later slices can look
+ * names up without checking them again. They report:
+ * - a reference to a contract element that does not resolve (K1.2, `RIALTO-K004`);
+ * - an external reference `<source>#<location>` that does not land in a loaded source (`RIALTO-S002`), points into
+ *   a source of a kind its key does not accept (K1.13, `RIALTO-S007`), or reaches a `$ref` a tool does not follow
+ *   (K1.12, `RIALTO-S006`);
+ * - a `jsonschema` source with an unsupported dialect (K1.14, `RIALTO-S008`);
+ * - a name that is both a type and a shape (K1.3, `RIALTO-K005`);
+ * - an invalid type expression (K2.12, `RIALTO-K006`), and a binary without `maxSize` or inside a collection
+ *   (K2.11, `RIALTO-P021`).
  *
  * Each section lists what it refers to and which type expressions it holds (the `format` package); the rules
- * ([ReferenceChecks], [TypeExpressionChecks], [PropertyPathChecks], [NameChecks]) judge those. The sections are
- * checked in the order of the document, so the findings of one section stay together.
+ * ([ReferenceChecks], [TypeExpressionChecks], [PropertyPathChecks], [NameChecks], [DialectChecks]) judge those. The
+ * sections are checked in the order of the document, so the findings of one section stay together.
  */
 internal object FormatChecks : ContractChecks {
     override fun run(context: CheckContext) {

@@ -19,15 +19,15 @@ import dev.buijs.rialto.core.validation.ContractChecks
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The checks of the mapping profile (M) over `mappings`, per entry: its names ([MappingNames]) and coverage
- * ([MappingCoverage]), its presence flags ([PresenceChecks]) and the enum members and union variants that correspond
- * only as declared ([ValueMappingChecks]).
+ * Runs the checks of the mapping profile (M) on each entry of `mappings`.
  *
- * They run on a contract whose format checks found no error: both sides of each entry resolve, an external side to
- * a schema in a loaded source.
+ * Per entry these check its names ([MappingNames]), its coverage ([MappingCoverage]), its presence flags
+ * ([PresenceChecks]), and the enum members and union variants that correspond only as declared
+ * ([ValueMappingChecks]). They run on a contract whose format checks found no error, so both sides of each entry
+ * resolve, an external side to a schema in a loaded source.
  */
 internal object MappingChecks : ContractChecks {
-    /** An external side is a schema in a source, so the mapping checks wait for the sources to load. */
+    /** True: an external side is a schema in a source, so the mapping checks wait for the sources to load. */
     override val needsSources: Boolean = true
 
     override fun run(context: CheckContext) {

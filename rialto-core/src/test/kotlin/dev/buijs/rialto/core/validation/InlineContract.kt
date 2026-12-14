@@ -19,8 +19,10 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 
 /**
- * Small contracts written to [work] and validated whole: each with its sections below `rialto` and `info`, and the
- * source files it reads.
+ * Writes small contracts to [work] and validates each one as a whole contract.
+ *
+ * Each contract gets its sections below a fixed `rialto` and `info`, and the source [files] it reads are written next
+ * to it.
  */
 internal class InlineContract(
     private val work: Path,
@@ -28,7 +30,7 @@ internal class InlineContract(
 ) {
     private var written = 0
 
-    /** Each finding of the contract with [sections], as `<code> <pointer>`. */
+    /** Returns each finding of the contract with [sections], as `<code> <pointer>`. */
     fun findings(sections: String): List<String> {
         files.forEach { (name, text) -> work.resolve(name).writeText(text) }
         val file = work.resolve("case-${written++}.rialto.yaml")
@@ -36,7 +38,7 @@ internal class InlineContract(
         return ContractValidator.validate(file).diagnostics.map { "${it.code.id} ${it.location.pointer}" }
     }
 
-    /** One test per case: the contract of the key gives exactly the findings of the value. */
+    /** Returns one test per case: the contract in the key must give exactly the findings in the value, in order. */
     fun cases(cases: Map<String, List<String>>): List<DynamicTest> =
         cases.entries.mapIndexed { index, (sections, expected) ->
             DynamicTest.dynamicTest("$index: ${sections.trimIndent().lines().first()}") {

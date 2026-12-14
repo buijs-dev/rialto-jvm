@@ -35,11 +35,11 @@ import tools.jackson.module.kotlin.treeToValue
 import java.nio.file.Path
 
 /**
- * A contract that passed validation: the model, with the document it was read from and its loaded sources.
+ * A contract that passed validation: the model, the document it was read from, and its loaded sources.
  *
- * This is what later slices (generators, `diff`) take as their input. It only exists inside an [Outcome.Ok] of
- * [ContractValidator.validate], so they never read a contract that has not passed validation, and they do not
- * read the document or load the sources a second time.
+ * This is what later slices (generators, `diff`) take as their input. [ContractValidator.validate] hands it out
+ * only inside an [Outcome.Ok], so they get a contract that passed validation and do not read the document or load
+ * the sources a second time.
  *
  * @property contract the model
  * @property document the bundled form the model was mapped from, to point at a file and line
@@ -52,11 +52,22 @@ class ValidContract(
 )
 
 /**
- * The entry point of the library: loads and validates a contract. `rialto validate` and the Gradle task
- * `rialtoValidate` are thin wrappers around [validate]; everything else in this package serves one of its steps.
+ * A contract read by its structure alone, see [ContractValidator.readModel]; it may be invalid or incomplete.
  *
- * The steps run in order, and each one only starts when the steps before it found no error, because each
- * relies on what the earlier ones guarantee:
+ * @property contract the model
+ * @property document the bundled form the model was mapped from, which also holds what the model leaves out: the
+ *   extension keys below the top level (K1.8)
+ */
+class ReadContract(
+    val contract: Contract,
+    val document: LocatedDocument,
+)
+
+/**
+ * The entry point of the library: loads and validates a contract.
+ *
+ * `rialto validate` and the Gradle task `rialtoValidate` are thin wrappers around [validate]; everything else in this
+ * package serves one of its steps. The steps run in order, because each relies on what the earlier ones guarantee:
  * 1. read the file, or the bundled form of a contract over several files ([ContractFiles], K5);
  * 2. check the format version (K1.1), so a contract of another version is not judged by this schema;
  * 3. check the JSON Schema (K1.7), so the document has the structure the model expects;
@@ -65,20 +76,23 @@ class ValidContract(
  * 6. run the checks of the format over the model ([FormatChecks]): references, names, sources and type expressions
  *    (K1.2, K1.3, K1.12 to K1.14, K2.12);
  * 7. when those found no error, run the [checks] of each profile, which rely on every reference resolving; a
- *    profile that reads the sources ([ContractChecks.needsSources]) only runs when they loaded without error.
+ *    profile that reads the sources ([ContractChecks.needsSources]) only runs when they loaded without error;
+ * 8. update the lock of the contract, but only when no step found an error (K4.5).
  *
- * Every finding is a [Diagnostic] with the file and line it is about, returned in the [Outcome]; [validate] does
- * not throw on an invalid contract.
+ * An error in steps 1 to 4 ends the run. A source that fails to load in step 5 does not: steps 6 and 7 still run, so
+ * the author sees every other mistake in the same run. Every finding is a [Diagnostic] with the file and line it is
+ * about, returned in the [Outcome]; [validate] does not throw on an invalid contract.
  */
 object ContractValidator {
     /** The one version of the contract format (the `rialto` key) this tooling reads. */
     const val SUPPORTED_VERSION = ContractSchema.VERSION
 
     /**
-     * The checks of the profiles over the contract model, in order; each profile adds its own set. This list is the
-     * extension point of the validator: a new rule is a new [ContractChecks], not a change to [validate]. They run
-     * after [FormatChecks], and only when those found no error: a profile rule can look up every name it meets. A
-     * set that reads the sources also waits for them to load without error.
+     * The checks of the profiles over the contract model, in the order they run; each profile adds its own set.
+     *
+     * This list is the extension point of the validator: a new rule is a new [ContractChecks], not a change to
+     * [validate]. The sets run after [FormatChecks] and only when those found no error, so a profile rule can look up
+     * every name it meets. A set that reads the sources also needs them to have loaded without error.
      */
     internal val checks: List<ContractChecks> =
         listOf(
@@ -134,7 +148,8 @@ object ContractValidator {
 
         // 5. The sources. One that cannot be loaded is a finding, but the checks that do not read the sources still
         // run, so the author sees every other mistake in the same run.
-        val sources = Sources.load(contract, document, remote, access)
+        val opened = Sources.open(contract, document, remote, access)
+        val sources = opened.sources
         findings += sources.diagnostics
 
         // 6 and 7. The checks over the model: the format's, then, when those pass, each profile's.
@@ -146,17 +161,71 @@ object ContractValidator {
         }
 
         findings += context.diagnostics
+
+        // 8. The lock, once every check has run: a run with any error writes nothing to it (K4.5).
+        findings += opened.finish(findings.hasErrors())
         return Outcome.of(ValidContract(contract, document, sources), findings)
     }
 
     /**
-     * The model of a contract that is valid against the JSON Schema, which it should always fit. When it does not,
-     * that is a gap between the schema and the model: [Outcome.Nok] with a K002 at the element the model rejects,
-     * so the caller gets a finding, not a crash.
+     * Writes the bundled form of the contract at [root] to [output], but only when the contract is valid.
+     *
+     * The contract is first validated as [validate] does, with [remote] and [access]; with any error nothing is
+     * written, so what is published is never a contract that the next reader rejects. The file is written by
+     * [ContractFiles.bundle].
+     *
+     * @return [Outcome.Ok] with [output] when the file was written, or [Outcome.Nok] with every finding
+     * @throws java.io.IOException when [output] cannot be written, see [ContractFiles.bundle]
      */
-    internal fun model(document: LocatedDocument): Outcome<Contract> =
+    fun bundle(
+        root: Path,
+        output: Path,
+        remote: RemoteMode = RemoteMode.LOCKED,
+        access: RemoteAccess = RemoteAccess(),
+    ): Outcome<Path> =
+        when (val validated = validate(root, remote, access)) {
+            is Outcome.Nok -> validated
+            is Outcome.Ok -> ContractFiles.bundle(root, output)
+        }
+
+    /**
+     * Reads the model of the contract at [file], judged by its structure alone.
+     *
+     * The contract is read (K5) and its format version and JSON Schema are checked (K1.1, K1.7), but its sources are
+     * not loaded and the checks of the format and the profiles do not run. This suits a contract that is not complete
+     * on its own, such as the base of an export (C8.1), which is validated once the exported types complete it.
+     * Warnings from reading are not returned.
+     *
+     * @return [Outcome.Ok] with the model and the document it was mapped from, or [Outcome.Nok] with the findings of
+     *   reading, the schema or the model
+     */
+    fun readModel(file: Path): Outcome<ReadContract> {
+        val document =
+            when (val read = ContractFiles.read(file)) {
+                is Outcome.Nok -> return read
+                is Outcome.Ok -> read.value
+            }
+
+        val invalid = ContractSchema.checkContract(document)
+        return if (invalid.isEmpty()) model(document) { ReadContract(it, document) } else Outcome.Nok(invalid)
+    }
+
+    /**
+     * Maps a document that is valid against the JSON Schema onto the contract model.
+     *
+     * Such a document should always fit the model. When it does not, that is a gap between the schema and the model;
+     * the result is then an [Outcome.Nok] with a `RIALTO-K002` at the element the model rejects, so the caller gets a
+     * finding instead of a crash.
+     */
+    internal fun model(document: LocatedDocument): Outcome<Contract> = model(document) { it }
+
+    /** Maps [document] onto the model as the other [model] does, and returns what [wrap] makes of the result. */
+    private fun <T> model(
+        document: LocatedDocument,
+        wrap: (Contract) -> T,
+    ): Outcome<T> =
         try {
-            Outcome.Ok(ContractMapper.json.treeToValue<Contract>(document.root))
+            Outcome.Ok(wrap(ContractMapper.json.treeToValue<Contract>(document.root)))
         } catch (e: JacksonException) {
             // Jackson wraps every failure of a creator too, so this is the only exception mapping throws.
             Outcome.Nok(listOf(misfit(e, document)))
@@ -164,8 +233,10 @@ object ContractValidator {
 }
 
 /**
- * The finding for a document the model rejects: where, from the path of [e], and why, from the deepest Jackson
- * cause, which a type that reads its own node (a delegating creator) throws with the rest of the path.
+ * Returns the `RIALTO-K002` finding for a document the model rejects.
+ *
+ * The location comes from the path of [e]. The message comes from the deepest Jackson cause, because a type that
+ * reads its own node (a delegating creator) throws that cause with the rest of the path.
  */
 private fun misfit(
     e: JacksonException,

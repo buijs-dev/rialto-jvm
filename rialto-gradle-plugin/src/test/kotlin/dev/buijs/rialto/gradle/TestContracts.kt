@@ -16,8 +16,10 @@ package dev.buijs.rialto.gradle
 import java.io.File
 
 /**
- * The test contracts of the plugin tests, in `src/test/resources/contracts`: copies of `valid/minimal.yaml`,
- * `invalid/unknown-type.yaml` and `valid/fragments` of the specification's test contracts. The plugin tests check
- * the wiring of the tasks, not the rules; rialto-core and rialto-cli test the rules against all test contracts.
+ * Returns the directory of the test contracts of the plugin tests, `src/test/resources/contracts`.
+ *
+ * They are copies of `valid/minimal.yaml`, `invalid/unknown-type.yaml` and `valid/fragments` of the specification's
+ * test contracts. The plugin tests check the wiring of the tasks, not the rules; rialto-core and rialto-cli test the
+ * rules against all test contracts.
  */
 internal fun testContracts(): File = File(object {}.javaClass.getResource("/contracts")!!.toURI())

@@ -24,12 +24,15 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The values of one mapping entry that correspond only as declared (`RIALTO-P050`):
- * - the members of an enum mapped without `converter` or `custom` (M3.5), where a key or `source` path ends, also
- *   through a path key: never by equal name, each value of the input has a counterpart in `members`, or `fallback`
- *   or `unknown: keep` covers the rest. An enum of the contract or a string schema with `enum` makes it an enum
- *   mapping, also between two schemas; a contract `string` and a string schema without `enum` are open;
- * - the discriminator values of a union (M3.10), checked by [UnionMappingChecks].
+ * Checks the values of one mapping entry that correspond only as declared (`RIALTO-P050`).
+ *
+ * The members of an enum mapped without `converter` or `custom` never correspond by equal name (M3.5). Each value of
+ * the input needs a counterpart in `members`, or `fallback` or `unknown: keep` covers the rest. This applies where a
+ * key or `source` path ends, also through a path key, and to target properties mapped by name alone. An enum of the
+ * contract or a string schema with `enum` makes it an enum mapping, also between two schemas; a contract `string` and
+ * a string schema without `enum` are open. The discriminator of a variant is a constant, so it is never an enum here.
+ *
+ * The discriminator values of a union (M3.10) are checked by [UnionMappingChecks], which this runs too.
  */
 internal class ValueMappingChecks(
     private val context: CheckContext,
@@ -40,8 +43,10 @@ internal class ValueMappingChecks(
 ) {
     private val lookup = MemberLookup(ContractTypes(context.contract))
     private val both = mapping.direction == Values.BOTH
+    private val sourceConstants = context.contract.discriminatorsOf(source)
+    private val targetConstants = context.contract.discriminatorsOf(target)
 
-    /** The enum mapping of the property [name], found at [at]: from the values of [input] to those of [output]. */
+    /** The enum mapping of the property [name], located at [at], from the values of [input] to those of [output]. */
     private class EnumEntry(
         val name: String,
         val entry: PropertyMapping,
@@ -51,8 +56,9 @@ internal class ValueMappingChecks(
     )
 
     /**
-     * One direction of an enum mapping, from [input] to [output]: `members` gives the values in [mapped] a
-     * counterpart, and [fallback] is what the others become.
+     * One direction of an enum mapping, from [input] to [output].
+     *
+     * `members` gives the input values in [mapped] a counterpart, and [fallback], when set, is what the others become.
      */
     private class Direction(
         val input: Members,
@@ -79,19 +85,19 @@ internal class ValueMappingChecks(
         pointer: Pointer,
     ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.5")
 
-    /** Whether [entry] maps an enum by its members: without `converter` or `custom`, and from one path. */
+    /** Returns whether [entry] would map an enum by its members: no `converter` or `custom`, and one `source` path. */
     private fun byMembers(entry: PropertyMapping): Boolean {
         val converted = entry.custom || entry.converter != null
         return !converted && entry.source !is SourcePath.Forms
     }
 
-    /** The enum mapping at the key or path [name] of the target; null when it maps no enum there. */
+    /** Returns the enum mapping at the key or path [name] of the target, or null when no enum is mapped there. */
     private fun enumAt(
         name: String,
         entry: PropertyMapping,
     ): EnumEntry? {
         val sourceName = entry.sourcePath ?: name
-        if (!mapped(name, sourceName)) {
+        if (constant(name, sourceName) || !mapped(name, sourceName)) {
             return null
         }
 
@@ -100,12 +106,20 @@ internal class ValueMappingChecks(
         return EnumEntry(name, entry, input, output, entryAt(name)).takeIf { listOf(input, output).any { it.enum } }
     }
 
-    /** Where the entry of [name] is: at its key, or at the mapping when it is mapped by its name alone. */
+    /** Returns whether a variant's discriminator is mapped: a constant of the variant, not an enum (K2.8). */
+    private fun constant(
+        name: String,
+        sourceName: String,
+    ): Boolean = sourceName in sourceConstants || name in targetConstants
+
+    /** Returns where the entry of [name] is: at its key, or at the mapping when it is mapped by its name alone. */
     private fun entryAt(name: String): Pointer = if (name in mapping.properties) at / Keys.PROPERTIES / name else at
 
     /**
-     * Whether the path [name] of the target is mapped from the path [sourceName] of the source. A side has only the
-     * properties it names: a shape those it selects, not every property of its source.
+     * Returns whether the path [name] of the target is mapped from the path [sourceName] of the source.
+     *
+     * Both must start with a property their side names, and neither may be ignored. A side has only the properties
+     * it names: a shape those it selects, not every property of its source.
      */
     private fun mapped(
         name: String,
@@ -115,7 +129,7 @@ internal class ValueMappingChecks(
         return named && listOf(name, sourceName).none { it in mapping.ignore }
     }
 
-    /** M3.5: the names, each direction the mapping declares, and what a both mapping needs. */
+    /** Checks one enum mapping (M3.5): its names, each direction the mapping declares, and what `both` needs. */
     private fun check(checked: EnumEntry) {
         val entry = checked.entry
         names(checked)
@@ -146,7 +160,11 @@ internal class ValueMappingChecks(
         closedOntoOpen(checked)
     }
 
-    /** Each name in `members` and `fallback` is a member of its side. */
+    /**
+     * Checks that each name in `members` and `fallback` is a member of its side.
+     *
+     * The fallback is a member of the target, or of the source in a `toSource` mapping.
+     */
     private fun names(checked: EnumEntry) {
         val entry = checked.entry
         entry.members.forEach { (from, to) ->
@@ -159,7 +177,7 @@ internal class ValueMappingChecks(
         entry.fallback?.let { member(it, fallbackSide, checked.at / FALLBACK) }
     }
 
-    /** [member] is a member of [side], when the members of the side are known. */
+    /** Checks that [member] is a member of [side], when the members of the side are known. */
     private fun member(
         member: String,
         side: Members,
@@ -170,7 +188,7 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** One direction: every input value has a counterpart, or what the others become is declared. */
+    /** Checks one direction: every input value has a counterpart, or what the others become is declared. */
     private fun direction(
         checked: EnumEntry,
         direction: Direction,
@@ -180,7 +198,7 @@ internal class ValueMappingChecks(
         kept(checked, direction)
     }
 
-    /** Every value of a closed input has a counterpart, or a fallback covers the rest. */
+    /** Checks that every value of a closed input has a counterpart, or that a fallback covers the rest. */
     private fun counterparts(
         checked: EnumEntry,
         direction: Direction,
@@ -198,7 +216,7 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** What the other values of an open input become is declared: `fallback`, or `unknown: keep`. */
+    /** Checks that an open input declares what its other values become: `fallback`, or `unknown: keep`. */
     private fun others(
         checked: EnumEntry,
         direction: Direction,
@@ -214,7 +232,7 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** A closed output keeps no unknown value. */
+    /** Checks that `unknown: keep` is not used toward a closed output. */
     private fun kept(
         checked: EnumEntry,
         direction: Direction,
@@ -227,7 +245,7 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** The members of a both mapping are one-to-one. */
+    /** Checks that the members of a both mapping are one-to-one. */
     private fun oneToOne(checked: EnumEntry) {
         val members = checked.entry.members
         val oneToOne = members.values.toSet().size == members.size
@@ -239,7 +257,7 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** A both mapping maps no closed side onto an open one. */
+    /** Checks that a both mapping does not map a closed source onto an open target. */
     private fun closedOntoOpen(checked: EnumEntry) {
         val closedOntoOpen = checked.input.closed && !checked.output.closed
         if (both && closedOntoOpen) {

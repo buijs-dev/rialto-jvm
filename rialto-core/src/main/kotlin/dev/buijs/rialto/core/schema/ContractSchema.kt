@@ -28,15 +28,15 @@ import tools.jackson.databind.JsonNode
 import com.networknt.schema.Error as SchemaError
 
 /**
- * The JSON Schema of the contract format (K1.7), read once from the resource that must equal the
- * specification's byte for byte, and the three schemas cut from it: the whole contract, the root's `include`,
- * and a fragment of a contract over several files (K5).
+ * The JSON Schema of the contract format (K1.7) and the three schemas cut from it.
  *
- * Every schema check of this package goes through [check], so each returns its findings the same way: as
- * `RIALTO-K002`, sorted by place, at the file and line the element was read from.
+ * The schema is read once from a resource that must equal the specification's byte for byte. The three schemas are
+ * those of the whole contract, of the root's `include`, and of a fragment of a contract over several files (K5).
+ * Every schema check goes through [check], so each returns its findings the same way: as `RIALTO-K002`, sorted by
+ * place, at the file and line the element was read from.
  */
 internal object ContractSchema {
-    /** The one version of the contract format (the `rialto` key) this tooling reads, and of this schema. */
+    /** The only version of the contract format (the `rialto` key) this tooling reads, and that of this schema. */
     const val VERSION = "1.0.0"
 
     private val tree: JsonNode by lazy {
@@ -47,8 +47,10 @@ internal object ContractSchema {
     }
 
     /**
-     * The JSON Schema dialect of the contract schema (2020-12), with format assertions, JSON Pointer locations and
-     * ECMA-262 regular expressions, as JSON Schema defines `pattern` and `format: regex`.
+     * The registry for the dialect of the contract schema, JSON Schema 2020-12.
+     *
+     * It asserts formats, reports locations as JSON Pointers and uses ECMA-262 regular expressions, as JSON Schema
+     * defines `pattern` and `format: regex`.
      */
     private val registry: SchemaRegistry =
         SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12) {
@@ -75,7 +77,7 @@ internal object ContractSchema {
         registry.getSchema(include)
     }
 
-    /** The schema of a fragment (K5.2): the definitions of the contract with `fragment` at the top. */
+    /** The schema of a fragment (K5.2): the definitions of the contract schema with `$defs/fragment` as its root. */
     val fragment: Schema by lazy {
         val fragment =
             ContractMapper.json.createObjectNode().apply {
@@ -88,9 +90,11 @@ internal object ContractSchema {
     }
 
     /**
-     * The format version (K1.1) and then the JSON Schema (K1.7) of a contract in its bundled form [document]: the
-     * first checks of a validation, and what the bundled form must pass before it is written (K5.6). Empty when
-     * both pass. A contract of another version is not judged by this schema, so it gets only `RIALTO-K003`.
+     * Checks the format version (K1.1) and then the JSON Schema (K1.7) of [document], a contract in its bundled form.
+     *
+     * These are the first checks of a validation, and what the bundled form must pass before it is written (K5.6).
+     * Returns an empty list when both pass. A contract of another version is not judged by this schema, so it gets
+     * only `RIALTO-K003`.
      */
     fun checkContract(document: LocatedDocument): List<Diagnostic> {
         val version = document.root.path(Keys.RIALTO).asString("")
@@ -109,9 +113,7 @@ internal object ContractSchema {
         return check(contract, document.root, document)
     }
 
-    /**
-     * The kinds of type in the order of the `oneOf` of `$defs/type`: `entity` for `#/$defs/entityType`, and so on.
-     */
+    /** The kinds of type in the order of the `oneOf` of `$defs/type`: `entity` for `#/$defs/entityType`, and so on. */
     private val kinds: List<String> by lazy {
         tree.path($$"$defs").path("type").path("oneOf").values().map {
             it
@@ -123,10 +125,11 @@ internal object ContractSchema {
     }
 
     /**
-     * A type that fails the `oneOf` of the kinds fails it in every branch, so the validator also says why it is no
-     * entity, no enum, no union and so on. When the type names one of the kinds, only the findings of that branch
-     * are its mistakes: the others, and the summary of the `oneOf`, are left out. A type without a known `kind` keeps
-     * them all.
+     * Returns [findings] without the noise of the `oneOf` of the kinds of type.
+     *
+     * A type that fails that `oneOf` fails it in every branch, so the validator also says why it is no entity, no
+     * enum, no union and so on. When the type names one of the kinds, only the findings of that branch are its
+     * mistakes: the others, and the summary of the `oneOf`, are left out. A type without a known `kind` keeps them all.
      */
     private fun ofItsKind(
         findings: List<SchemaError>,
@@ -150,12 +153,14 @@ internal object ContractSchema {
         }
     }
 
-    /** Where the `oneOf` of the kinds of type is in the schema. */
+    /** The schema location of the `oneOf` of the kinds of type. */
     private const val TYPE_KINDS = $$"#/$defs/type/oneOf"
 
     /**
-     * Validates [node] against [schema] and returns each finding as a `RIALTO-K002` error at its place in
-     * [document]; [at] is the pointer of [node] in [document]. An empty list means [node] is valid.
+     * Validates [node] against [schema] and returns each finding as a `RIALTO-K002` error, sorted by place.
+     *
+     * [at] is the pointer of [node] in [document], so each finding is located in [document]. An empty list means
+     * [node] is valid.
      */
     fun check(
         schema: Schema,

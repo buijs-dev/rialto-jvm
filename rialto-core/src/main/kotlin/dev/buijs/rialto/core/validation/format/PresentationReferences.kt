@@ -18,9 +18,11 @@ import dev.buijs.rialto.core.model.Keys
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * The references of the `views` section: the operations a view loads, submits, edits and lists with, the views
- * it links, opens and shows as tabs, and the events that refresh it. The context of a slot is a type expression,
- * checked by [TypeExpressionChecks].
+ * Returns the references of the `views` section.
+ *
+ * These are the operations a view loads, submits, edits, offers options, runs actions and lists with, the views it
+ * links, opens and shows as tabs, and the events that refresh it. The context of a slot is a type expression, checked
+ * by [TypeExpressionChecks].
  */
 internal fun Contract.viewReferences(): List<Reference> =
     collectReferences {
@@ -53,7 +55,11 @@ internal fun Contract.viewReferences(): List<Reference> =
         }
     }
 
-/** The references of the `navigation` section: the home view, and the view and badge operation of each menu entry. */
+/**
+ * Returns the references of the `navigation` section.
+ *
+ * These are the home view, and the view and badge operation of each menu entry.
+ */
 internal fun Contract.navigationReferences(): List<Reference> =
     collectReferences {
         val navigation = navigation ?: return@collectReferences

@@ -20,8 +20,9 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
 /**
- * The checks of the mapping profile on small contracts, beside the shared test contracts: each case adds its
- * `mappings` to the types, storage and OpenAPI document below.
+ * Tests the checks of the mapping profile on small contracts, beside the shared test contracts.
+ *
+ * Each case adds its `mappings` to the types, storage and OpenAPI document below.
  */
 class MappingChecksTest {
     @TempDir
@@ -120,6 +121,28 @@ class MappingChecksTest {
                 child: {source: name}
             """ to emptyList(),
         )
+
+    @TestFactory
+    fun `toward the target, no entry fills a property and another a path inside it (M2_1, C5_2)`(): List<DynamicTest> {
+        // given
+        fun mapping(direction: String) =
+            """
+            - source: Holder
+              target: Holder
+              direction: $direction
+              properties:
+                name.first: {source: id}
+                name: {source: name}
+            """
+
+        // expect
+        return cases(
+            mapping("toTarget") to listOf("RIALTO-P025 /mappings/0/properties/name"),
+            mapping("both") to listOf("RIALTO-P025 /mappings/0/properties/name"),
+            // Toward the source the target is only read.
+            mapping("toSource") to emptyList(),
+        )
+    }
 
     @TestFactory
     fun `a mapping side in an OpenAPI document is one of its schemas, itself an object (K1_13)`(): List<DynamicTest> =
@@ -236,6 +259,66 @@ class MappingChecksTest {
                     "RIALTO-P050 /mappings/0/variants/b",
                     "RIALTO-P050 /mappings/1/variants/c",
                 ),
+            // Each value of the side the values come from has one counterpart, in each direction.
+            """
+            - {source: api#/components/schemas/Three, target: Pay, direction: toTarget, variants: {a: a, b: b, c: b}}
+            - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a, b: b}}
+            - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a}}
+            - {source: api#/components/schemas/Three, target: Pay, direction: both, variants: {a: a, b: b, c: b}}
+            - {source: Pay, target: api#/components/schemas/Three, direction: both, variants: {a: a, b: b}}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/2/variants",
+                    "RIALTO-P050 /mappings/3/variants/c",
+                    "RIALTO-P050 /mappings/4/variants",
+                ),
+            // A union mapping may be between two schemas. One that has its discriminator through allOf is a variant.
+            """
+            - {source: api#/components/schemas/Three, target: api#/components/schemas/NullableThree, direction: toTarget}
+            - source: api#/components/schemas/Three
+              target: api#/components/schemas/Three
+              direction: toTarget
+              variants: {a: a, b: b, c: nada, nope: a}
+            - {source: api#/components/schemas/OfThree, target: api#/components/schemas/OfThree, direction: toTarget}
+            - {source: api#/components/schemas/Three, target: api#/components/schemas/OfThree, direction: toTarget}
+            - {source: api#/components/schemas/Loop, target: api#/components/schemas/Loop, direction: toTarget}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/1/variants/c",
+                    "RIALTO-P050 /mappings/1/variants/nope",
+                ),
+        )
+
+    @TestFactory
+    fun `the constant of a variant covers its discriminator, which is no enum mapping (K2_8, M3_5)`(): List<DynamicTest> =
+        cases(
+            """
+            - {source: PK, target: api#/components/schemas/Kinded, direction: both}
+            - {source: api#/components/schemas/Kinded, target: PK, direction: both}
+            - source: PK
+              target: api#/components/schemas/Typed
+              direction: both
+              properties:
+                type: {source: kind}
+            """ to emptyList(),
+            // Another property is one, also when it is mapped onto a property called as the discriminator.
+            """
+            - source: PK
+              target: api#/components/schemas/Kinded
+              direction: toTarget
+              properties:
+                kind: {source: level}
+            - source: PK
+              target: api#/components/schemas/Typed
+              direction: toTarget
+              properties:
+                type: {source: level}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/properties/kind",
+                    "RIALTO-P050 /mappings/1/properties/type",
+                ),
         )
 
     @TestFactory
@@ -309,7 +392,7 @@ class MappingChecksTest {
             """ to emptyList(),
         )
 
-    /** One test per case: the mappings, YAML list entries, give exactly the expected findings. */
+    /** Returns one test per case: the mappings, as YAML list entries, give exactly the expected findings. */
     private fun cases(vararg cases: Pair<String, List<String>>): List<DynamicTest> =
         contract.cases(
             cases =
@@ -360,6 +443,8 @@ types:
   PA: {kind: value, properties: {x: {type: string, nullable: true}}}
   PB: {kind: value, properties: {y: {type: string, nullable: true}}}
   Pay: {kind: union, discriminator: kind, variants: {a: PA, b: PB}}
+  PK: {kind: value, properties: {kind: {type: string}, level: {type: Level, nullable: true}}}
+  Kinds: {kind: union, discriminator: kind, variants: {k: PK, b: PB}}
 shapes:
   PatchName: {source: Name, partial: true, properties: {first: {role: caller}}}
   OpenOnly: {source: Levels, properties: {open: {role: caller}}}
@@ -408,10 +493,27 @@ storage:
         }
       },
       "Loop": {"$ref": "#/components/schemas/Loop"},
+      "Three": {"discriminator": {"propertyName": "kind", "mapping": {"a": "A", "b": "B", "c": "C"}}},
+      "NullableThree": {"oneOf": [{"$ref": "#/components/schemas/Three"}, {"type": "null"}]},
+      "OfThree": {"allOf": [{"$ref": "#/components/schemas/Three"}]},
+      "Kinded": {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["k"]}}},
+      "Typed": {"type": "object", "properties": {"type": {"type": "string", "enum": ["k"]}}},
       "Base": {"type": "object", "properties": {"first": {"type": "string"}}},
       "Diamond": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"$ref": "#/components/schemas/Base"}]},
       "StateEnum": {"type": "string", "enum": ["a", "b", "c"]},
       "Narrowed": {"type": "object", "properties": {"state": {"$ref": "#/components/schemas/StateEnum", "enum": ["a"]}}},
+      "Widened": {
+        "type": "object",
+        "properties": {"state": {"$ref": "#/components/schemas/StateEnum", "enum": ["a", "b", "c", "d"]}}
+      },
+      "PlainFirst": {"allOf": [
+        {"properties": {"state": {"type": "string"}}},
+        {"properties": {"state": {"type": "string", "enum": ["a"]}}}
+      ]},
+      "EnumFirst": {"allOf": [
+        {"properties": {"state": {"type": "string", "enum": ["a"]}}},
+        {"properties": {"state": {"type": "string"}}}
+      ]},
       "Anything": true,
       "Broken": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/Gone"}}},
       "Levels": {
@@ -536,6 +638,38 @@ storage:
                   properties:
                     state: {members: {a: a}}
                 """ to emptyList(),
+                // An enum next to a $ref never widens the one it points at: d is no value of StateEnum.
+                """
+                - source: api#/components/schemas/Widened
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a, b: b, c: c}}
+                """ to emptyList(),
+                """
+                - source: api#/components/schemas/Widened
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a, b: b, c: c, d: a}}
+                """ to listOf("RIALTO-P050 /mappings/0/properties/state/members/d"),
+                // The schemas of an allOf hold together, in either order: the state of both is the string a.
+                """
+                - source: api#/components/schemas/PlainFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a}}
+                - source: api#/components/schemas/EnumFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {members: {a: a}}
+                """ to emptyList(),
+                """
+                - {source: api#/components/schemas/PlainFirst, target: Levels, direction: toTarget}
+                - {source: api#/components/schemas/EnumFirst, target: Levels, direction: toTarget}
+                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/1"),
                 // Two string schemas with enum are an enum mapping too: equal names do not correspond.
                 """
                 - {source: api#/components/schemas/Levels, target: api#/components/schemas/Levels, direction: toTarget}
