@@ -358,6 +358,10 @@ val outcome = ContractExporter.export(
 )
 ```
 
+Next to the contract, the export writes its type index, `build/rialto/contract.jvm.json`: the class of each exported
+type and shape, and the constant of each enum member, for generators that write JVM code against the authored classes
+([The type index](docs/annotations.md#the-type-index)).
+
 ## Documentation
 
 | Document | What it covers |

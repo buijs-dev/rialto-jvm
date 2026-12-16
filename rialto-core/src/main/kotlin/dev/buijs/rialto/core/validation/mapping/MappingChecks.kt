@@ -22,8 +22,8 @@ import dev.buijs.rialto.core.validation.Pointer
  * Runs the checks of the mapping profile (M) on each entry of `mappings`.
  *
  * Per entry these check its names ([MappingNames]), its coverage ([MappingCoverage]), its presence flags
- * ([PresenceChecks]), and the enum members and union variants that correspond only as declared
- * ([ValueMappingChecks]). They run on a contract whose format checks found no error, so both sides of each entry
+ * ([PresenceChecks]), the enum members and union variants that correspond only as declared
+ * ([ValueMappingChecks]), and the nulls the input admits where the output has no room for them ([NullMappingChecks]). They run on a contract whose format checks found no error, so both sides of each entry
  * resolve, an external side to a schema in a loaded source.
  */
 internal object MappingChecks : ContractChecks {
@@ -39,6 +39,7 @@ internal object MappingChecks : ContractChecks {
             MappingCoverage(context, mapping, source, target, at).run()
             PresenceChecks(context, mapping, source, target, at).run()
             ValueMappingChecks(context, mapping, source, target, at).run()
+            NullMappingChecks(context, mapping, source, target, at).run()
         }
     }
 }

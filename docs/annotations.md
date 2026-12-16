@@ -57,7 +57,9 @@ rialto {
 `rialtoExport` reads the sources, merges their types and shapes into the base, validates the result and writes it to
 `exportOutput`. An error fails the task; a warning never does.
 
-A result that is not valid never takes the place of an earlier export. It is written next to `exportOutput`, as
+Next to the contract it writes the [type index](#the-type-index), `contract.jvm.json` for `contract.rialto.yaml`.
+
+A result that is not valid never takes the place of an earlier export or its type index. It is written next to `exportOutput`, as
 `contract.rejected.rialto.yaml` for `contract.rialto.yaml`, and the findings point at the lines of that file. The next
 export that succeeds removes it.
 
@@ -789,6 +791,56 @@ wraps. `@Decimal` is for a `BigDecimal` of its own, nullable or not: on any othe
 `List<BigDecimal>`, it is `RIALTO-E003`. Another class is one whose parameters the
 export does not read as properties, such as a class without an annotation of Rialto, or an enum class with
 parameters of its own.
+
+## The type index
+
+The contract names types, not classes. A generator that writes JVM code against the authored classes, such as mappers
+that build them, reads their names from the type index that the export writes next to the contract: `contract.jvm.json`
+for `contract.rialto.yaml`. It is not part of the contract, and a contract that is not exported has none.
+
+The index holds every type and shape that the annotations export, in the order of the contract, with the qualified
+name of its class, including the classes it is nested in. An enum also has the form of its members and, per member as
+the contract writes it, the name of its constant, data object or record. An extensible enum names its holder of an
+unknown value under `other`. A type or shape of the base has no class, so it is not in the index.
+
+```json
+{
+  "types" : {
+    "Shipment" : {
+      "class" : "example.Shipment"
+    },
+    "Size" : {
+      "class" : "example.Size",
+      "enum" : "constants",
+      "members" : {
+        "small" : "small"
+      }
+    },
+    "Priority" : {
+      "class" : "example.Priority",
+      "enum" : "objects",
+      "members" : {
+        "standard" : "Standard",
+        "same-day" : "SameDay"
+      },
+      "other" : "Other"
+    }
+  },
+  "shapes" : {
+    "CreateShipment" : {
+      "class" : "example.CreateShipment"
+    }
+  }
+}
+```
+
+| `enum` | Declared as | A member is |
+|---|---|---|
+| `constants` | A Kotlin `enum class` or a Java `enum` | Its constant: `Size.small` |
+| `objects` | A Kotlin sealed interface of `data object`s | Its object: `Priority.Standard` |
+| `records` | A Java sealed interface of records | A new record: `new Priority.Standard()` |
+
+`ContractExporter.typeIndexOf(output)` returns where the index of `output` is written.
 
 ## Diagnostics
 

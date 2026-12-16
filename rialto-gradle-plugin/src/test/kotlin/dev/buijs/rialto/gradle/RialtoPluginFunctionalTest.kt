@@ -198,6 +198,7 @@ class RialtoPluginFunctionalTest {
         assertThat(second.task(":rialtoExport")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
         assertThat(second.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
         assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText()).contains("Thing:")
+        assertThat(project.resolve("build/rialto/contract.jvm.json").readText()).contains("\"class\" : \"Thing\"")
     }
 
     @Test

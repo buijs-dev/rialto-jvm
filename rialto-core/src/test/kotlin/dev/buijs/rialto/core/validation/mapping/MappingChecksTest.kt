@@ -79,6 +79,8 @@ class MappingChecksTest {
                     "RIALTO-P025 /mappings/0/properties/count",
                     "RIALTO-P025 /mappings/1/properties/id",
                     "RIALTO-P025 /mappings/1",
+                    // The nullable PA.x fills the required x of the schema (M3.12).
+                    "RIALTO-P051 /mappings/2",
                 ),
         )
 
@@ -138,9 +140,11 @@ class MappingChecksTest {
         // expect
         return cases(
             mapping("toTarget") to listOf("RIALTO-P025 /mappings/0/properties/name"),
-            mapping("both") to listOf("RIALTO-P025 /mappings/0/properties/name"),
+            // Toward the source the nullable name.first fills id, which is not nullable (M3.12).
+            mapping("both") to
+                listOf("RIALTO-P025 /mappings/0/properties/name", "RIALTO-P051 /mappings/0/properties/name.first"),
             // Toward the source the target is only read.
-            mapping("toSource") to emptyList(),
+            mapping("toSource") to listOf("RIALTO-P051 /mappings/0/properties/name.first"),
         )
     }
 
@@ -393,6 +397,61 @@ class MappingChecksTest {
         )
 
     /** Returns one test per case: the mappings, as YAML list entries, give exactly the expected findings. */
+    @TestFactory
+    fun `no entry fills a property without room for null from one that admits it (M3_12)`(): List<DynamicTest> {
+        // given
+        fun toTarget(
+            properties: String = "{}",
+            direction: String = "toTarget",
+        ) = """
+            - source: api#/components/schemas/Nulls
+              target: NullsTarget
+              direction: $direction
+              properties: $properties
+            """
+
+        fun toSource(properties: String) =
+            """
+            - source: api#/components/schemas/Nulls
+              target: NullsSource
+              direction: toSource
+              properties: $properties
+            """
+
+        // expect
+        return cases(
+            // text admits null in the schema, and is mapped by its name alone.
+            toTarget() to listOf("RIALTO-P051 /mappings/0"),
+            // A converter that is called with null decides what it becomes; one that skips it does not.
+            toTarget("{text: {converter: {toTarget: parse, nulls: pass}}}") to emptyList(),
+            toTarget("{text: {converter: {toTarget: parse}}}") to listOf("RIALTO-P051 /mappings/0/properties/text"),
+            toTarget("{text: {converter: {toSource: format, nulls: pass}}}", direction = "both") to
+                listOf("RIALTO-P051 /mappings/0/properties/text"),
+            toTarget("{text: {custom: true}}") to emptyList(),
+            // A null on the path counts too: outer admits null.
+            toTarget("{id: {source: outer.inner}, text: {custom: true}}") to
+                listOf("RIALTO-P051 /mappings/0/properties/id"),
+            toTarget("{id: {source: inside.deep}, text: {custom: true}}") to emptyList(),
+            // A path the schema does not declare has no known nullability.
+            toTarget("{id: {source: inside.nope.deep}, text: {custom: true}}") to emptyList(),
+            // Toward the source: a required property, and one inside a value, that do not admit null.
+            toSource("{x: {source: outer.inner}}") to
+                listOf("RIALTO-P051 /mappings/0/properties/x", "RIALTO-P051 /mappings/0"),
+            // A property the schema does not require can leave a null out.
+            toSource("{id: {custom: true}, x: {source: loose}}") to emptyList(),
+            // A path the schema does not declare has no known nullability toward the source either.
+            toSource("{id: {custom: true}, x: {source: inside.nope}}") to emptyList(),
+            toSource("{id: {custom: true}, x: {source: inside.nope.deep}}") to emptyList(),
+            // Nor does a property of a union, which only its variants declare; P050 is for its discriminator.
+            """
+            - source: api#/components/schemas/Nulls
+              target: Pay
+              direction: toTarget
+              properties: {x: {source: text}}
+            """ to listOf("RIALTO-P050 /mappings/0"),
+        )
+    }
+
     private fun cases(vararg cases: Pair<String, List<String>>): List<DynamicTest> =
         contract.cases(
             cases =
@@ -440,6 +499,10 @@ types:
   Texts: {kind: value, properties: {state: {type: string, nullable: true}}}
   Nest: {kind: value, properties: {inner: {type: Levels, nullable: true}}}
   FlagView: {kind: value, properties: {set: {type: boolean, nullable: true}}}
+  NullsTarget: {kind: value, properties: {id: {type: string}, text: {type: string}}}
+  NullsSource:
+    kind: value
+    properties: {id: {type: string, nullable: true}, text: {type: string, nullable: true}, x: {type: string, nullable: true}}
   PA: {kind: value, properties: {x: {type: string, nullable: true}}}
   PB: {kind: value, properties: {y: {type: string, nullable: true}}}
   Pay: {kind: union, discriminator: kind, variants: {a: PA, b: PB}}
@@ -477,6 +540,17 @@ storage:
         }
       },
       "Versioned": {"type": "object", "properties": {"count": {"type": "integer"}}},
+      "Nulls": {
+        "type": "object",
+        "required": ["id", "text"],
+        "properties": {
+          "id": {"type": "string"},
+          "text": {"type": ["string", "null"]},
+          "loose": {"type": "string"},
+          "outer": {"type": ["object", "null"], "required": ["inner"], "properties": {"inner": {"type": "string"}}},
+          "inside": {"type": "object", "properties": {"deep": {"type": "string"}}}
+        }
+      },
       "Variant": {
         "type": "object",
         "required": ["kind", "x"],

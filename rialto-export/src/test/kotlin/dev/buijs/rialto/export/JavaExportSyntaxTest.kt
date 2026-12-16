@@ -28,7 +28,11 @@ class JavaExportSyntaxTest : ExportTestBase() {
     @Test
     fun `Java with every form the exporter reads past exports its annotated records alone`() {
         // when
-        val types = ContractExporter.build(listOf(fixture("syntax-java")), base = null).valueOrFail().types
+        val types =
+            ContractExporter
+                .build(listOf(fixture("syntax-java")), base = null)
+                .valueOrFail()
+                .contract.types
 
         // then
         assertThat(types).containsOnlyKeys("Syntax", "After")

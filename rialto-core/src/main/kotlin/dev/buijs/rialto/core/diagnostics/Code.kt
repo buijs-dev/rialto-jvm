@@ -437,6 +437,11 @@ enum class Code(
             "enum mapping leaves a value without a counterpart or names a member a side lacks, or union mapping " +
                 "lacks variants or leaves a discriminator value without a counterpart",
     ),
+    NULL_MAPPING(
+        id = "RIALTO-P051",
+        requirement = "M3.12",
+        summary = "mapping fills a property that does not admit null from one that does",
+    ),
 
     // The codes of the exporter: of this tooling, not of the specification (C8.1).
 

@@ -92,10 +92,24 @@ abstract class ExportTestBase {
     ): Outcome<Contract> {
         val directory = createTempDirectory(work, "src")
         files.forEach { (name, text) -> directory.resolve(name).also { it.parent.createDirectories() }.writeText(text) }
-        val outcome = ContractExporter.build(listOf(directory), base)
-        (outcome as? Outcome.Ok)?.let { built += it.value }
-        return outcome
+        return when (val outcome = buildIndexed(directory, base)) {
+            is Outcome.Nok -> outcome
+            is Outcome.Ok -> Outcome.Ok(outcome.value.contract, outcome.diagnostics).also { built += it.value }
+        }
     }
+
+    /** Returns the classes of the type index of [files], by section (`types` or `shapes`) and name. */
+    internal fun indexed(files: Map<String, String>): Map<String, Map<String, IndexedClass>> {
+        val directory = createTempDirectory(work, "src")
+        files.forEach { (name, text) -> directory.resolve(name).also { it.parent.createDirectories() }.writeText(text) }
+        val built = buildIndexed(directory, null).valueOrFail()
+        return mapOf("types" to built.typeClasses, "shapes" to built.shapeClasses)
+    }
+
+    private fun buildIndexed(
+        directory: Path,
+        base: Contract?,
+    ): Outcome<ContractExporter.Built> = ContractExporter.build(listOf(directory), base)
 
     protected fun types(kotlin: String): Map<String, TypeDecl> = build(kotlin).valueOrFail().types
 

@@ -55,8 +55,8 @@ profiles.
   `P002`, `P012`, `P014`, `P038`, `P046` to `P049`). An identity that leads back to its own entity, directly or
   through other types, is `RIALTO-P001` too.
 - The rules of the mapping profile: keys, `source` paths and coverage per direction, `version: stored`, path keys,
-  presence flags, and enum members and union variants that correspond only as declared (`RIALTO-P025`, `P039`,
-  `P050`).
+  presence flags, enum members and union variants that correspond only as declared, and no null where the other
+  side has no room for it (`RIALTO-P025`, `P039`, `P050`, `P051`).
 - They run when the format checks found no error; the mapping rules, which read the sources, also wait for every
   source to load.
 - Defaults are checked against the declared type: a `decimal` written as a string meets the numeric bounds too, an
@@ -96,6 +96,12 @@ profiles.
   side the values come from has a counterpart, and toward the source only one. That holds between two schemas with a
   `discriminator.mapping` too. The discriminator that a variant declares is its constant, so it needs no `members`.
 - Toward the target, two entries never fill the same property, such as `v` and `v.q` (C5.2, `RIALTO-P025`).
+- In each direction a mapping declares, a property that does not admit null is never filled from one that does
+  (M3.12, `RIALTO-P051`): a contract property without `nullable`, or a required property of a schema that does not
+  admit null, from a `nullable` contract property or a schema that admits null, also on its path. A converter with
+  `nulls: pass` for that direction, `custom: true`, a presence flag, `version: stored` and a `source` per form decide
+  themselves. The test copies of the Shipment example declare `serviceCodes` and `PatchShipmentContents.lines` without
+  null, as rialto-spec does.
 - The bounds of a shape property admit a value, together with those of its source property (D3.1, `RIALTO-P047`).
 - In `storage`, the type and the `table` of each variant of a union are references, and the `parentKey` of an owned
   child is a column of its table, also of one in a `map` with an enum as its key.
@@ -193,6 +199,11 @@ profiles.
   line of its name, and one about a class at the line of the class. A source directory that does not exist adds
   nothing and is a warning, `RIALTO-E005`, so a project may name `src/main/kotlin` and `src/main/java` and have one of
   them; a `.kt` or `.java` file that does not exist is an error.
+- Next to the exported contract, the export writes its type index, `<name>.jvm.json`: per exported type and shape the
+  qualified name of its class, and per enum member its constant, object or record, with the holder of an unknown
+  value of an extensible enum. A generator of JVM code reads the authored names from it; it is not part of the
+  contract. `ContractExporter.typeIndexOf(output)` gives its path, and `rialtoExport` declares it as an output. See
+  [docs/annotations.md](docs/annotations.md#the-type-index).
 - The remote sources of the base are pinned in the lock of the base, which the export completes before it writes
   anything: a source without a pin is fetched and pinned there, and the lock of the output is a copy. So a second
   export reads what the first one pinned, also offline, and never accepts a changed source without

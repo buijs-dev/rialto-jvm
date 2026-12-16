@@ -40,6 +40,10 @@ internal class ExportScan(
     val types = linkedMapOf<String, TypeDecl>()
     val shapes = linkedMapOf<String, Shape>()
 
+    /** The class of each exported type and shape, for the type index. */
+    val typeClasses = linkedMapOf<String, IndexedClass>()
+    val shapeClasses = linkedMapOf<String, IndexedClass>()
+
     /** The exported shapes and projections, with the types their classes declare, to hold against their sources. */
     val derived = mutableListOf<Derived>()
 
@@ -284,10 +288,12 @@ internal class ExportScan(
     private fun export(
         declared: Declared,
         type: TypeDecl,
+        indexed: IndexedClass = IndexedClass(declared.located.qualified),
     ): Boolean {
         val owns = owns(typeOwners, declared, "a type")
         if (owns) {
             types[declared.name] = type
+            typeClasses[declared.name] = indexed
         }
 
         return owns
@@ -301,6 +307,7 @@ internal class ExportScan(
         val owns = owns(shapeOwners, declared, "a shape")
         if (owns) {
             shapes[declared.name] = shape
+            shapeClasses[declared.name] = IndexedClass(declared.located.qualified)
         }
 
         return owns
@@ -354,7 +361,7 @@ internal class ExportScan(
             }
 
         if (isEnumClass(found)) {
-            export(declared = found, type = enumClass(found))
+            export(declared = found, type = enumClass(found), indexed = enumClassIndexed(found))
             return Met.Known(name = found.name, enum = true)
         }
 
@@ -713,7 +720,7 @@ internal class ExportScan(
                 )
             }
             else -> {
-                export(declared = declared, type = enumClass(declared))
+                export(declared = declared, type = enumClass(declared), indexed = enumClassIndexed(declared))
             }
         }
     }
@@ -723,6 +730,14 @@ internal class ExportScan(
 
     private fun enumClass(declared: Declared): TypeDecl.Enum =
         TypeDecl.Enum(members = declared.declaration.entries, description = declared.description)
+
+    /** The class of the `enum class` or Java `enum` [declared] for the type index: each member is its constant. */
+    private fun enumClassIndexed(declared: Declared): IndexedClass =
+        IndexedClass(
+            className = declared.located.qualified,
+            enum = EnumForm.CONSTANTS,
+            members = declared.declaration.entries.associateWith { it },
+        )
 
     private fun sealedEnum(
         declared: Declared,
@@ -748,6 +763,7 @@ internal class ExportScan(
                         extensible = extensible,
                         description = declared.description,
                     ),
+                indexed = sealed.indexed(),
             )
         }
     }

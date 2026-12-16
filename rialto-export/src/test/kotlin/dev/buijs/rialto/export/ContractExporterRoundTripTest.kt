@@ -34,7 +34,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain/Domain.kt")), base = null).valueOrFail()
+        val exported = ContractExporter.build(listOf(fixture("domain/Domain.kt")), base = null).valueOrFail().contract
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -46,7 +46,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("property-rules")), base = null).valueOrFail()
+        val exported = ContractExporter.build(listOf(fixture("property-rules")), base = null).valueOrFail().contract
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -58,7 +58,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain-java")), base = null).valueOrFail()
+        val exported = ContractExporter.build(listOf(fixture("domain-java")), base = null).valueOrFail().contract
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -70,7 +70,13 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("property-rules-java")), base = null).valueOrFail()
+        val exported =
+            ContractExporter
+                .build(
+                    listOf(fixture("property-rules-java")),
+                    base = null,
+                ).valueOrFail()
+                .contract
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -82,7 +88,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("mixed")), base = null).valueOrFail()
+        val exported = ContractExporter.build(listOf(fixture("mixed")), base = null).valueOrFail().contract
 
         // then
         assertThat(exported.types).isEqualTo(original.types)

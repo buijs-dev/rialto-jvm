@@ -90,6 +90,14 @@ abstract class ExportTask : AbstractRialtoTask() {
                 relativePath(output.asFile.parentFile.toPath(), base.asFile.toPath())
             }
 
+    /**
+     * The type index next to [output]: per type and shape that the annotations export, the class that declares it, and
+     * per enum member its constant ([ContractExporter.typeIndexOf]).
+     */
+    @get:OutputFile
+    val typeIndex: Provider<File>
+        get() = output.locationOnly.map { ContractExporter.typeIndexOf(it.asFile.toPath()).toFile() }
+
     /** The lock of [output], into which the export copies the pins of the base (K4). */
     @get:OutputFile
     val outputLock: Provider<File>

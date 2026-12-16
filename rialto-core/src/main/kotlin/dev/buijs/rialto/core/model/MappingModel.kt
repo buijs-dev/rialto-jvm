@@ -76,7 +76,6 @@ data class PropertyMapping(
     val fallback: String? = null,
     /** With `keep`, an enum value outside [members] is carried over unchanged (M3.5). */
     val unknown: String? = null,
-    val nullAs: String? = null,
     val onDuplicate: String? = null,
     /** With `stored`, the property carries the stored version of the entity on the other side (M2.9). */
     val version: String? = null,

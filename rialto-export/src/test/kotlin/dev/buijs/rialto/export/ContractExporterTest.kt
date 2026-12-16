@@ -80,6 +80,7 @@ class ContractExporterTest {
         // then
         assertThat(outcome.valueOrFail().types.keys).containsExactly("Thing")
         assertThat(output.readText()).contains("Thing:", "kind: entity")
+        assertThat(work.resolve("out/thing.jvm.json").readText()).contains("\"Thing\"", "\"example.Thing\"")
     }
 
     @Test
@@ -125,12 +126,14 @@ class ContractExporterTest {
         assertThat(finding.location.file).isEqualTo(rejected)
         assertThat(rejected.readLines()[finding.location.line!! - 1]).contains("variants:")
         assertThat(output.readText()).isEqualTo(before)
+        assertThat(ContractExporter.typeIndexOf(output).readText()).doesNotContain("Mix")
 
         // when: the mistake is gone
         ContractExporter.export(listOf(sources(THING)), null, output).valueOrFail()
 
         // then
-        assertThat(work.listDirectoryEntries("thing*")).containsExactly(output)
+        assertThat(work.listDirectoryEntries("thing*"))
+            .containsExactlyInAnyOrder(output, ContractExporter.typeIndexOf(output))
     }
 
     @Test
@@ -280,7 +283,11 @@ class ContractExporterTest {
         val outcome = ContractExporter.build(listOf(directory), base = null)
 
         // then
-        assertThat(outcome.valueOrFail().types.keys).containsExactly("First", "Second")
+        assertThat(
+            outcome
+                .valueOrFail()
+                .contract.types.keys,
+        ).containsExactly("First", "Second")
     }
 
     @Test
@@ -387,7 +394,8 @@ class ContractExporterTest {
         ContractExporter.export(listOf(sources(THING)), base, output).valueOrFail()
 
         // then
-        assertThat(work.listDirectoryEntries("base*")).containsExactlyInAnyOrder(base, output)
+        assertThat(work.listDirectoryEntries("base*"))
+            .containsExactlyInAnyOrder(base, output, ContractExporter.typeIndexOf(output))
     }
 
     @Test
