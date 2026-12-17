@@ -86,6 +86,21 @@ internal class ExternalSchema(
             .reduceOrNull(Set<String>::intersect)
             ?.minus(NULL)
 
+    /** The `format` of each schema that declares one. */
+    val formats: Set<String> by lazy {
+        nodes
+            .map { it.path(FORMAT) }
+            .filter { it.isString }
+            .map { it.asString() }
+            .toSet()
+    }
+
+    /** The schema of the elements of an array: every `items` among the schemas together; null when none declares one. */
+    val items: ExternalSchema? by lazy { nested(ITEMS) }
+
+    /** The schema of the values of a map: every `additionalProperties` schema together; null when none declares one. */
+    val additionalProperties: ExternalSchema? by lazy { nested(ADDITIONAL_PROPERTIES) }
+
     /** The values every `enum` among the schemas lists, in the order of the first; null when none declares one. */
     val enum: List<JsonNode>? =
         nodes
@@ -151,6 +166,14 @@ internal class ExternalSchema(
     /** Returns whether [node] itself says it admits null, through `nullable: true` or a `type` that lists `null`. */
     private fun declaresNull(node: JsonNode): Boolean = node.path(NULLABLE).asBoolean(false) || NULL in typesIn(node)
 
+    /** Returns every schema under [keyword] that is an object, together; null when none is. */
+    private fun nested(keyword: String): ExternalSchema? =
+        nodes
+            .map { it.path(keyword) }
+            .filter { it.isObject }
+            .takeIf { it.isNotEmpty() }
+            ?.let { ExternalSchema(document, dialect, it) }
+
     /** Returns the schema at the dotted [path] of property names, or null when a name is missing. */
     fun at(path: String): ExternalSchema? {
         var schema = this
@@ -193,6 +216,9 @@ internal class ExternalSchema(
         private const val ONE_OF = "oneOf"
         private const val TYPE = "type"
         private const val ENUM = "enum"
+        private const val FORMAT = "format"
+        private const val ITEMS = "items"
+        private const val ADDITIONAL_PROPERTIES = "additionalProperties"
         private const val NULL = "null"
         private const val DISCRIMINATOR = "discriminator"
         private const val MAPPING = "mapping"

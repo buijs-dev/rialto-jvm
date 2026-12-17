@@ -93,19 +93,19 @@ class MappingChecksTest {
               target: api#/components/schemas/Thing
               direction: toSource
               properties:
-                id: {source: name}
+                id: {source: name, converter: {toSource: parseName}}
                 child: {source: name.first}
             - source: Holder
               target: api#/components/schemas/Thing
               direction: toSource
               properties:
                 child: {source: name.first}
-                id: {source: name}
+                id: {source: name, converter: {toSource: parseName}}
             - source: Child
               target: api#/components/schemas/Thing
               direction: both
               properties:
-                count: {source: name}
+                count: {source: name, converter: {toTarget: count, toSource: name}}
                 child: {source: name}
             """ to
                 listOf(
@@ -119,7 +119,7 @@ class MappingChecksTest {
               target: api#/components/schemas/Thing
               direction: toTarget
               properties:
-                count: {source: name}
+                count: {source: name, converter: {toTarget: count}}
                 child: {source: name}
             """ to emptyList(),
         )

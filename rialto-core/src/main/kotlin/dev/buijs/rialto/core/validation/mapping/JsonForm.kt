@@ -1,0 +1,262 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+package dev.buijs.rialto.core.validation.mapping
+
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.BINARY
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.BOOLEAN
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.BYTES
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.DATE
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.DECIMAL
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.DURATION
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.FLOAT64
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.INSTANT
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.INT32
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.INT64
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.LOCAL_DATE_TIME
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.OFFSET_DATE_TIME
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.PERIOD
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.STRING
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.TIME
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.UUID
+import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.ZONED_DATE_TIME
+
+/** The JSON form of the values of one side of a pair (M3.13). */
+internal sealed interface JsonForm {
+    /** Whether the form corresponds to any other: any JSON value, or an enum, which M3.5 checks instead. */
+    val open: Boolean
+        get() = false
+
+    /** Any JSON value: `json`, or a schema without a `type`. */
+    data object Anything : JsonForm {
+        override val open: Boolean = true
+    }
+
+    /** An enum, of the contract or with `enum` in a schema. */
+    data object Enumerated : JsonForm {
+        override val open: Boolean = true
+    }
+
+    /** A value object, entity, projection or union: an object, whose own mapping checks its properties. */
+    data object Composite : JsonForm
+
+    /** A reference to an entity, sent as its [identity] or as the entity itself. */
+    data class Reference(
+        val identity: JsonForm,
+    ) : JsonForm
+
+    /** A contract scalar, by its [name] (`decimal` also for `decimal(p,s)`). */
+    data class Scalar(
+        val name: String,
+    ) : JsonForm
+
+    /** A list or set of contract values. */
+    data class ListOf(
+        val element: JsonForm,
+    ) : JsonForm
+
+    /** A map of contract values. */
+    data class MapOf(
+        val value: JsonForm,
+    ) : JsonForm
+
+    /** A schema of an external document. */
+    class Schema(
+        val schema: ExternalSchema,
+    ) : JsonForm
+
+    companion object {
+        /** Returns whether the values of [a] and [b] correspond (M3.13). */
+        fun correspond(
+            a: JsonForm,
+            b: JsonForm,
+        ): Boolean =
+            when {
+                a.open || b.open -> true
+                a is Reference -> correspond(a.identity, b) || correspond(Composite, b)
+                b is Reference -> correspond(b, a)
+                a is Schema && b is Schema -> schemas(a.schema, b.schema)
+                a is Schema -> withSchema(b, a.schema)
+                b is Schema -> withSchema(a, b.schema)
+                else -> contract(a, b)
+            }
+
+        /** Returns how a diagnostic names [form]. */
+        fun describe(form: JsonForm): String =
+            when (form) {
+                is Scalar -> {
+                    form.name
+                }
+                is ListOf -> {
+                    "a list of ${describe(form.element)}"
+                }
+                is MapOf -> {
+                    "a map of ${describe(form.value)}"
+                }
+                is Schema -> {
+                    val formats = form.schema.formats.sorted()
+                    val type =
+                        form.schema.types!!
+                            .sorted()
+                            .joinToString(" or ")
+                    val article = if (type.first() in "aeiou") "an" else "a"
+                    if (formats.isEmpty()) {
+                        "$article $type schema"
+                    } else {
+                        "$article $type schema with format ${formats.joinToString()}"
+                    }
+                }
+                else -> {
+                    "an object"
+                }
+            }
+
+        /** A contract value and a schema: by structure, and a scalar by the table of M3.13. */
+        private fun withSchema(
+            form: JsonForm,
+            schema: ExternalSchema,
+        ): Boolean {
+            val types = schema.types ?: return true
+            return when (form) {
+                is ListOf -> ARRAY in types && nested(form.element, schema.items)
+                is MapOf -> OBJECT in types && nested(form.value, schema.additionalProperties)
+                is Scalar -> types.any { type -> TABLE.getValue(form.name).any { it.accepts(type, schema.formats) } }
+                else -> OBJECT in types
+            }
+        }
+
+        /** Whether [form] corresponds to the schema of its elements or values; true when there is none. */
+        private fun nested(
+            form: JsonForm,
+            schema: ExternalSchema?,
+        ): Boolean = schema == null || correspond(form, Schema(schema))
+
+        /** Two contract values: the same scalar or `int32` and `int64`, or collections whose elements correspond. */
+        private fun contract(
+            a: JsonForm,
+            b: JsonForm,
+        ): Boolean =
+            when (a) {
+                is Scalar if b is Scalar -> a.name == b.name || setOf(a.name, b.name) == WIDTHS
+                is ListOf if b is ListOf -> correspond(a.element, b.element)
+                is MapOf if b is MapOf -> correspond(a.value, b.value)
+                else -> a is Composite && b is Composite
+            }
+
+        /** Two schemas: a type of each that is equal, or `integer` and `number`; for strings, formats that agree. */
+        private fun schemas(
+            a: ExternalSchema,
+            b: ExternalSchema,
+        ): Boolean {
+            val left = a.types ?: return true
+            val right = b.types ?: return true
+            return left.any { type -> right.any { other -> types(type, a, other, b) } }
+        }
+
+        private fun types(
+            type: String,
+            a: ExternalSchema,
+            other: String,
+            b: ExternalSchema,
+        ): Boolean =
+            when {
+                type != other -> setOf(type, other) == NUMBERS
+                type == STRING_TYPE -> formats(a.formats, b.formats)
+                type == ARRAY -> items(a.items, b.items)
+                else -> true
+            }
+
+        /** Whether two sets of formats agree: equal, or one of them empty. */
+        private fun formats(
+            a: Set<String>,
+            b: Set<String>,
+        ): Boolean =
+            when {
+                a.isEmpty() -> true
+                b.isEmpty() -> true
+                else -> a == b
+            }
+
+        /** Whether the elements of two arrays correspond; true when either declares no `items`. */
+        private fun items(
+            a: ExternalSchema?,
+            b: ExternalSchema?,
+        ): Boolean =
+            when {
+                a == null -> true
+                b == null -> true
+                else -> schemas(a, b)
+            }
+
+        private const val ARRAY = "array"
+        private const val OBJECT = "object"
+        private const val STRING_TYPE = "string"
+        private const val INTEGER = "integer"
+        private const val NUMBER = "number"
+        private const val FLOAT = "float"
+        private val FLOATING = setOf(FLOAT, "double")
+        private val WIDTHS = setOf(INT32, INT64)
+        private val NUMBERS = setOf(INTEGER, NUMBER)
+
+        /** A schema type that holds a scalar, with the formats it may declare: any when [formats] is null. */
+        private class Accepted(
+            val type: String,
+            val formats: Set<String>?,
+            val excluded: Set<String> = emptySet(),
+        ) {
+            fun accepts(
+                type: String,
+                formats: Set<String>,
+            ): Boolean =
+                when {
+                    type != this.type -> false
+                    formats.any { it in excluded } -> false
+                    else -> this.formats?.containsAll(formats) ?: true
+                }
+        }
+
+        /** A `string` with no format but [formats]. */
+        private fun text(vararg formats: String) = listOf(Accepted(STRING_TYPE, formats.toSet()))
+
+        /** The table of M3.13: per contract scalar, the schemas it corresponds to. */
+        private val TABLE: Map<String, List<Accepted>> =
+            mapOf(
+                BOOLEAN to listOf(Accepted("boolean", null)),
+                INT32 to listOf(Accepted(INTEGER, null), Accepted(NUMBER, null, setOf(FLOAT))),
+                INT64 to
+                    listOf(
+                        Accepted(INTEGER, null),
+                        Accepted(NUMBER, null, FLOATING),
+                        Accepted(STRING_TYPE, setOf(INT64)),
+                    ),
+                DECIMAL to
+                    listOf(
+                        Accepted(INTEGER, null),
+                        Accepted(NUMBER, null, FLOATING),
+                        Accepted(STRING_TYPE, setOf(DECIMAL)),
+                    ),
+                FLOAT64 to listOf(Accepted(INTEGER, null), Accepted(NUMBER, null, setOf(FLOAT))),
+                STRING to listOf(Accepted(STRING_TYPE, null)),
+                UUID to text("uuid"),
+                DATE to text("date"),
+                TIME to text("time"),
+                LOCAL_DATE_TIME to text(),
+                ZONED_DATE_TIME to text(),
+                INSTANT to text("date-time"),
+                OFFSET_DATE_TIME to text("date-time"),
+                DURATION to text("duration"),
+                PERIOD to text("duration"),
+                BYTES to text("byte"),
+                BINARY to text("binary"),
+            )
+    }
+}

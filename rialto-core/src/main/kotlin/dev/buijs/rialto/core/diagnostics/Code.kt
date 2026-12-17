@@ -442,6 +442,11 @@ enum class Code(
         requirement = "M3.12",
         summary = "mapping fills a property that does not admit null from one that does",
     ),
+    TYPE_MAPPING(
+        id = "RIALTO-P052",
+        requirement = "M3.13",
+        summary = "mapping pairs values whose JSON forms do not correspond",
+    ),
 
     // The codes of the exporter: of this tooling, not of the specification (C8.1).
 

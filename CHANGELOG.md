@@ -55,8 +55,8 @@ profiles.
   `P002`, `P012`, `P014`, `P038`, `P046` to `P049`). An identity that leads back to its own entity, directly or
   through other types, is `RIALTO-P001` too.
 - The rules of the mapping profile: keys, `source` paths and coverage per direction, `version: stored`, path keys,
-  presence flags, enum members and union variants that correspond only as declared, and no null where the other
-  side has no room for it (`RIALTO-P025`, `P039`, `P050`, `P051`).
+  presence flags, enum members and union variants that correspond only as declared, no null where the other side
+  has no room for it, and values whose JSON forms correspond (`RIALTO-P025`, `P039`, `P050`, `P051`, `P052`).
 - They run when the format checks found no error; the mapping rules, which read the sources, also wait for every
   source to load.
 - Defaults are checked against the declared type: a `decimal` written as a string meets the numeric bounds too, an
@@ -102,6 +102,15 @@ profiles.
   `nulls: pass` for that direction, `custom: true`, a presence flag, `version: stored` and a `source` per form decide
   themselves. The test copies of the Shipment example declare `serviceCodes` and `PatchShipmentContents.lines` without
   null, as rialto-spec does.
+- The values of each pair correspond by their JSON form, by the table of M3.13 (`RIALTO-P052`): a contract scalar to
+  the schema types and formats of its row, such as a `uuid` to a `string` with `format: uuid` or none but not with
+  `format: email`; a list or set to an array of corresponding `items`, a map to an object of corresponding
+  `additionalProperties`, and a value object, entity, projection or union to an object. A value with `wraps` has the
+  form of its scalar; a reference, and a shape property sent `as: identity`, the form of the identity it names, which
+  the entity variants of a union share. Two contract scalars correspond when equal or `int32` and `int64`; two schemas
+  when a type of each is equal or `integer` and `number`, with string formats that are equal or absent. A converter in
+  each declared direction converts itself, `json` and a schema without a `type` hold anything, and an enum is left to
+  `P050`. `P051` and `P052` take their pairs from one place, `MappingPair`.
 - The bounds of a shape property admit a value, together with those of its source property (D3.1, `RIALTO-P047`).
 - In `storage`, the type and the `table` of each variant of a union are references, and the `parentKey` of an owned
   child is a column of its table, also of one in a `map` with an enum as its key.

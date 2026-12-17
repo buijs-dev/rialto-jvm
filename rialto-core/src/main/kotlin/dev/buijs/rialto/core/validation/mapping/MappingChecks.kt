@@ -23,8 +23,9 @@ import dev.buijs.rialto.core.validation.Pointer
  *
  * Per entry these check its names ([MappingNames]), its coverage ([MappingCoverage]), its presence flags
  * ([PresenceChecks]), the enum members and union variants that correspond only as declared
- * ([ValueMappingChecks]), and the nulls the input admits where the output has no room for them ([NullMappingChecks]). They run on a contract whose format checks found no error, so both sides of each entry
- * resolve, an external side to a schema in a loaded source.
+ * ([ValueMappingChecks]), the nulls the input admits where the output has no room for them ([NullMappingChecks]),
+ * and values whose JSON forms do not correspond ([TypeMappingChecks]). They run on a contract whose format checks
+ * found no error, so both sides of each entry resolve, an external side to a schema in a loaded source.
  */
 internal object MappingChecks : ContractChecks {
     /** True: an external side is a schema in a source, so the mapping checks wait for the sources to load. */
@@ -40,6 +41,7 @@ internal object MappingChecks : ContractChecks {
             PresenceChecks(context, mapping, source, target, at).run()
             ValueMappingChecks(context, mapping, source, target, at).run()
             NullMappingChecks(context, mapping, source, target, at).run()
+            TypeMappingChecks(context, mapping, source, target, at).run()
         }
     }
 }
