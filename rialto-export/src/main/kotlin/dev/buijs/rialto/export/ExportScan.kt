@@ -16,6 +16,7 @@ package dev.buijs.rialto.export
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.diagnostics.Diagnostics
 import dev.buijs.rialto.core.diagnostics.Location
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.model.Property
 import dev.buijs.rialto.core.model.Shape
 import dev.buijs.rialto.core.model.TypeDecl
@@ -221,7 +222,7 @@ internal class ExportScan(
         when {
             declared.located in variants -> Place.VARIANT
             declared.located in members -> Place.MEMBER
-            isEnumClass(declared) -> Place.ENUM_CLASS
+            declared.isEnumClass() -> Place.ENUM_CLASS
             else -> Place.CLASS
         }
 
@@ -360,8 +361,8 @@ internal class ExportScan(
                 null -> return outside(path, scope)
             }
 
-        if (isEnumClass(found)) {
-            export(declared = found, type = enumClass(found), indexed = enumClassIndexed(found))
+        if (found.isEnumClass()) {
+            export(declared = found, type = found.enumClass(), indexed = found.enumClassIndexed())
             return Met.Known(name = found.name, enum = true)
         }
 
@@ -663,7 +664,7 @@ internal class ExportScan(
             return
         }
 
-        if (isEnumClass(variant)) {
+        if (variant.isEnumClass()) {
             invalid(
                 declared = variant,
                 message =
@@ -705,7 +706,7 @@ internal class ExportScan(
             declared.isSealedInterface() -> {
                 sealedEnum(declared, extensible)
             }
-            !isEnumClass(declared) -> {
+            !declared.isEnumClass() -> {
                 invalid(declared = declared, message = "@Enumeration on $name needs ${dialect.enumForms}")
             }
             extensible -> {
@@ -720,24 +721,10 @@ internal class ExportScan(
                 )
             }
             else -> {
-                export(declared = declared, type = enumClass(declared), indexed = enumClassIndexed(declared))
+                export(declared = declared, type = declared.enumClass(), indexed = declared.enumClassIndexed())
             }
         }
     }
-
-    /** Whether [declared] is an `enum class`, or a Java `enum`. */
-    private fun isEnumClass(declared: Declared): Boolean = "enum" in declared.declaration.modifiers
-
-    private fun enumClass(declared: Declared): TypeDecl.Enum =
-        TypeDecl.Enum(members = declared.declaration.entries, description = declared.description)
-
-    /** The class of the `enum class` or Java `enum` [declared] for the type index: each member is its constant. */
-    private fun enumClassIndexed(declared: Declared): IndexedClass =
-        IndexedClass(
-            className = declared.located.qualified,
-            enum = EnumForm.CONSTANTS,
-            members = declared.declaration.entries.associateWith { it },
-        )
 
     private fun sealedEnum(
         declared: Declared,

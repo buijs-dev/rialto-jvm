@@ -73,15 +73,21 @@ class TypeMappingChecksTest {
             "uuid" to "any" to true,
             "int32" to "choice" to true,
             "boolean" to "choice" to false,
+            // A schema that admits only null leaves nothing to convert (M3.12 checks the null); one whose types
+            // contradict admits no value.
+            "string" to "nullOnly" to true,
+            "list<string>" to "nulls" to true,
+            "string" to "never" to false,
         )
 
     @TestFactory
     fun `values, collections, references and json correspond by their structure`(): List<DynamicTest> =
         fromWire(
-            // A value with wraps has the form of its scalar, one without is an object.
+            // A value with wraps has the form of its scalar, one without is an object, which an inline schema
+            // cannot be: it has no mapping of its own (M3.13).
             "Ref" to "uuid" to true,
             "Ref" to "int" to false,
-            "Box" to "obj" to true,
+            "Box" to "obj" to false,
             "Box" to "str" to false,
             "Box" to "choice" to false,
             "json" to "str" to true,
@@ -97,24 +103,26 @@ class TypeMappingChecksTest {
             "map<string, int32>" to "open" to true,
             "map<string, string>" to "counts" to false,
             "map<string, int32>" to "strings" to false,
-            // A reference is sent as its identity or as the entity; a composite identity is an object.
+            // A reference is sent as its identity or as the entity, which an inline schema cannot be: it has no
+            // mapping of its own (M3.13). A composite identity is sent as the entity, which maps so too.
             "{type: Part, relation: reference}" to "uuid" to true,
-            "{type: Part, relation: reference}" to "obj" to true,
+            "{type: Part, relation: reference}" to "obj" to false,
             "{type: Part, relation: reference}" to "int" to false,
             "{type: 'list<Part>', relation: reference}" to "strings" to true,
-            "{type: Pair, relation: reference}" to "obj" to true,
+            "{type: Pair, relation: reference}" to "obj" to false,
             "{type: Pair, relation: reference}" to "str" to false,
             // A union of entities is sent as their identity, which they share; a union of values is an object.
             "{type: Either, relation: reference}" to "uuid" to true,
             "{type: Either, relation: reference}" to "int" to false,
             "Either" to "int" to false,
-            "Shapes" to "obj" to true,
+            "Shapes" to "obj" to false,
+            "Either" to "obj" to false,
             "Shapes" to "str" to false,
             // An owned entity is an object.
-            "Part" to "obj" to true,
+            "Part" to "obj" to false,
             "Part" to "uuid" to false,
             // A projection is an object.
-            "Summary" to "obj" to true,
+            "Summary" to "obj" to false,
             "Summary" to "int" to false,
         )
 
@@ -137,12 +145,13 @@ class TypeMappingChecksTest {
             "Box" to "text" to false,
             "json" to "text" to true,
             "{type: Part, relation: reference}" to "uid" to true,
-            "{type: Part, relation: reference}" to "box" to true,
+            // As the entity, a reference maps through a mapping of its own with the other type.
+            "{type: Part, relation: reference}" to "box" to false,
             "{type: Part, relation: reference}" to "text" to false,
         )
 
     @TestFactory
-    fun `two schemas correspond by their types, the formats of a string and the items of an array`(): List<DynamicTest> =
+    fun `two schemas correspond by their types, the formats of a string, and the items and values they hold`(): List<DynamicTest> =
         listOf(
             "str" to "email" to true,
             "email" to "str" to true,
@@ -152,6 +161,13 @@ class TypeMappingChecksTest {
             "int" to "str" to false,
             "bool" to "bool" to true,
             "obj" to "counts" to true,
+            // Two maps: their values correspond; without additionalProperties, or with `true`, any values.
+            "counts" to "counts" to true,
+            "counts" to "texts" to false,
+            "counts" to "dict" to true,
+            "open" to "texts" to true,
+            "intMap" to "counts" to true,
+            "texts" to "nestedMap" to false,
             "any" to "str" to true,
             "str" to "any" to true,
             "strings" to "list" to true,
@@ -169,12 +185,25 @@ class TypeMappingChecksTest {
                             target: $W
                             direction: toTarget
                             properties: {$target: {source: $source}}
-                            # An enum is mapped by M3.5, which asks for a converter.
-                            ignore: [enum]
+                            # An enum is mapped by M3.5, which asks for a converter; a schema that admits no
+                            # value corresponds to none, also to itself.
+                            ignore: [enum, never]
                         """.trimIndent() to expected(valid, "/mappings/0/properties/$target")
                 },
             )
         }
+
+    @TestFactory
+    fun `a schema that admits only null corresponds to any schema, one that admits no value to none`(): List<DynamicTest> =
+        contract.cases(
+            mapOf(
+                toT("{tNull: {source: str}}") to emptyList(),
+                toT("{tText: {source: nullOnly}}") to emptyList(),
+                toT("{tNever: {source: str}}") to listOf("$P052/tNever"),
+                toT("{tText: {source: never}}") to listOf("$P052/tText"),
+                toT("{tNever: {source: nullOnly}}") to listOf("$P052/tNever"),
+            ),
+        )
 
     @TestFactory
     fun `a converter, a path that does not resolve and a property of a shape are checked as they are sent`():
@@ -189,7 +218,8 @@ class TypeMappingChecksTest {
                     emptyList(),
                 // A path inside a schema property that declares no such property has no known form.
                 one("Box", "{v.name: {source: obj.nope}}") to emptyList(),
-                shape(owner = "uuid", items = "parts") to emptyList(),
+                shape(owner = "uuid", items = "partRefs") to emptyList(),
+                shape(owner = "uuid", items = "parts") to listOf("RIALTO-P052 /mappings/0/properties/items"),
                 shape(owner = "obj", items = "strings") to
                     listOf("RIALTO-P052 /mappings/0/properties/owner", "RIALTO-P052 /mappings/0/properties/items"),
             ),
@@ -200,7 +230,8 @@ class TypeMappingChecksTest {
         // when
         val messages =
             contract.messages(one("map<string, int32>", "{v: {source: int32}}")) +
-                contract.messages(one("list<Box>", "{v: {source: email}}"))
+                contract.messages(one("list<Box>", "{v: {source: email}}")) +
+                contract.messages(one("string", "{v: {source: never}}"))
 
         // then
         assertThat(messages).containsExactly(
@@ -208,8 +239,167 @@ class TypeMappingChecksTest {
                 "'int32' of $W",
             "'v' of One is a list of an object, which does not correspond to a string schema with format email, " +
                 "'email' of $W",
+            "'v' of One is string, which does not correspond to a schema that admits no value other than null, " +
+                "'never' of $W",
         )
     }
+
+    @Test
+    fun `the message names a reference by its entity and both its forms`() {
+        // when
+        val messages = contract.messages(one(PART_REF, "{v: {source: int}}"))
+
+        // then
+        assertThat(messages).containsExactly(
+            "'v' of One is a reference to Part, sent as uuid or as an object, which does not correspond to an " +
+                "integer schema, 'int' of $W",
+        )
+    }
+
+    @Test
+    fun `a value without a mapping of its own is reported once, with what its schema lacks`() {
+        // when
+        val messages =
+            listOf(
+                one("Box", "{v: {source: obj}}"),
+                one("list<Box>", "{v: {source: list}}"),
+                one("list<Box>", "{v: {source: parts}}"),
+                one("map<string, Box>", "{v: {source: dict}}"),
+                one("map<string, Box>", "{v: {source: nestedMap}}"),
+                toT("{tInline: {source: ref}}"),
+                toT("{tInline: {source: obj}}"),
+            ).flatMap(contract::messages)
+
+        // then
+        assertThat(messages).containsExactly(
+            "'obj' of $W maps with Box only through a mapping of its own, but its schema is no \$ref to a schema",
+            "'list' of $W maps with Box only through a mapping of its own, but it declares no items",
+            "'parts' of $W maps with Box only through a mapping of its own, but its items are no \$ref to a schema",
+            "'dict' of $W maps with Box only through a mapping of its own, but it declares no additionalProperties",
+            "'nestedMap' of $W maps with Box only through a mapping of its own, but its additionalProperties are no " +
+                "\$ref to a schema",
+            "'tInline' of $T maps with the schema of 'ref' of $W only through a mapping of its own, but its schema " +
+                "is no \$ref to a schema",
+            "'obj' of $W and 'tInline' of $T map with each other only through a mapping of their own, but neither " +
+                "has a schema that is a \$ref to a schema",
+        )
+    }
+
+    @TestFactory
+    fun `a value object, entity, projection or union maps through a mapping of its own (M3_13, M4_1)`(): List<DynamicTest> =
+        contract.cases(
+            mapOf(
+                one("Box", "{v: {source: ref}}", own = listOf(OBJ_TO_BOX)) to emptyList(),
+                one("Box", "{v: {source: ref}}") to listOf(V),
+                // In each direction: toward the schema, an entry from the type, or one the other way round.
+                one("Box", "{v: {source: ref}}", "both", own = listOf(OBJ_TO_BOX)) to listOf(V),
+                one(
+                    "Box",
+                    "{v: {source: ref}}",
+                    "both",
+                    own = listOf("{source: $OBJ, target: Box, direction: both}"),
+                ) to
+                    emptyList(),
+                one(
+                    "Box",
+                    "{v: {source: ref}}",
+                    "both",
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toTarget}"),
+                ) to
+                    emptyList(),
+                one(
+                    "Box",
+                    "{v: {source: ref}}",
+                    "both",
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toSource}"),
+                ) to listOf(V),
+                // A converter converts in its direction, which then needs no mapping of its own.
+                one("Box", "{v: {source: ref, converter: {toSource: show}}}", "both", own = listOf(OBJ_TO_BOX)) to
+                    emptyList(),
+                // A nullable reference, and a reference as the only schema of an allOf.
+                one("Box", "{v: {source: nullRef}}", own = listOf(OBJ_TO_BOX)) to emptyList(),
+                one("Box", "{v: {source: allOfRef}}", own = listOf(OBJ_TO_BOX)) to emptyList(),
+                // A declaration that only annotates the property leads nowhere; one that declares a type does.
+                one("Box", "{v: {source: ref}}", source = WIDE, own = listOf(OBJ_TO_BOX)) to emptyList(),
+                one("Box", "{v: {source: obj}}", source = WIDE, own = listOf(OBJ_TO_BOX)) to listOf(V),
+                one("Box", "{v: {source: described}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
+                one("Box", "{v: {source: always}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
+                // The elements of a list or set and the values of a map; an array without items has no schema.
+                one("list<Box>", "{v: {source: refs}}", own = listOf(OBJ_TO_BOX)) to emptyList(),
+                one("set<Box>", "{v: {source: refs}}") to listOf(V),
+                one("list<Box>", "{v: {source: list}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
+                one("map<string, Box>", "{v: {source: refMap}}", own = listOf(OBJ_TO_BOX)) to emptyList(),
+                // An owned entity, a projection and a union of values.
+                one("Part", "{v: {source: ref}}", own = listOf(OBJ_TO_PART)) to
+                    emptyList(),
+                one(
+                    "Summary",
+                    "{v: {source: ref}}",
+                    own = listOf("{source: $OBJ, target: Summary, direction: toTarget}"),
+                ) to
+                    emptyList(),
+                one(
+                    "Shapes",
+                    "{v: {source: shape}}",
+                    own =
+                        listOf(
+                            "{source: api#/components/schemas/Shape, target: Shapes, direction: toTarget, variants: {box: box, lid: lid}}",
+                            OBJ_TO_BOX,
+                            "{source: $OBJ, target: Lid, direction: toTarget}",
+                        ),
+                ) to emptyList(),
+                one("Shapes", "{v: {source: shape}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
+                // A reference sent as its entity, also as the elements of a list.
+                one(PART_REF, "{v: {source: ref}}", own = listOf(OBJ_TO_PART)) to emptyList(),
+                one(PART_REF, "{v: {source: ref}}") to listOf(V),
+                one("{type: 'list<Part>', relation: reference}", "{v: {source: refs}}", own = listOf(OBJ_TO_PART)) to
+                    emptyList(),
+                one("{type: Either, relation: reference}", "{v: {source: ref}}") to listOf(V),
+                // A composite identity is an object: the entity maps through a mapping of its own (M4.1).
+                one("{type: Pair, relation: reference}", "{v: {source: pairKey}}", own = listOf(KEY_TO_PAIR)) to
+                    emptyList(),
+                one("{type: Pair, relation: reference}", "{v: {source: pairKey}}") to listOf(V),
+                // Path keys build the value they lead into, so a property of the source with its name is no pair.
+                one("Box", "{v.name: {source: str}}") to emptyList(),
+            ),
+        )
+
+    @TestFactory
+    fun `between two contract types, or two schemas, a nested value maps through a mapping of its own too (M4_1)`():
+        List<DynamicTest> =
+        contract.cases(
+            mapOf(
+                // Two contract types: another type maps through its own mapping, the same type passes as it is.
+                one("Box", "{v: {source: crate}}", source = "Many") to listOf(V),
+                one("Box", "{v: {source: crate}}", source = "Many", own = listOf(CRATE_TO_BOX)) to emptyList(),
+                one("list<Box>", "{v: {source: crates}}", source = "Many", own = listOf(CRATE_TO_BOX)) to emptyList(),
+                one("Box", "{v: {source: box}}", source = "Many") to emptyList(),
+                // Two schemas: one with properties maps through its own mapping, the same schema passes as it is.
+                toT("{tRef: {source: ref}}") to listOf("$P052/tRef"),
+                toT("{tRef: {source: ref}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
+                toT("{tSame: {source: ref}}") to emptyList(),
+                toT("{tInline: {source: ref}}") to listOf("$P052/tInline"),
+                toT("{tRef: {source: obj}}") to listOf("$P052/tRef"),
+                toT("{tRefs: {source: refs}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
+                toT("{tRefMap: {source: refMap}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to
+                    emptyList(),
+                toT("{tAny: {source: str}}") to emptyList(),
+            ),
+        )
+
+    /** A contract that maps the schema `W` to the schema `T` by [properties], with the entries [own] after it. */
+    private fun toT(
+        properties: String,
+        vararg own: String,
+    ) = "$TYPES\n" +
+        """
+        mappings:
+          - source: $W
+            target: api#/components/schemas/T
+            direction: toTarget
+            properties: $properties
+        """.trimIndent() +
+        own.joinToString("") { "\n  - $it" }
 
     private fun fromWire(vararg cases: Pair<Pair<String, String>, Boolean>): List<DynamicTest> =
         contract.cases(
@@ -232,12 +422,16 @@ class TypeMappingChecksTest {
         pointer: String,
     ) = if (valid) emptyList() else listOf("RIALTO-P052 $pointer")
 
-    /** A contract that maps [properties] of [source] to `One`, whose `v` has [type]: a type, or a property in braces. */
+    /**
+     * A contract that maps [properties] of [source] to `One`, whose `v` has [type]: a type, or a property in braces.
+     * The entries [own] follow, as the mappings of its own of what `v` holds.
+     */
     private fun one(
         type: String,
         properties: String,
         direction: String = "toTarget",
         source: String = W,
+        own: List<String> = emptyList(),
     ): String {
         val property =
             if (type.startsWith("{")) {
@@ -253,7 +447,8 @@ class TypeMappingChecksTest {
                 target: One
                 direction: $direction
                 properties: $properties
-            """.trimIndent()
+            """.trimIndent() +
+            own.joinToString("") { "\n  - $it" }
     }
 
     /** A contract that maps the schema `W` to a create command whose owner is sent as identity, and items as command. */
@@ -291,6 +486,17 @@ class TypeMappingChecksTest {
 
     private companion object {
         const val W = "api#/components/schemas/W"
+        const val T = "api#/components/schemas/T"
+        const val WIDE = "api#/components/schemas/Wide"
+        const val OBJ = "api#/components/schemas/Obj"
+        const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget}"
+        const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget}"
+        const val PART_REF = "{type: Part, relation: reference}"
+        const val V = "RIALTO-P052 /mappings/0/properties/v"
+        const val P052 = "RIALTO-P052 /mappings/0/properties"
+        const val OBJ2 = "api#/components/schemas/Obj2"
+        const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget}"
+        const val KEY_TO_PAIR = "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget}"
 
         const val TYPES = """
 sources:
@@ -319,9 +525,12 @@ types:
       texts: {type: 'list<string>'}
       scores: {type: 'map<string, int32>'}
       box: {type: Box}
+      crate: {type: Crate}
+      crates: {type: 'list<Crate>'}
+  Crate: {kind: value, properties: {name: {type: string}}}
 """
 
-        const val API = """
+        const val API = $$"""
 {
   "openapi": "3.1.0",
   "info": {"title": "api", "version": "1.0.0"},
@@ -359,9 +568,72 @@ types:
           "list": {"type": "array"},
           "nested": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
           "parts": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}}},
+          "v": {"$ref": "#/components/schemas/Obj"},
+          "partRefs": {"type": "array", "items": {"$ref": "#/components/schemas/W"}},
+          "ref": {"$ref": "#/components/schemas/Obj"},
+          "nullRef": {"anyOf": [{"$ref": "#/components/schemas/Obj"}, {"type": "null"}]},
+          "allOfRef": {"allOf": [{"$ref": "#/components/schemas/Obj"}]},
+          "refs": {"type": "array", "items": {"$ref": "#/components/schemas/Obj"}},
+          "refMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Obj"}},
+          "shape": {"$ref": "#/components/schemas/Shape"},
           "counts": {"type": "object", "additionalProperties": {"type": "integer"}},
           "dict": {"type": "object"},
-          "open": {"type": "object", "additionalProperties": true}
+          "texts": {"type": "object", "additionalProperties": {"type": "string"}},
+          "intMap": {"type": "object", "additionalProperties": {"type": "integer", "format": "int64"}},
+          "nestedMap": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}},
+          "open": {"type": "object", "additionalProperties": true},
+          "nullOnly": {"type": "null"},
+          "nulls": {"type": "array", "items": {"type": "null"}},
+          "never": {"allOf": [{"type": "string"}, {"type": "integer"}]},
+          "described": {"description": "Only a description", "x-order": 1},
+          "pairKey": {"$ref": "#/components/schemas/PairKey"},
+          "always": true
+        }
+      },
+      "Wide": {
+        "allOf": [
+          {"$ref": "#/components/schemas/W"},
+          {
+            "properties": {
+              "ref": {"description": "The box", "x-order": 2},
+              "obj": {"type": "object"}
+            }
+          }
+        ]
+      },
+      "Obj2": {"type": "object", "properties": {"name": {"type": "string"}}},
+      "PairKey": {
+        "type": "object",
+        "required": ["a", "b"],
+        "properties": {"a": {"type": "string", "format": "uuid"}, "b": {"type": "string"}}
+      },
+      "T": {
+        "type": "object",
+        "properties": {
+          "tRef": {"$ref": "#/components/schemas/Obj2"},
+          "tSame": {"$ref": "#/components/schemas/Obj"},
+          "tInline": {"type": "object", "properties": {"name": {"type": "string"}}},
+          "tRefs": {"type": "array", "items": {"$ref": "#/components/schemas/Obj2"}},
+          "tRefMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Obj2"}},
+          "tAny": {},
+          "tText": {"type": "string"},
+          "tNull": {"type": "null"},
+          "tNever": {"allOf": [{"type": "string"}, {"type": "integer"}]}
+        }
+      },
+      "Obj": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "id": {"type": "string", "format": "uuid"},
+          "size": {"type": "integer", "format": "int32"}
+        }
+      },
+      "Shape": {
+        "oneOf": [{"$ref": "#/components/schemas/Obj"}],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {"box": "#/components/schemas/Obj", "lid": "#/components/schemas/Obj"}
         }
       }
     }

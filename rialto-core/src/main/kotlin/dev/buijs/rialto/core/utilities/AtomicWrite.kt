@@ -41,7 +41,7 @@ import kotlin.io.path.writeBytes
  *
  * @throws java.io.IOException when the file cannot be written, also when only its own rights forbid that
  */
-internal fun Path.writeAtomically(bytes: ByteArray) {
+fun Path.writeAtomically(bytes: ByteArray) {
     val target = followLinks()
     if (target.exists()) {
         if (!target.isWritable()) {

@@ -97,6 +97,13 @@ class DomainChecksTest {
                             "RIALTO-P001 /types/A/identity/0",
                             "RIALTO-P002 /types/AC/variants",
                         ),
+                    // A variant is an object, which holds the discriminator: one that wraps a scalar cannot.
+                    """
+                types:
+                  Code: {kind: value, wraps: string}
+                  Dot: {kind: value}
+                  Shape: {kind: union, discriminator: kind, variants: {code: Code, dot: Dot}}
+                """ to listOf("RIALTO-P002 /types/Shape/variants/code"),
                 ),
         )
 

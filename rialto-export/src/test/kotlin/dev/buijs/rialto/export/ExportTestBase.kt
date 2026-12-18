@@ -15,6 +15,7 @@ package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.diagnostics.Outcome
 import dev.buijs.rialto.core.files.ContractWriter
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.DefaultPhase
 import dev.buijs.rialto.core.model.TypeDecl

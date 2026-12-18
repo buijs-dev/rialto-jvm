@@ -33,24 +33,25 @@ import dev.buijs.rialto.core.model.TypeExpression.Scalar.Companion.ZONED_DATE_TI
 /** The JSON form of the values of one side of a pair (M3.13). */
 internal sealed interface JsonForm {
     /** Whether the form corresponds to any other: any JSON value, or an enum, which M3.5 checks instead. */
-    val open: Boolean
+    val matchesAny: Boolean
         get() = false
 
     /** Any JSON value: `json`, or a schema without a `type`. */
     data object Anything : JsonForm {
-        override val open: Boolean = true
+        override val matchesAny: Boolean = true
     }
 
     /** An enum, of the contract or with `enum` in a schema. */
     data object Enumerated : JsonForm {
-        override val open: Boolean = true
+        override val matchesAny: Boolean = true
     }
 
     /** A value object, entity, projection or union: an object, whose own mapping checks its properties. */
     data object Composite : JsonForm
 
-    /** A reference to an entity, sent as its [identity] or as the entity itself. */
+    /** A reference to the [entity], sent as its [identity] or as the entity itself. */
     data class Reference(
+        val entity: String,
         val identity: JsonForm,
     ) : JsonForm
 
@@ -81,13 +82,36 @@ internal sealed interface JsonForm {
             b: JsonForm,
         ): Boolean =
             when {
-                a.open || b.open -> true
+                a.matchesAny || b.matchesAny -> true
                 a is Reference -> correspond(a.identity, b) || correspond(Composite, b)
                 b is Reference -> correspond(b, a)
                 a is Schema && b is Schema -> schemas(a.schema, b.schema)
                 a is Schema -> withSchema(b, a.schema)
                 b is Schema -> withSchema(a, b.schema)
                 else -> contract(a, b)
+            }
+
+        /**
+         * Returns whether [a] and [b] correspond by the identity of the references they hold, so that the entities
+         * they name need no mapping of their own (M3.13); false when neither holds a reference.
+         */
+        fun byIdentity(
+            a: JsonForm,
+            b: JsonForm,
+        ): Boolean {
+            val left = identityOf(a)
+            val right = identityOf(b)
+            val referenced = left != a || right != b
+            return referenced && correspond(left, right)
+        }
+
+        /** Returns [form] with each reference it holds replaced by the form of its identity. */
+        private fun identityOf(form: JsonForm): JsonForm =
+            when (form) {
+                is Reference -> form.identity
+                is ListOf -> ListOf(identityOf(form.element))
+                is MapOf -> MapOf(identityOf(form.value))
+                else -> form
             }
 
         /** Returns how a diagnostic names [form]. */
@@ -103,22 +127,35 @@ internal sealed interface JsonForm {
                     "a map of ${describe(form.value)}"
                 }
                 is Schema -> {
-                    val formats = form.schema.formats.sorted()
-                    val type =
-                        form.schema.types!!
-                            .sorted()
-                            .joinToString(" or ")
-                    val article = if (type.first() in "aeiou") "an" else "a"
-                    if (formats.isEmpty()) {
-                        "$article $type schema"
-                    } else {
-                        "$article $type schema with format ${formats.joinToString()}"
-                    }
+                    describe(form.schema)
+                }
+                is Reference -> {
+                    "a reference to ${form.entity}, sent as ${describe(form.identity)} or as an object"
                 }
                 else -> {
                     "an object"
                 }
             }
+
+        /**
+         * Returns how a diagnostic names [schema], which declares a `type`, as a schema without one corresponds to any
+         * value. Types that contradict each other admit no value other than null.
+         */
+        private fun describe(schema: ExternalSchema): String {
+            val types = schema.types!!.sorted()
+            if (types.isEmpty()) {
+                return "a schema that admits no value other than null"
+            }
+
+            val formats = schema.formats.sorted()
+            val type = types.joinToString(" or ")
+            val article = if (type.first() in "aeiou") "an" else "a"
+            return if (formats.isEmpty()) {
+                "$article $type schema"
+            } else {
+                "$article $type schema with format ${formats.joinToString()}"
+            }
+        }
 
         /** A contract value and a schema: by structure, and a scalar by the table of M3.13. */
         private fun withSchema(
@@ -126,6 +163,11 @@ internal sealed interface JsonForm {
             schema: ExternalSchema,
         ): Boolean {
             val types = schema.types ?: return true
+            // No value but null: there is nothing to convert when it admits null (M3.12 checks that), else no value fits.
+            if (types.isEmpty()) {
+                return schema.nullable
+            }
+
             return when (form) {
                 is ListOf -> ARRAY in types && nested(form.element, schema.items)
                 is MapOf -> OBJECT in types && nested(form.value, schema.additionalProperties)
@@ -152,13 +194,21 @@ internal sealed interface JsonForm {
                 else -> a is Composite && b is Composite
             }
 
-        /** Two schemas: a type of each that is equal, or `integer` and `number`; for strings, formats that agree. */
+        /**
+         * Two schemas: a type of each that is equal, or `integer` and `number`; for strings, formats that agree, and for
+         * arrays and maps, items and values that correspond. A schema that admits no value but null corresponds when it
+         * admits null, as [withSchema] says.
+         */
         private fun schemas(
             a: ExternalSchema,
             b: ExternalSchema,
         ): Boolean {
             val left = a.types ?: return true
             val right = b.types ?: return true
+            if (left.isEmpty() || right.isEmpty()) {
+                return listOf(a, b).filter { it.types!!.isEmpty() }.all { it.nullable }
+            }
+
             return left.any { type -> right.any { other -> types(type, a, other, b) } }
         }
 
@@ -171,7 +221,8 @@ internal sealed interface JsonForm {
             when {
                 type != other -> setOf(type, other) == NUMBERS
                 type == STRING_TYPE -> formats(a.formats, b.formats)
-                type == ARRAY -> items(a.items, b.items)
+                type == ARRAY -> nestedSchemas(a.items, b.items)
+                type == OBJECT -> nestedSchemas(a.additionalProperties, b.additionalProperties)
                 else -> true
             }
 
@@ -186,8 +237,11 @@ internal sealed interface JsonForm {
                 else -> a == b
             }
 
-        /** Whether the elements of two arrays correspond; true when either declares no `items`. */
-        private fun items(
+        /**
+         * Whether the elements of two arrays, or the values of two maps, correspond; true when either declares no
+         * `items` or `additionalProperties` schema.
+         */
+        private fun nestedSchemas(
             a: ExternalSchema?,
             b: ExternalSchema?,
         ): Boolean =

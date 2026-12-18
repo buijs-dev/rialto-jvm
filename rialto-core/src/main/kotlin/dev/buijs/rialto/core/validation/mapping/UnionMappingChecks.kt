@@ -15,7 +15,6 @@ package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
@@ -26,15 +25,19 @@ import dev.buijs.rialto.core.validation.Pointer
  * `variants` maps discriminator values of the source onto those of the target; equal values do not correspond by
  * themselves. In each direction the mapping declares, each value of the side the values come from has a counterpart,
  * and toward the source that counterpart is unique. Each key and value of `variants` must be a discriminator value of
- * its side, when that side declares them.
+ * its side, when that side declares them. Each pair of variants that `variants` relates has a mapping of its own in
+ * each direction the mapping declares (M4.1), also a variant without properties.
  */
 internal class UnionMappingChecks(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    entry: MappingEntry,
+    private val own: OwnMappings,
 ) {
+    private val mapping = entry.mapping
+    private val source = entry.source
+    private val target = entry.target
+    private val at = entry.at
+
     fun run() {
         if (mapping.variants.isEmpty()) {
             if (!betweenUnions()) {
@@ -62,6 +65,7 @@ internal class UnionMappingChecks(
         }
 
         declared(sourceValues, targetValues)
+        ownMappings(sourceValues, targetValues)
     }
 
     /**
@@ -128,6 +132,79 @@ internal class UnionMappingChecks(
             }
         }
     }
+
+    /** Checks that each pair of variants in `variants` has a mapping of its own in each direction declared (M4.1). */
+    private fun ownMappings(
+        sourceValues: Set<String>?,
+        targetValues: Set<String>?,
+    ) {
+        mapping.variants.forEach { (from, to) ->
+            val variant = variant(source, from, sourceValues)
+            val counterpart = variant(target, to, targetValues)
+            if (variant != null && counterpart != null) {
+                ownMapping(from, variant, counterpart)
+            }
+        }
+    }
+
+    /** Checks that the [variant] of the value [from] and its [counterpart] map, in each direction declared (M4.1). */
+    private fun ownMapping(
+        from: String,
+        variant: OwnMappings.End,
+        counterpart: OwnMappings.End,
+    ) {
+        if (mapping.direction != Values.TO_SOURCE && !own.maps(variant, counterpart)) {
+            missing(from, variant, counterpart)
+        }
+
+        if (mapping.direction != Values.TO_TARGET && !own.maps(counterpart, variant)) {
+            missing(from, counterpart, variant)
+        }
+    }
+
+    private fun missing(
+        from: String,
+        input: OwnMappings.End,
+        output: OwnMappings.End,
+    ) = error(
+        message = "No mapping maps the variant $input toward $output, as the variants of '$from' need (M4.1)",
+        pointer = at / Keys.VARIANTS / from,
+    )
+
+    /**
+     * Returns the variant of the discriminator [value] of [side], whose discriminator values are [values]; null when it
+     * has none.
+     *
+     * A value that [side] does not have is reported by [declared]; one that names no schema is reported here. A side
+     * that is no union, of the contract, has no variants.
+     */
+    private fun variant(
+        side: MappingSide,
+        value: String,
+        values: Set<String>?,
+    ): OwnMappings.End? =
+        when (side) {
+            is MappingSide.Internal -> {
+                side.union
+                    ?.variants
+                    ?.get(value)
+                    ?.let(OwnMappings.End::Contract)
+            }
+            is MappingSide.External -> {
+                val variant = side.schema.variant(value)
+                val undeclared = values != null && value !in values
+                if (variant == null && !undeclared) {
+                    error(
+                        message =
+                            "Discriminator value '$value' of ${side.reference} names no schema: neither through its " +
+                                "discriminator.mapping nor as a schema of components/schemas",
+                        pointer = at / Keys.VARIANTS,
+                    )
+                }
+
+                variant?.let { OwnMappings.schema(side, it) }
+            }
+        }
 
     /** Returns the discriminator values of a union side, or null when the side does not declare them. */
     private fun discriminatorValues(side: MappingSide): Set<String>? =

@@ -15,7 +15,6 @@ package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.model.TypeExpression
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.CheckContext
@@ -30,11 +29,13 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class PresenceChecks(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    entry: MappingEntry,
 ) {
+    private val mapping = entry.mapping
+    private val source = entry.source
+    private val target = entry.target
+    private val at = entry.at
+
     fun run() {
         val flags = mapping.properties.filterValues { it.presence != null }
         if (flags.isEmpty()) {
@@ -67,7 +68,7 @@ internal class PresenceChecks(
                 error(
                     message =
                         "'${entry.presence}' (presence of '$name') is not a property of the source " +
-                            "${source.reference}",
+                            source.reference,
                     pointer = flagAt / Keys.PRESENCE,
                 )
             }

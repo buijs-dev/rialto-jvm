@@ -16,6 +16,7 @@ package dev.buijs.rialto.core.validation.mapping
 import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.sources.SchemaDialect
 import dev.buijs.rialto.core.sources.SchemaRefs
+import dev.buijs.rialto.core.utilities.JsonPointer
 import tools.jackson.databind.JsonNode
 import java.util.IdentityHashMap
 
@@ -30,17 +31,32 @@ import java.util.IdentityHashMap
  * one and `{enum: [a]}` in another is a string that is `a`, whichever comes first.
  *
  * An `anyOf` or `oneOf` of exactly one schema and `{type: null}` is the form of a nullable reference: that one schema
- * applies to a value that is not null. Any other `anyOf` or `oneOf`, and `not`, `if`, `then` and `else`, add nothing,
+ * applies to a value that is not null. So is a schema with `nullable: true` and an `allOf` of exactly one schema, as
+ * OpenAPI 3.0 writes a reference that admits null. Any other `anyOf` or `oneOf`, and `not`, `if`, `then` and `else`, add nothing,
  * since a value need not match them. Only `$ref`s within the document are followed (K1.12); the format checks
  * rejected any other that a mapping reaches.
  *
+ * Generators read the schemas of a source through it too, so that they see what the checks see: Fabrio reads the wire
+ * models of an OpenAPI document with it.
+ *
+ * @param document the document the schemas are in, which their `$ref`s point into
+ * @param dialect how the schemas are read; see [SchemaDialect.of]
  * @param schemas the schemas a value matches; what each of them leads to is followed from here
  */
-internal class ExternalSchema(
+class ExternalSchema(
     private val document: LocatedDocument,
     private val dialect: SchemaDialect,
     schemas: List<JsonNode>,
 ) {
+    /** A schema of the document, and the [reference] that points at it, such as `#/components/schemas/Address`. */
+    class SchemaAt(
+        val reference: String,
+        val node: JsonNode,
+    )
+
+    /** The schemas it was made of, before what they lead to is followed. */
+    private val own: List<JsonNode> = schemas
+
     /** One schema that applies; [guarded] when it applies only to a non-null value, behind a nullable reference. */
     private class Applied(
         val node: JsonNode,
@@ -117,12 +133,16 @@ internal class ExternalSchema(
      */
     val nullable: Boolean
         get() {
-            val open = applied.filterNot { it.guarded }.map { it.node }
-            val admitted = open.any { declaresNull(it) || nonNull(it) != null }
-            return admitted && open.none { it.has(TYPE) && !declaresNull(it) }
+            val unguarded = applied.filterNot { it.guarded }.map { it.node }
+            val admitted = unguarded.any { declaresNull(it) || nonNull(it) != null }
+            return admitted && unguarded.none { it.has(TYPE) && !declaresNull(it) }
         }
 
-    private val nodes: List<JsonNode>
+    /**
+     * Every schema that applies, in the order they are reached: a schema before its `allOf`, the schema a `$ref` points
+     * at before the keywords next to it. The schema behind a nullable reference is one of them.
+     */
+    val nodes: List<JsonNode>
         get() = applied.map { it.node }
 
     /** Adds [node] and every schema it leads to, each once per [guarded], so a `$ref` that goes round ends. */
@@ -144,7 +164,10 @@ internal class ExternalSchema(
         }
 
         add(Applied(node, guarded))
-        node.path(ALL_OF).values().forEach { apply(it, guarded, seen) }
+        // OpenAPI 3.0 writes a reference that admits null as `{nullable: true, allOf: [{$ref}]}`: as behind the form of a
+        // nullable reference, the one schema of that allOf applies to a value that is not null only (M2.8).
+        val nullableAllOf = guarded || isNullableAllOf(node)
+        node.path(ALL_OF).values().forEach { apply(it, nullableAllOf, seen) }
         nonNull(node)?.let { apply(it, guarded = true, seen = seen) }
     }
 
@@ -162,6 +185,10 @@ internal class ExternalSchema(
             val alternatives = node.path(keyword).values().toList()
             alternatives.singleOrNull { it.path(TYPE).asString("") != NULL }?.takeIf { alternatives.size == 2 }
         }
+
+    /** Returns whether [node] has `nullable: true` and an `allOf` of exactly one schema, the OpenAPI 3.0 nullable reference. */
+    private fun isNullableAllOf(node: JsonNode): Boolean =
+        node.path(NULLABLE).asBoolean(false) && node.path(ALL_OF).size() == 1
 
     /** Returns whether [node] itself says it admits null, through `nullable: true` or a `type` that lists `null`. */
     private fun declaresNull(node: JsonNode): Boolean = node.path(NULLABLE).asBoolean(false) || NULL in typesIn(node)
@@ -185,6 +212,48 @@ internal class ExternalSchema(
     fun discriminatorValues(): Set<String>? {
         val mappings = nodes.map { it.path(DISCRIMINATOR).path(MAPPING) }.filter { it.isObject }
         return mappings.flatMap { it.propertyNames() }.toSet().takeIf { mappings.isNotEmpty() }
+    }
+
+    /**
+     * Returns the variant of the discriminator [value] (M3.10): the schema its `discriminator.mapping` names, by a
+     * `$ref` or by name, or without one the schema named [value] under `components/schemas`; null when there is none.
+     */
+    fun variant(value: String): SchemaAt? {
+        val named =
+            nodes
+                .map { it.path(DISCRIMINATOR).path(MAPPING).path(value) }
+                .firstOrNull { it.isString }
+                ?.asString() ?: value
+        val reference = if (named.startsWith('#')) named else "#" + JsonPointer.of(COMPONENTS, SCHEMAS, named)
+        return SchemaRefs
+            .target(reference)
+            ?.let(document::at)
+            ?.let { SchemaAt(reference, it) }
+    }
+
+    /**
+     * The schema that each of its own schemas points at with a `$ref` (M3.13), or null when one of them is inline or
+     * they point at different schemas.
+     *
+     * The `$ref` may also be the one schema of a nullable reference, or the only schema of an `allOf`, as OpenAPI 3.0
+     * writes a reference with `nullable` next to it. A schema that only annotates the others ([annotatesOnly]) does not
+     * count.
+     */
+    val named: SchemaAt? by lazy {
+        val targets = own.filterNot(::annotatesOnly).map(::pointedAt)
+        targets.firstOrNull()?.takeIf { first -> targets.all { it?.node === first.node } }
+    }
+
+    /**
+     * Returns whether [node] only annotates what the other schemas declare, such as a property of an `allOf` that adds
+     * a `description` to the one it inherits: it holds nothing but [ANNOTATIONS] and `x-` extensions.
+     */
+    private fun annotatesOnly(node: JsonNode): Boolean =
+        node.isObject && node.propertyNames().all { it in ANNOTATIONS || it.startsWith(EXTENSION) }
+
+    private fun pointedAt(node: JsonNode): SchemaAt? {
+        val schema = nonNull(node) ?: node.path(ALL_OF).values().singleOrNull() ?: node
+        return referenced(schema)?.let { SchemaAt(schema.path(SchemaRefs.REF).asString(), it) }
     }
 
     /**
@@ -223,5 +292,24 @@ internal class ExternalSchema(
         private const val DISCRIMINATOR = "discriminator"
         private const val MAPPING = "mapping"
         private const val NULLABLE = "nullable"
+        private const val COMPONENTS = "components"
+        private const val SCHEMAS = "schemas"
+        private const val EXTENSION = "x-"
+
+        /** The keywords that describe a value without constraining it, so a schema of only these leads nowhere. */
+        private val ANNOTATIONS =
+            setOf(
+                "title",
+                "description",
+                "default",
+                "example",
+                "examples",
+                "deprecated",
+                "readOnly",
+                "writeOnly",
+                $$"$comment",
+                "externalDocs",
+                "xml",
+            )
     }
 }

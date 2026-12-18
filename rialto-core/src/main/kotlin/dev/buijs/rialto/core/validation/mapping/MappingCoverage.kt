@@ -15,7 +15,6 @@ package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.model.PropertyMapping
 import dev.buijs.rialto.core.model.Values
 import dev.buijs.rialto.core.validation.CheckContext
@@ -29,11 +28,13 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class MappingCoverage(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    entry: MappingEntry,
 ) {
+    private val mapping = entry.mapping
+    private val source = entry.source
+    private val target = entry.target
+    private val at = entry.at
+
     /** The discriminator of each union that one of the sides is a variant of. */
     private val discriminators: Set<String> =
         context.contract.discriminatorsOf(source) + context.contract.discriminatorsOf(target)

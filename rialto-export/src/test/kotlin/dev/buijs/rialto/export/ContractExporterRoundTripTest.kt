@@ -34,7 +34,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain/Domain.kt")), base = null).valueOrFail().contract
+        val exported = exported(fixture("domain/Domain.kt"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -46,7 +46,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("property-rules")), base = null).valueOrFail().contract
+        val exported = exported(fixture("property-rules"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -58,7 +58,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain-java")), base = null).valueOrFail().contract
+        val exported = exported(fixture("domain-java"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -70,13 +70,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported =
-            ContractExporter
-                .build(
-                    listOf(fixture("property-rules-java")),
-                    base = null,
-                ).valueOrFail()
-                .contract
+        val exported = exported(fixture("property-rules-java"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -88,7 +82,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("mixed")), base = null).valueOrFail().contract
+        val exported = exported(fixture("mixed"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -130,6 +124,13 @@ class ContractExporterRoundTripTest {
 
     private fun specContract(name: String): Contract =
         ContractValidator.validate(valid.resolve(name)).valueOrFail().contract
+
+    /** Returns the contract that the annotated classes in [sources] export, without a base. */
+    private fun exported(sources: Path): Contract =
+        ContractExporter
+            .build(listOf(sources), base = null)
+            .valueOrFail()
+            .contract
 
     private fun fixture(name: String): Path = Path.of(javaClass.getResource("/export/$name")!!.toURI())
 }

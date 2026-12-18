@@ -170,7 +170,11 @@ class MappingChecksTest {
                         oldValue = "types:\n",
                         newValue = "types:\n$ODD",
                     ) +
-                        "mappings:\n- {source: api#/components/schemas/Pay, target: Odd, direction: toTarget, variants: {a: n, b: s}}"
+                        "mappings:\n" +
+                        "- {source: api#/components/schemas/Pay, target: Odd, direction: toTarget, " +
+                        "variants: {a: n, b: s}}" +
+                        "\n- {source: api#/components/schemas/Base, target: Name, direction: toTarget}" +
+                        "\n- {source: api#/components/schemas/Base, target: Status, direction: toTarget}"
                         to listOf("RIALTO-P002 /types/Odd/variants"),
                 ),
         )
@@ -247,52 +251,7 @@ class MappingChecksTest {
         )
 
     @TestFactory
-    fun `union variants correspond only as declared (M3_10)`(): List<DynamicTest> =
-        cases(
-            """
-            - source: api#/components/schemas/NoMap
-              target: Pay
-              direction: toTarget
-              variants: {a: a, q: b, b: z}
-            - source: Pay
-              target: PA
-              direction: toTarget
-              variants: {a: a, b: b, c: c}
-            """ to
-                listOf(
-                    "RIALTO-P050 /mappings/0/variants/b",
-                    "RIALTO-P050 /mappings/1/variants/c",
-                ),
-            // Each value of the side the values come from has one counterpart, in each direction.
-            """
-            - {source: api#/components/schemas/Three, target: Pay, direction: toTarget, variants: {a: a, b: b, c: b}}
-            - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a, b: b}}
-            - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a}}
-            - {source: api#/components/schemas/Three, target: Pay, direction: both, variants: {a: a, b: b, c: b}}
-            - {source: Pay, target: api#/components/schemas/Three, direction: both, variants: {a: a, b: b}}
-            """ to
-                listOf(
-                    "RIALTO-P050 /mappings/2/variants",
-                    "RIALTO-P050 /mappings/3/variants/c",
-                    "RIALTO-P050 /mappings/4/variants",
-                ),
-            // A union mapping may be between two schemas. One that has its discriminator through allOf is a variant.
-            """
-            - {source: api#/components/schemas/Three, target: api#/components/schemas/NullableThree, direction: toTarget}
-            - source: api#/components/schemas/Three
-              target: api#/components/schemas/Three
-              direction: toTarget
-              variants: {a: a, b: b, c: nada, nope: a}
-            - {source: api#/components/schemas/OfThree, target: api#/components/schemas/OfThree, direction: toTarget}
-            - {source: api#/components/schemas/Three, target: api#/components/schemas/OfThree, direction: toTarget}
-            - {source: api#/components/schemas/Loop, target: api#/components/schemas/Loop, direction: toTarget}
-            """ to
-                listOf(
-                    "RIALTO-P050 /mappings/0",
-                    "RIALTO-P050 /mappings/1/variants/c",
-                    "RIALTO-P050 /mappings/1/variants/nope",
-                ),
-        )
+    fun `union variants correspond only as declared (M3_10)`(): List<DynamicTest> = cases(*UNION_VARIANTS)
 
     @TestFactory
     fun `the constant of a variant covers its discriminator, which is no enum mapping (K2_8, M3_5)`(): List<DynamicTest> =
@@ -568,6 +527,9 @@ storage:
       },
       "Loop": {"$ref": "#/components/schemas/Loop"},
       "Three": {"discriminator": {"propertyName": "kind", "mapping": {"a": "A", "b": "B", "c": "C"}}},
+      "A": {"type": "object", "properties": {"kind": {"type": "string"}}},
+      "B": {"type": "object", "properties": {"kind": {"type": "string"}}},
+      "C": {"type": "object", "properties": {"kind": {"type": "string"}}},
       "NullableThree": {"oneOf": [{"$ref": "#/components/schemas/Three"}, {"type": "null"}]},
       "OfThree": {"allOf": [{"$ref": "#/components/schemas/Three"}]},
       "Kinded": {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["k"]}}},
@@ -617,6 +579,12 @@ storage:
         }
       },
       "NoMap": {"discriminator": {"propertyName": "kind"}},
+      "Holes": {
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {"a": "#/components/schemas/Gone", "b": "#Odd", "c": "A"}
+        }
+      },
       "Nested": {"type": "object", "properties": {"inner": {"$ref": "#/components/schemas/Levels"}}}
     }
   }
@@ -638,6 +606,46 @@ storage:
                         "RIALTO-P050 /mappings/0/properties/state",
                         "RIALTO-P050 /mappings/0/properties/state/members",
                     ),
+                // A converter converts in its own direction only; the other maps by its members (M2.4).
+                """
+                - source: api#/components/schemas/Levels
+                  target: Levels
+                  direction: both
+                  properties:
+                    state: {converter: {toTarget: parseState}}
+                  ignore: [open, nstate, three, num]
+                - source: api#/components/schemas/Levels
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num]
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/0/properties/state",
+                        "RIALTO-P050 /mappings/1/properties/state",
+                    ),
+                // With a converter back, the members need not be one-to-one.
+                """
+                - source: api#/components/schemas/Levels
+                  target: Levels
+                  direction: both
+                  properties:
+                    state: {members: {a: a, b: a, c: c}, converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num]
+                - source: api#/components/schemas/Levels
+                  target: Levels
+                  direction: both
+                  properties:
+                    state: {converter: {toTarget: parseState, toSource: showState}}
+                  ignore: [open, nstate, three, num]
+                - source: api#/components/schemas/Levels
+                  target: Levels
+                  direction: toSource
+                  properties:
+                    state: {converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num]
+                """ to emptyList(),
                 """
                 - source: api#/components/schemas/Levels
                   target: Levels
@@ -769,6 +777,87 @@ storage:
                   properties:
                     open: {unknown: keep}
                 """ to emptyList(),
+            )
+
+        /** The cases of M3.10: union mappings, and the findings on their variants. */
+        val UNION_VARIANTS: Array<Pair<String, List<String>>> =
+            arrayOf(
+                """
+                - source: api#/components/schemas/NoMap
+                  target: Pay
+                  direction: toTarget
+                  variants: {A: a, C: b, B: z}
+                - source: Pay
+                  target: PA
+                  direction: toTarget
+                  variants: {a: a, b: b, c: c}
+                - {source: api#/components/schemas/A, target: PA, direction: toTarget}
+                - {source: api#/components/schemas/C, target: PB, direction: toTarget}
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/0/variants/B",
+                        "RIALTO-P050 /mappings/1/variants/c",
+                    ),
+                // Each value of the side the values come from has one counterpart, in each direction.
+                """
+                - {source: api#/components/schemas/Three, target: Pay, direction: toTarget, variants: {a: a, b: b, c: b}}
+                - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a, b: b}}
+                - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a}}
+                - {source: api#/components/schemas/Three, target: Pay, direction: both, variants: {a: a, b: b, c: b}}
+                - {source: Pay, target: api#/components/schemas/Three, direction: both, variants: {a: a, b: b}}
+                - {source: api#/components/schemas/A, target: PA, direction: both}
+                - {source: api#/components/schemas/B, target: PB, direction: both}
+                - {source: api#/components/schemas/C, target: PB, direction: both}
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/2/variants",
+                        "RIALTO-P050 /mappings/3/variants/c",
+                        "RIALTO-P050 /mappings/4/variants",
+                    ),
+                // A union mapping may be between two schemas. One that has its discriminator through allOf is a variant.
+                """
+                - {source: api#/components/schemas/Three, target: api#/components/schemas/NullableThree, direction: toTarget}
+                - source: api#/components/schemas/Three
+                  target: api#/components/schemas/Three
+                  direction: toTarget
+                  variants: {a: a, b: b, c: nada, nope: a}
+                - {source: api#/components/schemas/OfThree, target: api#/components/schemas/OfThree, direction: toTarget}
+                - {source: api#/components/schemas/Three, target: api#/components/schemas/OfThree, direction: toTarget}
+                - {source: api#/components/schemas/Loop, target: api#/components/schemas/Loop, direction: toTarget}
+                - {source: api#/components/schemas/A, target: api#/components/schemas/A, direction: toTarget}
+                - {source: api#/components/schemas/B, target: api#/components/schemas/B, direction: toTarget}
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/0",
+                        "RIALTO-P050 /mappings/1/variants/c",
+                        "RIALTO-P050 /mappings/1/variants/nope",
+                    ),
+                // Each pair of variants has a mapping of its own in each direction (M4.1): B toward PB, and PB toward B.
+                """
+                - {source: api#/components/schemas/Three, target: Pay, direction: toTarget, variants: {a: a, b: b, c: b}}
+                - {source: Pay, target: api#/components/schemas/Three, direction: toTarget, variants: {a: a, b: b}}
+                - {source: api#/components/schemas/A, target: PA, direction: both}
+                - {source: api#/components/schemas/C, target: PB, direction: toTarget}
+                - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a, b: b}}
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/0/variants/b",
+                        "RIALTO-P050 /mappings/1/variants/b",
+                        "RIALTO-P050 /mappings/4/variants/b",
+                    ),
+                // A variant is the schema the discriminator.mapping names, by a $ref or by name, or else the schema named
+                // as the value: one that names none has no mapping of its own. A value the side lacks is reported once.
+                """
+                - {source: api#/components/schemas/Holes, target: Pay, direction: toTarget, variants: {a: a, b: b, c: a, z: b}}
+                - {source: api#/components/schemas/A, target: PA, direction: toTarget}
+                - {source: api#/components/schemas/NoMap, target: Pay, direction: toTarget, variants: {Nowhere: a}}
+                """ to
+                    listOf(
+                        "RIALTO-P050 /mappings/0/variants/z",
+                        "RIALTO-P050 /mappings/0/variants",
+                        "RIALTO-P050 /mappings/0/variants",
+                        "RIALTO-P050 /mappings/2/variants",
+                    ),
             )
     }
 }

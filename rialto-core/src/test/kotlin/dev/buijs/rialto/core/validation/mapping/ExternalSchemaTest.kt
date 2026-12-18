@@ -100,6 +100,18 @@ class ExternalSchemaTest {
     }
 
     @Test
+    fun `nullable next to an allOf of one schema is the nullable reference of OpenAPI 3_0, and not with more schemas`() {
+        // given
+        val schema = holder(SchemaDialect.DRAFT_07)
+        val flagged = schema.properties.getValue("flaggedRef")
+
+        // expect: Code applies to a value that is not null, and the whole admits null
+        assertThat(flagged.nullable).isTrue()
+        assertThat(flagged.types).containsExactly("string")
+        assertThat(schema.properties.getValue("flaggedTwo").nullable).isFalse()
+    }
+
+    @Test
     fun `the schema behind a nullable reference applies to a value that is not null only`() {
         // given
         val either = holder(SchemaDialect.DRAFT_2020_12).properties.getValue("either")
@@ -159,6 +171,36 @@ class ExternalSchemaTest {
         assertThat(schema("Node").discriminatorValues()).isNull()
     }
 
+    @Test
+    fun `a property names the schema that each of its declarations points at, and none when one is inline or apart`() {
+        // given
+        val holder = holder(SchemaDialect.DRAFT_2020_12)
+
+        // expect
+        assertThat(
+            holder.properties
+                .getValue("plain")
+                .named
+                ?.reference,
+        ).isEqualTo($$"#/$defs/Code")
+        assertThat(
+            holder.properties
+                .getValue("either")
+                .named
+                ?.reference,
+        ).isEqualTo($$"#/$defs/Code")
+        assertThat(holder.properties.getValue("flagged").named).isNull()
+        assertThat(
+            schema("Twice")
+                .properties
+                .getValue("p")
+                .named
+                ?.reference,
+        ).isEqualTo($$"#/$defs/Code")
+        assertThat(schema("Apart").properties.getValue("p").named).isNull()
+        assertThat(schema("HalfInline").properties.getValue("p").named).isNull()
+    }
+
     private fun holder(dialect: SchemaDialect) = schema("Holder", dialect)
 
     private fun schema(
@@ -191,6 +233,8 @@ class ExternalSchemaTest {
                             "either": {"oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}]},
                             "refused": {"$ref": "#/$defs/Code", "type": ["string", "null"]},
                             "refusedInAllOf": {"allOf": [{"$ref": "#/$defs/Code"}, {"type": ["string", "null"]}]},
+                            "flaggedRef": {"nullable": true, "allOf": [{"$ref": "#/$defs/Code"}]},
+                            "flaggedTwo": {"nullable": true, "allOf": [{"$ref": "#/$defs/Code"}, {"enum": ["a"]}]},
                             "typedEither": {"type": "string", "oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}]},
                             "twice": {
                               "oneOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}],
@@ -212,6 +256,18 @@ class ExternalSchemaTest {
                             "next": {"oneOf": [{"$ref": "#/$defs/Node"}, {"type": "null"}]}
                           }},
                           "Loop": {"$ref": "#/$defs/Loop"},
+                          "Twice": {"allOf": [
+                            {"properties": {"p": {"$ref": "#/$defs/Code"}}},
+                            {"properties": {"p": {"$ref": "#/$defs/Code"}}}
+                          ]},
+                          "Apart": {"allOf": [
+                            {"properties": {"p": {"$ref": "#/$defs/Code"}}},
+                            {"properties": {"p": {"$ref": "#/$defs/Maybe"}}}
+                          ]},
+                          "HalfInline": {"allOf": [
+                            {"properties": {"p": {"$ref": "#/$defs/Code"}}},
+                            {"properties": {"p": {"type": "string"}}}
+                          ]},
                           "Pet": {"discriminator": {"propertyName": "kind", "mapping": {"cat": "x", "dog": "y"}}},
                           "Cat": {
                             "allOf": [{"$ref": "#/$defs/Pet"}],

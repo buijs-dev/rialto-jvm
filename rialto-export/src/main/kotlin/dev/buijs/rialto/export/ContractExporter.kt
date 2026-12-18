@@ -22,6 +22,8 @@ import dev.buijs.rialto.core.diagnostics.Severity
 import dev.buijs.rialto.core.diagnostics.hasErrors
 import dev.buijs.rialto.core.files.ContractFiles
 import dev.buijs.rialto.core.files.ContractWriter
+import dev.buijs.rialto.core.index.TypeIndex
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Info
 import dev.buijs.rialto.core.sources.RemoteMode
@@ -133,8 +135,11 @@ object ContractExporter {
         rejected.deleteIfExists()
         findings += copyLock(base, output)
         if (!findings.hasErrors()) {
+            // The index first: each file is written atomically, the two together are not. A failure in between leaves
+            // a newer index next to the contract before it, which names classes it does not have, rather than a
+            // contract with types the index lacks.
+            TypeIndex(built.value.typeClasses, built.value.shapeClasses).write(typeIndexOf(output))
             ContractWriter.write(document, output)
-            TypeIndex.write(typeIndexOf(output), built.value.typeClasses, built.value.shapeClasses)
         }
 
         return Outcome.of(exported, findings)
@@ -147,6 +152,8 @@ object ContractExporter {
      * It sits next to [output] because its source paths are relative. With errors it stays, as the findings point at
      * its lines; the next export that succeeds removes it.
      */
+    private fun rejectedOf(output: Path): Path =
+        output.resolveSibling(output.name.replaceFirst(CONTRACT_SUFFIX, ".rejected$0"))
 
     /**
      * Returns where the type index of the contract [output] is written: `contract.jvm.json` next to
@@ -154,9 +161,6 @@ object ContractExporter {
      * per enum member its constant (docs/annotations.md, "The type index").
      */
     fun typeIndexOf(output: Path): Path = TypeIndex.of(output)
-
-    private fun rejectedOf(output: Path): Path =
-        output.resolveSibling(output.name.replaceFirst(CONTRACT_SUFFIX, ".rejected$0"))
 
     /**
      * Builds the contract of the annotated classes in [sources], merged into [base], without writing anything.

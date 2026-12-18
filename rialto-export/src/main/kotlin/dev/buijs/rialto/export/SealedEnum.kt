@@ -14,6 +14,8 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.diagnostics.Location
+import dev.buijs.rialto.core.index.TypeIndex.EnumForm
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
 import dev.buijs.rialto.export.jvmsource.Expr

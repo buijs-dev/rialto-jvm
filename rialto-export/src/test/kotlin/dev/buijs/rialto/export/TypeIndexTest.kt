@@ -12,6 +12,9 @@
  */
 package dev.buijs.rialto.export
 
+import dev.buijs.rialto.core.index.TypeIndex
+import dev.buijs.rialto.core.index.TypeIndex.EnumForm
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
@@ -165,63 +168,5 @@ class TypeIndexTest : ExportTestBase() {
             .isEqualTo(Path.of("build/rialto/contract.jvm.json"))
         assertThat(ContractExporter.typeIndexOf(Path.of("thing.json"))).isEqualTo(Path.of("thing.jvm.json"))
         assertThat(ContractExporter.typeIndexOf(Path.of("thing"))).isEqualTo(Path.of("thing.jvm.json"))
-    }
-
-    @Test
-    fun `the type index is written as JSON, in the order of the contract`() {
-        // given
-        val path = work.resolve("index/contract.jvm.json")
-
-        // when
-        TypeIndex.write(
-            path,
-            types =
-                linkedMapOf(
-                    "Order" to IndexedClass("q.Order"),
-                    "Priority" to
-                        IndexedClass(
-                            "q.Priority",
-                            EnumForm.OBJECTS,
-                            mapOf("standard" to "Standard"),
-                            "Other",
-                        ),
-                    "Size" to IndexedClass("q.Size", EnumForm.CONSTANTS, mapOf("small" to "small")),
-                ),
-            shapes = linkedMapOf("NewOrder" to IndexedClass("q.NewOrder")),
-        )
-
-        // then
-        assertThat(path.readText().replace("\r\n", "\n")).isEqualTo(
-            """
-            {
-              "types" : {
-                "Order" : {
-                  "class" : "q.Order"
-                },
-                "Priority" : {
-                  "class" : "q.Priority",
-                  "enum" : "objects",
-                  "members" : {
-                    "standard" : "Standard"
-                  },
-                  "other" : "Other"
-                },
-                "Size" : {
-                  "class" : "q.Size",
-                  "enum" : "constants",
-                  "members" : {
-                    "small" : "small"
-                  }
-                }
-              },
-              "shapes" : {
-                "NewOrder" : {
-                  "class" : "q.NewOrder"
-                }
-              }
-            }
-
-            """.trimIndent(),
-        )
     }
 }

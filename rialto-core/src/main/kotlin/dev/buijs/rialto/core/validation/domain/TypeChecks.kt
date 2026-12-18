@@ -27,7 +27,7 @@ import dev.buijs.rialto.core.validation.Pointer
  * - an identity property of an entity that is not one of its properties or leads back to the entity (D2.2,
  *   `RIALTO-P001`);
  * - a union whose variants are not all entities or all value objects, or whose entity variants do not share one
- *   identity type (D2.6, `RIALTO-P002`);
+ *   identity type, and a variant that wraps a scalar (D2.6, `RIALTO-P002`);
  * - a union variant that has more than one discriminator value, or that declares the discriminator as anything other
  *   than a string (K2.8, `RIALTO-P012`).
  */
@@ -90,8 +90,29 @@ internal class TypeChecks(
             identityTypes(name, entities, at)
         }
 
+        wrappers(name, union, at)
         discriminator(union)
         variantTwice(name, union, at)
+    }
+
+    /** Checks that no variant wraps a scalar: a variant is an object, which holds the discriminator (K2.8). */
+    private fun wrappers(
+        name: String,
+        union: TypeDecl.Union,
+        at: Pointer,
+    ) {
+        union.variants
+            .filterValues { (types[it] as? TypeDecl.Value)?.wraps != null }
+            .forEach { (value, variant) ->
+                context.error(
+                    code = Code.UNION_VARIANTS,
+                    message =
+                        "Variant '$variant' of '$name' wraps a scalar, which cannot hold the discriminator " +
+                            "'${union.discriminator}': a variant is an object",
+                    pointer = (at / value).text,
+                    requirement = "D2.6",
+                )
+            }
     }
 
     /** Checks that the entity variants of a union share one identity type: the same types of identity properties. */

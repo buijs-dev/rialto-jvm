@@ -13,7 +13,6 @@
 package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -27,15 +26,12 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class NullMappingChecks(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    private val pairs: List<MappingPair>,
 ) {
     private val types = ContractTypes(context.contract)
 
     fun run() {
-        MappingPair.of(context.contract, mapping, source, target, at).forEach { pair ->
+        pairs.forEach { pair ->
             pair.flows
                 .filterNot { it.converterHandlesNull }
                 .filter { canBeNull(it.input) && !acceptsNull(it.output) }

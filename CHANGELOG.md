@@ -44,6 +44,14 @@ profiles.
   shape as the checks resolve them: of a projection the property each path ends at, nullable when a property on its
   path is, and of a shape those of its source. An enum and a union of value objects have none, which is an empty
   map; null says that it cannot be told, for an unknown name or sources that go round in a circle.
+- `ExternalSchema` is public: a generator reads a schema of a source the way the mapping checks read it (M2.8), with
+  its `allOf`, `$ref`s and nullable references together, the declarations of a property merged and the keywords next
+  to a `$ref` per `SchemaDialect`.
+- `ExternalSchema` reads `{nullable: true, allOf: [<one schema>]}`, the way OpenAPI 3.0 writes a reference that admits
+  null, as the form of a nullable reference (M2.8): the whole admits null, and the one schema applies to a value that
+  is not null. It admitted no null before, when that schema has a type.
+- The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.index.TypeIndex` in `rialto-core`: its model, where
+  it is (`of`), how `rialto-export` writes it and how a generator reads it (`read`), in one place.
 - Each finding is a `Diagnostic` with a standard code (`RIALTO-K…`, `RIALTO-S…`), the requirement it enforces, a
   message, an optional hint and a location: file, line, column and JSON Pointer. The codes are the specification's. See
   [docs/diagnostics.md](docs/diagnostics.md).
@@ -57,6 +65,24 @@ profiles.
 - The rules of the mapping profile: keys, `source` paths and coverage per direction, `version: stored`, path keys,
   presence flags, enum members and union variants that correspond only as declared, no null where the other side
   has no room for it, and values whose JSON forms correspond (`RIALTO-P025`, `P039`, `P050`, `P051`, `P052`).
+- A nested value and each pair of union variants map through a mapping of their own, in each direction the entry
+  declares (M4.1): a value object, entity, projection or union whose schema is inline, or a `$ref` to a schema that
+  no entry maps with it, is `RIALTO-P052`, and a pair of variants without one is `RIALTO-P050`, as is a
+  discriminator value that names no schema. Between two contract types, and between two schemas of which one has
+  properties, a nested value needs a mapping of its own too.
+- A union variant that wraps a scalar is `RIALTO-P002`: a variant is an object, which holds the discriminator.
+- An enum mapping is checked in each direction without a converter: a `converter` toward one side leaves the other
+  direction to its `members` (`RIALTO-P050`, M2.4).
+- A reference has the form of the identity of its entity, or of the entity itself, which then maps through a
+  mapping of its own: an inline schema, or a `$ref` to a schema that no entry maps with the entity, is
+  `RIALTO-P052`.
+- A schema that admits only null corresponds to any value, as M3.12 checks the null; one whose types contradict,
+  and so admits no value, corresponds to none (`RIALTO-P052`). A declaration that only annotates a property, such
+  as a `description` in an `allOf`, does not hide the `$ref` it inherits. A value without a mapping of its own is
+  reported once per pair, with what its schema lacks: a `$ref`, `items` or `additionalProperties`.
+- A reference to an entity whose identity has more than one property, also a shape property sent `as: identity`, is
+  sent as an object that maps through a mapping of its own with the entity (`RIALTO-P052`, M4.1); before, any object
+  schema passed.
 - They run when the format checks found no error; the mapping rules, which read the sources, also wait for every
   source to load.
 - Defaults are checked against the declared type: a `decimal` written as a string meets the numeric bounds too, an
@@ -160,6 +186,8 @@ profiles.
   is an error (`RIALTO-K010`), never an empty lock. When no file lock can be created in the cache, the lock is not changed.
 - A migration or cached document that cannot be read, and a cache that cannot store a fetched source, are findings
   (`RIALTO-S001`, `RIALTO-S003`); an unreadable cached copy is fetched again.
+- `Path.writeAtomically(bytes)` (`dev.buijs.rialto.core.utilities`) replaces a file so that a reader sees the old
+  content or the new, never a part; the contract, its lock, the cache and the type index of an export are written so.
 
 **Model**
 
@@ -211,7 +239,9 @@ profiles.
 - Next to the exported contract, the export writes its type index, `<name>.jvm.json`: per exported type and shape the
   qualified name of its class, and per enum member its constant, object or record, with the holder of an unknown
   value of an extensible enum. A generator of JVM code reads the authored names from it; it is not part of the
-  contract. `ContractExporter.typeIndexOf(output)` gives its path, and `rialtoExport` declares it as an output. See
+  contract. `ContractExporter.typeIndexOf(output)` gives its path, and `rialtoExport` declares it as an output. It is
+  replaced atomically, as the contract is, so a generator never reads a part of it; it is written first, so a failure
+  between the two leaves a newer index next to the contract before it, never a contract with types it lacks. See
   [docs/annotations.md](docs/annotations.md#the-type-index).
 - The remote sources of the base are pinned in the lock of the base, which the export completes before it writes
   anything: a source without a pin is fetched and pinned there, and the lock of the output is a copy. So a second

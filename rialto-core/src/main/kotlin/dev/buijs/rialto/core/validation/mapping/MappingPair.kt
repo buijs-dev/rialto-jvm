@@ -52,23 +52,23 @@ internal class MappingPair(
 ) {
     companion object {
         /**
-         * Returns the pairs of [mapping]: each key, also a path key, with its `source` path, and each property of the
-         * target mapped by its name alone. A pair names a property of each side, neither is ignored, and it is no
+         * Returns the pairs of the mapping of [entry]: each key, also a path key, with its `source` path, and each property of the
+         * target mapped by its name alone. A property that path keys lead into is covered by them (M2.10), not by name. A pair names a property of each side, neither is ignored, and it is no
          * constant of a variant. An entry whose value authored code gives, a presence flag, a stored version and a
          * `source` per form are no pair.
          */
         fun of(
             contract: Contract,
-            mapping: Mapping,
-            source: MappingSide,
-            target: MappingSide,
-            at: Pointer,
+            entry: MappingEntry,
         ): List<MappingPair> {
+            val (mapping, source, target) = Triple(entry.mapping, entry.source, entry.target)
+            val at = entry.at
             val constants = contract.discriminatorsOf(source) + contract.discriminatorsOf(target)
-            val keys = mapping.properties.keys + target.names.filter { it !in mapping.properties }
+            val built = mapping.properties.keys.map { it.substringBefore('.') }
+            val keys = mapping.properties.keys + target.names.filter { it !in built }
             return keys.mapNotNull { name ->
-                val entry = mapping.properties[name] ?: PropertyMapping()
-                val sourceName = entry.sourcePath ?: name
+                val property = mapping.properties[name] ?: PropertyMapping()
+                val sourceName = property.sourcePath ?: name
                 val named = sourceName.substringBefore('.') in source.names && name.substringBefore('.') in target.names
                 val ignored = listOf(name, sourceName).any { it in mapping.ignore }
                 val constant = sourceName in constants || name in constants
@@ -77,10 +77,10 @@ internal class MappingPair(
                     when {
                         !named -> false
                         ignored || constant -> false
-                        else -> !entry.decided
+                        else -> !property.decided
                     }
 
-                val flows = flows(mapping, entry, MappingEnd(source, sourceName), MappingEnd(target, name))
+                val flows = flows(mapping, property, MappingEnd(source, sourceName), MappingEnd(target, name))
                 MappingPair(name, sourceName, flows, pointer).takeIf { paired }
             }
         }
