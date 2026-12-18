@@ -132,8 +132,8 @@ enum class Code(
         id = "RIALTO-P002",
         requirement = "D2.6",
         summary =
-            "union variants are not all entities or all value objects, a variant is a union, or entity variants " +
-                "do not share one identity type",
+            "union variants are not all entities or all value objects, a variant is a union or wraps a scalar, " +
+                "or entity variants do not share one identity type",
     ),
     QUERY_FIELD(
         id = "RIALTO-P003",
@@ -435,7 +435,19 @@ enum class Code(
         requirement = "M3.5",
         summary =
             "enum mapping leaves a value without a counterpart or names a member a side lacks, or union mapping " +
-                "lacks variants or leaves a discriminator value without a counterpart",
+                "lacks variants, leaves a discriminator value without a counterpart or a pair of variants without " +
+                "a mapping of its own",
+    ),
+    NULL_MAPPING(
+        id = "RIALTO-P051",
+        requirement = "M3.12",
+        summary = "mapping fills a property that does not admit null from one that does",
+    ),
+    TYPE_MAPPING(
+        id = "RIALTO-P052",
+        requirement = "M3.13",
+        summary =
+            "mapping pairs values whose JSON forms do not correspond, or a nested value without a mapping of its own",
     ),
 
     // The codes of the exporter: of this tooling, not of the specification (C8.1).

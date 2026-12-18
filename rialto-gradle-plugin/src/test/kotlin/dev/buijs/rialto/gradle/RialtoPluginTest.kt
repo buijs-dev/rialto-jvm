@@ -367,6 +367,7 @@ class RialtoPluginTest {
         assertThat(export.basePaths.get()).containsExactly("base.rialto.yaml", "base.rialto.lock")
         assertThat(export.outputName.get()).isEqualTo("contract.rialto.yaml")
         assertThat(export.outputLock.get()).isEqualTo(dir.resolve("build/rialto/contract.rialto.lock"))
+        assertThat(export.typeIndex.get()).isEqualTo(dir.resolve("build/rialto/contract.jvm.json"))
         assertThat(export.onlyIf.isSatisfiedBy(export)).isTrue()
         assertThat(project.task<ValidateTask>("rialtoValidate").taskDependencies.getDependencies(null)).contains(export)
         assertThat(project.task<BundleTask>("rialtoBundle").taskDependencies.getDependencies(null)).contains(export)
@@ -376,6 +377,7 @@ class RialtoPluginTest {
 
         // then
         assertThat(output.readText()).contains("name: shipment").contains("Thing:")
+        assertThat(export.typeIndex.get().readText()).contains("\"Thing\"")
     }
 
     @Test

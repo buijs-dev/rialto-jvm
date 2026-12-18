@@ -23,7 +23,7 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 | `validation.format.TypeExpressionChecks` | `TypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
 | `validation.format.PropertyPathChecks`, `NameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
 | `validation.domain.DomainChecks` | The domain profile: `TypeChecks` (`P001`, `P002`, `P012`), `ContradictionChecks` with `DefaultValues` (`P047`), `PropertyRuleChecks` (`P038`), `RelationChecks` (`P048`, `P049`), `ShapeChecks` (`P014`, `P046`) |
-| `validation.mapping.MappingChecks` | The mapping profile, per entry: `MappingNames` and `MappingCoverage` (`P025`), `PresenceChecks` (`P039`), `ValueMappingChecks` (`P050`); `MappingSide` and `ExternalSchema` are the two sides of an entry |
+| `validation.mapping.MappingChecks` | The mapping profile, per entry: `MappingNames` and `MappingCoverage` (`P025`), `PresenceChecks` (`P039`), `ValueMappingChecks` (`P050`), `NullMappingChecks` (`P051`), `TypeMappingChecks` (`P052`, with the forms and the table of M3.13 in `JsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `ExternalSchema` are the two sides of an entry |
 | `capabilities.Requirements` | The capabilities and strategies a contract uses, per profile |
 | `schema.ContractSchema` | The JSON Schema of the format, and `check`, which turns each violation into a `RIALTO-K002` |
 | `schema.Ecma262` | ECMA-262 regular expressions (joni): the one engine for `pattern`, in the JSON Schema and for defaults |

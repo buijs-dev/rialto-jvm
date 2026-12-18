@@ -304,7 +304,7 @@ class RialtoLockTest {
         System.setProperty("rialto.cache", notADirectory.toString())
 
         // expect
-        assertThatThrownBy { exclusive(file) { "ran" } }
+        assertThatThrownBy { exclusive(file) { } }
             .isInstanceOf(IOException::class.java)
             .hasMessageContaining("cannot create a lock file in")
     }

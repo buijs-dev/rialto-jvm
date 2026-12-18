@@ -65,6 +65,7 @@ internal object Values {
     const val ONLY: String = "only"
     const val OPENAPI: String = "openapi"
     const val OWNED: String = "owned"
+    const val PASS: String = "pass"
     const val PHYSICAL: String = "physical"
     const val REFERENCE: String = "reference"
     const val REMOVE: String = "remove"

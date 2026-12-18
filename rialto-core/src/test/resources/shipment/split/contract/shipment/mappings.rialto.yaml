@@ -17,7 +17,6 @@ mappings:
     label:
       custom: true
     serviceCodes:
-      nullAs: empty
       onDuplicate: keepFirst
     createdAt:
       converter:
@@ -73,9 +72,6 @@ mappings:
 - source: apiV1#/components/schemas/PatchShipmentContents
   target: PatchShipmentContents
   direction: toTarget
-  properties:
-    lines:
-      nullAs: empty
 - source: apiV1#/components/schemas/ReconcileShipmentLine
   target: ReconcileShipmentLine
   direction: toTarget
@@ -132,7 +128,6 @@ mappings:
     label:
       custom: true
     serviceCodes:
-      nullAs: empty
       onDuplicate: keepFirst
     createdAt:
       converter:
@@ -193,9 +188,6 @@ mappings:
 - source: api#/components/schemas/PatchShipmentContents
   target: PatchShipmentContents
   direction: toTarget
-  properties:
-    lines:
-      nullAs: empty
 - source: api#/components/schemas/ReconcileShipmentLine
   target: ReconcileShipmentLine
   direction: toTarget

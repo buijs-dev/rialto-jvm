@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.validation
 
+import dev.buijs.rialto.core.diagnostics.Diagnostic
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
 import java.nio.file.Path
@@ -31,11 +32,16 @@ internal class InlineContract(
     private var written = 0
 
     /** Returns each finding of the contract with [sections], as `<code> <pointer>`. */
-    fun findings(sections: String): List<String> {
+    fun findings(sections: String): List<String> = diagnostics(sections).map { "${it.code.id} ${it.location.pointer}" }
+
+    /** Returns the message of each finding of the contract with [sections]. */
+    fun messages(sections: String): List<String> = diagnostics(sections).map { it.message }
+
+    private fun diagnostics(sections: String): List<Diagnostic> {
         files.forEach { (name, text) -> work.resolve(name).writeText(text) }
         val file = work.resolve("case-${written++}.rialto.yaml")
         file.writeText("rialto: '1.0.0'\ninfo: {name: test, version: 1.0.0}\n" + sections.trimIndent())
-        return ContractValidator.validate(file).diagnostics.map { "${it.code.id} ${it.location.pointer}" }
+        return ContractValidator.validate(file).diagnostics
     }
 
     /** Returns one test per case: the contract in the key must give exactly the findings in the value, in order. */

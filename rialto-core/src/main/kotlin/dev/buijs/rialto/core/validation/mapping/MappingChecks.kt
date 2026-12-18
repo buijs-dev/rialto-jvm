@@ -22,23 +22,30 @@ import dev.buijs.rialto.core.validation.Pointer
  * Runs the checks of the mapping profile (M) on each entry of `mappings`.
  *
  * Per entry these check its names ([MappingNames]), its coverage ([MappingCoverage]), its presence flags
- * ([PresenceChecks]), and the enum members and union variants that correspond only as declared
- * ([ValueMappingChecks]). They run on a contract whose format checks found no error, so both sides of each entry
- * resolve, an external side to a schema in a loaded source.
+ * ([PresenceChecks]), the enum members and union variants that correspond only as declared
+ * ([ValueMappingChecks], [UnionMappingChecks]), the nulls the input admits where the output has no room for them ([NullMappingChecks]),
+ * and values whose JSON forms do not correspond ([TypeMappingChecks]). They run on a contract whose format checks
+ * found no error, so both sides of each entry resolve, an external side to a schema in a loaded source. The mappings
+ * of their own (M4.1) are read once, for every entry.
  */
 internal object MappingChecks : ContractChecks {
     /** True: an external side is a schema in a source, so the mapping checks wait for the sources to load. */
     override val needsSources: Boolean = true
 
     override fun run(context: CheckContext) {
+        val own = OwnMappings(context)
         context.contract.mappings.forEachIndexed { index, mapping ->
             val source = MappingSide.of(mapping.source, context.contract, context.sources)
             val target = MappingSide.of(mapping.target, context.contract, context.sources)
-            val at = Pointer.of(Keys.MAPPINGS, index)
-            MappingNames(context, mapping, source, target, at).run()
-            MappingCoverage(context, mapping, source, target, at).run()
-            PresenceChecks(context, mapping, source, target, at).run()
-            ValueMappingChecks(context, mapping, source, target, at).run()
+            val entry = MappingEntry(mapping, source, target, Pointer.of(Keys.MAPPINGS, index))
+            MappingNames(context, entry).run()
+            MappingCoverage(context, entry).run()
+            PresenceChecks(context, entry).run()
+            ValueMappingChecks(context, entry).run()
+            UnionMappingChecks(context, entry, own).run()
+            val pairs = MappingPair.of(context.contract, entry)
+            NullMappingChecks(context, pairs).run()
+            TypeMappingChecks(context, entry, own, pairs).run()
         }
     }
 }

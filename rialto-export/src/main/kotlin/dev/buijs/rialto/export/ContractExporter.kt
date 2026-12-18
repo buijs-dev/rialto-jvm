@@ -22,6 +22,8 @@ import dev.buijs.rialto.core.diagnostics.Severity
 import dev.buijs.rialto.core.diagnostics.hasErrors
 import dev.buijs.rialto.core.files.ContractFiles
 import dev.buijs.rialto.core.files.ContractWriter
+import dev.buijs.rialto.core.index.TypeIndex
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.model.Contract
 import dev.buijs.rialto.core.model.Info
 import dev.buijs.rialto.core.sources.RemoteMode
@@ -63,7 +65,7 @@ object ContractExporter {
     private val EXTENSIONS = setOf("kt", "java")
 
     /** The suffix of the file name of a contract, such as `.rialto.yaml`; it may be empty. */
-    private val CONTRACT_SUFFIX = Regex("""(\.rialto)?(\.(yaml|yml|json))?$""")
+    internal val CONTRACT_SUFFIX = Regex("""(\.rialto)?(\.(yaml|yml|json))?$""")
 
     /** The guide to the annotations, with every form of the sources that the exporter reads. */
     private const val DOCS = "docs/annotations.md"
@@ -72,7 +74,8 @@ object ContractExporter {
      * Exports the annotated classes in [sources] into [base], validates the result and writes it to [output].
      *
      * [sources] are files, or directories with `.kt` and `.java` files. [output] is JSON when its name ends in `.json`
-     * and YAML otherwise. A result with errors never replaces [output]. When the annotations, the base or its remote
+     * and YAML otherwise. Next to it, the type index names the class of each exported type and shape ([typeIndexOf]).
+     * A result with errors never replaces [output] or its type index. When the annotations, the base or its remote
      * sources have errors, nothing is written. When the result fails its validation, it is left next to [output] as
      * `<name>.rejected.…`, the file the findings point into.
      *
@@ -101,12 +104,13 @@ object ContractExporter {
 
         val rejected = rejectedOf(output)
         base?.let { root -> listOf(output, rejected).forEach { ContractFiles.refuseInput(root, it) } }
-        val built = build(sources, read?.contract)
-        val exported =
-            when (built) {
+        val built =
+            when (val built = build(sources, read?.contract)) {
                 is Outcome.Nok -> return built
-                is Outcome.Ok -> relocateSources(built.value, base, output)
+                is Outcome.Ok -> built
             }
+
+        val exported = relocateSources(built.value.contract, base, output)
 
         // The pins of the base first: without them the output would pin whatever a source holds at each export.
         val findings = built.diagnostics.toMutableList()
@@ -131,6 +135,10 @@ object ContractExporter {
         rejected.deleteIfExists()
         findings += copyLock(base, output)
         if (!findings.hasErrors()) {
+            // The index first: each file is written atomically, the two together are not. A failure in between leaves
+            // a newer index next to the contract before it, which names classes it does not have, rather than a
+            // contract with types the index lacks.
+            TypeIndex(built.value.typeClasses, built.value.shapeClasses).write(typeIndexOf(output))
             ContractWriter.write(document, output)
         }
 
@@ -148,6 +156,13 @@ object ContractExporter {
         output.resolveSibling(output.name.replaceFirst(CONTRACT_SUFFIX, ".rejected$0"))
 
     /**
+     * Returns where the type index of the contract [output] is written: `contract.jvm.json` next to
+     * `contract.rialto.yaml`. It holds, per type and shape that the annotations export, the class that declares it, and
+     * per enum member its constant (docs/annotations.md, "The type index").
+     */
+    fun typeIndexOf(output: Path): Path = TypeIndex.of(output)
+
+    /**
      * Builds the contract of the annotated classes in [sources], merged into [base], without writing anything.
      *
      * A directory of [sources] that does not exist is a warning (`RIALTO-E005`), as a project may name the directories
@@ -157,7 +172,7 @@ object ContractExporter {
     internal fun build(
         sources: List<Path>,
         base: Contract?,
-    ): Outcome<Contract> {
+    ): Outcome<Built> {
         val diagnostics = Diagnostics()
         sources.filter { it.notExists() && it.extension !in EXTENSIONS }.forEach {
             diagnostics.warning(
@@ -201,8 +216,15 @@ object ContractExporter {
         val check = Derived.Check(merged, diagnostics)
         scan.derived.forEach(check::check)
 
-        return Outcome.of(merged, diagnostics.all)
+        return Outcome.of(Built(merged, scan.typeClasses, scan.shapeClasses), diagnostics.all)
     }
+
+    /** The contract [build] exported, with the class of each type and shape that the annotations exported. */
+    internal class Built(
+        val contract: Contract,
+        val typeClasses: Map<String, IndexedClass>,
+        val shapeClasses: Map<String, IndexedClass>,
+    )
 
     /**
      * One section of the base and what the annotations add to it.

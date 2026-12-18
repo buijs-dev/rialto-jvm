@@ -16,6 +16,7 @@ package dev.buijs.rialto.export
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.diagnostics.Diagnostics
 import dev.buijs.rialto.core.diagnostics.Location
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.model.Property
 import dev.buijs.rialto.core.model.Shape
 import dev.buijs.rialto.core.model.TypeDecl
@@ -39,6 +40,10 @@ internal class ExportScan(
 ) {
     val types = linkedMapOf<String, TypeDecl>()
     val shapes = linkedMapOf<String, Shape>()
+
+    /** The class of each exported type and shape, for the type index. */
+    val typeClasses = linkedMapOf<String, IndexedClass>()
+    val shapeClasses = linkedMapOf<String, IndexedClass>()
 
     /** The exported shapes and projections, with the types their classes declare, to hold against their sources. */
     val derived = mutableListOf<Derived>()
@@ -217,7 +222,7 @@ internal class ExportScan(
         when {
             declared.located in variants -> Place.VARIANT
             declared.located in members -> Place.MEMBER
-            isEnumClass(declared) -> Place.ENUM_CLASS
+            declared.isEnumClass() -> Place.ENUM_CLASS
             else -> Place.CLASS
         }
 
@@ -284,10 +289,12 @@ internal class ExportScan(
     private fun export(
         declared: Declared,
         type: TypeDecl,
+        indexed: IndexedClass = IndexedClass(declared.located.qualified),
     ): Boolean {
         val owns = owns(typeOwners, declared, "a type")
         if (owns) {
             types[declared.name] = type
+            typeClasses[declared.name] = indexed
         }
 
         return owns
@@ -301,6 +308,7 @@ internal class ExportScan(
         val owns = owns(shapeOwners, declared, "a shape")
         if (owns) {
             shapes[declared.name] = shape
+            shapeClasses[declared.name] = IndexedClass(declared.located.qualified)
         }
 
         return owns
@@ -353,8 +361,8 @@ internal class ExportScan(
                 null -> return outside(path, scope)
             }
 
-        if (isEnumClass(found)) {
-            export(declared = found, type = enumClass(found))
+        if (found.isEnumClass()) {
+            export(declared = found, type = found.enumClass(), indexed = found.enumClassIndexed())
             return Met.Known(name = found.name, enum = true)
         }
 
@@ -656,7 +664,7 @@ internal class ExportScan(
             return
         }
 
-        if (isEnumClass(variant)) {
+        if (variant.isEnumClass()) {
             invalid(
                 declared = variant,
                 message =
@@ -698,7 +706,7 @@ internal class ExportScan(
             declared.isSealedInterface() -> {
                 sealedEnum(declared, extensible)
             }
-            !isEnumClass(declared) -> {
+            !declared.isEnumClass() -> {
                 invalid(declared = declared, message = "@Enumeration on $name needs ${dialect.enumForms}")
             }
             extensible -> {
@@ -713,16 +721,10 @@ internal class ExportScan(
                 )
             }
             else -> {
-                export(declared = declared, type = enumClass(declared))
+                export(declared = declared, type = declared.enumClass(), indexed = declared.enumClassIndexed())
             }
         }
     }
-
-    /** Whether [declared] is an `enum class`, or a Java `enum`. */
-    private fun isEnumClass(declared: Declared): Boolean = "enum" in declared.declaration.modifiers
-
-    private fun enumClass(declared: Declared): TypeDecl.Enum =
-        TypeDecl.Enum(members = declared.declaration.entries, description = declared.description)
 
     private fun sealedEnum(
         declared: Declared,
@@ -748,6 +750,7 @@ internal class ExportScan(
                         extensible = extensible,
                         description = declared.description,
                     ),
+                indexed = sealed.indexed(),
             )
         }
     }

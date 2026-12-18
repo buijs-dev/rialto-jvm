@@ -14,6 +14,8 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.diagnostics.Location
+import dev.buijs.rialto.core.index.TypeIndex.EnumForm
+import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
 import dev.buijs.rialto.export.jvmsource.Expr
@@ -59,6 +61,15 @@ internal class SealedEnum(
      * That is the string literal its `wire` property overrides, or else its name with a lower-case first letter.
      */
     val wires: List<String> = members.map { wire(it)?.literal ?: it.name.lowerFirst() }
+
+    /** The class of the enum for the type index: per wire value its member, and its holder. */
+    fun indexed(): IndexedClass =
+        IndexedClass(
+            className = declared.located.qualified,
+            enum = if (declared.located.isJava) EnumForm.RECORDS else EnumForm.OBJECTS,
+            members = wires.zip(members.map { it.name }).toMap(),
+            other = holders.singleOrNull()?.name,
+        )
 
     /** Returns every mistake in the declaration and its members; none when it is a valid enum. */
     fun mistakes(): List<Mistake> =

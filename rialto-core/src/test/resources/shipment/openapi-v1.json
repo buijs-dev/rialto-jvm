@@ -1314,10 +1314,7 @@
             ]
           },
           "serviceCodes": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -1993,10 +1990,7 @@
         "additionalProperties": false,
         "properties": {
           "lines": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReconcileShipmentLine"
             },

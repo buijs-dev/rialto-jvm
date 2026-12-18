@@ -34,6 +34,7 @@ class TypeExpressionChecksTest {
     companion object {
         private const val NOTE = "/types/Shipment/properties/note/type"
         private const val REASON = "/types/Shipment/properties/rejectionReason/type"
+        private const val RATE = "/types/CarrierRate/properties/amount/type"
         private const val FILE = "/types/DeliveryProof/properties/file/type"
         private const val SLOT = "/views/ShipmentDetail/slots/header/context"
 
@@ -65,7 +66,8 @@ class TypeExpressionChecksTest {
 
         private val VALID =
             listOf(
-                mapOf(REASON to "map<Status, string>"),
+                // A property that no mapping pairs with a string, which a map does not correspond to (M3.13).
+                mapOf(RATE to "map<Status, string>"),
                 // maxSize is a key of a property only: a slot has none to declare.
                 mapOf(SLOT to "binary"),
             )

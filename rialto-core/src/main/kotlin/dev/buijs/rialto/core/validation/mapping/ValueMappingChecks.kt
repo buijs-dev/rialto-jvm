@@ -15,7 +15,6 @@ package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.model.PropertyMapping
 import dev.buijs.rialto.core.model.SourcePath
 import dev.buijs.rialto.core.model.Values
@@ -32,15 +31,16 @@ import dev.buijs.rialto.core.validation.Pointer
  * contract or a string schema with `enum` makes it an enum mapping, also between two schemas; a contract `string` and
  * a string schema without `enum` are open. The discriminator of a variant is a constant, so it is never an enum here.
  *
- * The discriminator values of a union (M3.10) are checked by [UnionMappingChecks], which this runs too.
+ * The discriminator values of a union (M3.10) are checked by [UnionMappingChecks].
  */
 internal class ValueMappingChecks(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    entry: MappingEntry,
 ) {
+    private val mapping = entry.mapping
+    private val source = entry.source
+    private val target = entry.target
+    private val at = entry.at
     private val lookup = MemberLookup(ContractTypes(context.contract))
     private val both = mapping.direction == Values.BOTH
     private val sourceConstants = context.contract.discriminatorsOf(source)
@@ -76,8 +76,6 @@ internal class ValueMappingChecks(
                 enumAt(name, entry)?.let { check(it) }
             }
         }
-
-        UnionMappingChecks(context, mapping, source, target, at).run()
     }
 
     private fun error(
@@ -85,11 +83,23 @@ internal class ValueMappingChecks(
         pointer: Pointer,
     ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.5")
 
-    /** Returns whether [entry] would map an enum by its members: no `converter` or `custom`, and one `source` path. */
+    /**
+     * Returns whether [entry] would map an enum by its members: no `custom`, one `source` path, and a direction the
+     * mapping declares without a converter (M2.4).
+     */
     private fun byMembers(entry: PropertyMapping): Boolean {
-        val converted = entry.custom || entry.converter != null
-        return !converted && entry.source !is SourcePath.Forms
+        val custom = entry.custom || entry.source is SourcePath.Forms
+        val unconverted = towardTarget(entry) || towardSource(entry)
+        return !custom && unconverted
     }
+
+    /** Returns whether [entry] maps by its members toward the target: the mapping goes so, without a converter. */
+    private fun towardTarget(entry: PropertyMapping): Boolean =
+        mapping.direction != Values.TO_SOURCE && entry.converter?.toTarget == null
+
+    /** Returns whether [entry] maps by its members toward the source: the mapping goes so, without a converter. */
+    private fun towardSource(entry: PropertyMapping): Boolean =
+        mapping.direction != Values.TO_TARGET && entry.converter?.toSource == null
 
     /** Returns the enum mapping at the key or path [name] of the target, or null when no enum is mapped there. */
     private fun enumAt(
@@ -129,11 +139,14 @@ internal class ValueMappingChecks(
         return named && listOf(name, sourceName).none { it in mapping.ignore }
     }
 
-    /** Checks one enum mapping (M3.5): its names, each direction the mapping declares, and what `both` needs. */
+    /**
+     * Checks one enum mapping (M3.5): its names, each direction the mapping declares without a converter, and what
+     * `both` needs when neither direction has one.
+     */
     private fun check(checked: EnumEntry) {
         val entry = checked.entry
         names(checked)
-        if (mapping.direction != Values.TO_SOURCE) {
+        if (towardTarget(entry)) {
             val toTarget =
                 Direction(
                     input = checked.input,
@@ -144,7 +157,7 @@ internal class ValueMappingChecks(
             direction(checked, toTarget)
         }
 
-        if (mapping.direction != Values.TO_TARGET) {
+        if (towardSource(entry)) {
             val toSource =
                 Direction(
                     input = checked.output,
@@ -156,8 +169,12 @@ internal class ValueMappingChecks(
             direction(checked, toSource)
         }
 
-        oneToOne(checked)
-        closedOntoOpen(checked)
+        // Only a both mapping goes both ways. A converter in one direction undoes no members, so they need not go back
+        // as they came.
+        if (towardTarget(entry) && towardSource(entry)) {
+            oneToOne(checked)
+            closedOntoOpen(checked)
+        }
     }
 
     /**
@@ -245,11 +262,10 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** Checks that the members of a both mapping are one-to-one. */
+    /** Checks that the members of a both mapping are one-to-one; [check] calls it for such a mapping only. */
     private fun oneToOne(checked: EnumEntry) {
         val members = checked.entry.members
-        val oneToOne = members.values.toSet().size == members.size
-        if (both && !oneToOne) {
+        if (members.values.toSet().size != members.size) {
             error(
                 message = "The members of '${checked.name}' are not one-to-one, as a both mapping needs",
                 pointer = checked.at / Keys.MEMBERS,
@@ -257,10 +273,9 @@ internal class ValueMappingChecks(
         }
     }
 
-    /** Checks that a both mapping does not map a closed source onto an open target. */
+    /** Checks that a both mapping does not map a closed source onto an open target; [check] calls it for one only. */
     private fun closedOntoOpen(checked: EnumEntry) {
-        val closedOntoOpen = checked.input.closed && !checked.output.closed
-        if (both && closedOntoOpen) {
+        if (checked.input.closed && !checked.output.closed) {
             error(
                 message =
                     "'${checked.name}' maps the closed ${checked.input.label} onto the open " +

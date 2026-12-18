@@ -15,7 +15,6 @@ package dev.buijs.rialto.core.validation.mapping
 
 import dev.buijs.rialto.core.diagnostics.Code
 import dev.buijs.rialto.core.model.Keys
-import dev.buijs.rialto.core.model.Mapping
 import dev.buijs.rialto.core.model.PropertyMapping
 import dev.buijs.rialto.core.model.Relation
 import dev.buijs.rialto.core.model.SourcePath
@@ -38,11 +37,12 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class MappingNames(
     private val context: CheckContext,
-    private val mapping: Mapping,
-    private val source: MappingSide,
-    private val target: MappingSide,
-    private val at: Pointer,
+    entry: MappingEntry,
 ) {
+    private val mapping = entry.mapping
+    private val source = entry.source
+    private val target = entry.target
+    private val at = entry.at
     private val contract = context.contract
     private val types = ContractTypes(contract)
 
@@ -110,7 +110,7 @@ internal class MappingNames(
                 error(
                     message =
                         "'$path' (source of '${keyed.key}') does not start with a property of the source " +
-                            "${source.reference}",
+                            source.reference,
                     pointer = sourceAt,
                 )
             }

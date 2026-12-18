@@ -1516,9 +1516,6 @@
           "description": "An enum value outside members is carried over unchanged (M3.5).",
           "const": "keep"
         },
-        "nullAs": {
-          "const": "empty"
-        },
         "onDuplicate": {
           "enum": [
             "reject",
@@ -1610,11 +1607,6 @@
                 {
                   "required": [
                     "unknown"
-                  ]
-                },
-                {
-                  "required": [
-                    "nullAs"
                   ]
                 },
                 {
