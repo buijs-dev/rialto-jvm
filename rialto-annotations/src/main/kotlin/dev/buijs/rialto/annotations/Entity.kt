@@ -22,7 +22,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Entity(
+public annotation class Entity(
     val aggregateRoot: Boolean = false,
     val invariant: String = "",
 )

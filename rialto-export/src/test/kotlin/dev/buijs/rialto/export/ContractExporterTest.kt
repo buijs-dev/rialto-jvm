@@ -13,12 +13,18 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.core.sources.RemoteAccess
-import dev.buijs.rialto.core.sources.RemoteMode
-import dev.buijs.rialto.core.sources.RialtoLock
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.lock.RialtoLock
+import dev.buijs.rialto.core.api.sources.RemoteAccess
+import dev.buijs.rialto.core.api.sources.RemoteMode
+import dev.buijs.rialto.export.ContractExporterTest.Companion.EXTENDED
+import dev.buijs.rialto.export.ContractExporterTest.Companion.SMALL_STACK
+import dev.buijs.rialto.export.ContractExporterTest.Companion.THING_WITH_SHAPE
+import dev.buijs.rialto.export.ContractExporterTest.Companion.URL
+import dev.buijs.rialto.export.api.ContractExporter
+import dev.buijs.rialto.export.api.RemoteReads
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

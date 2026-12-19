@@ -15,9 +15,9 @@ package dev.buijs.rialto.export
 
 import dev.buijs.rialto.annotations.Phase
 import dev.buijs.rialto.annotations.RoleKind
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -188,9 +188,10 @@ class AnnotationArgumentTest : ExportTestBase() {
         // then
         assertThat(types.mapValues { (_, type) -> phases(type) }).containsExactlyInAnyOrderEntriesOf(
             mapOf(
-                "Star" to listOf(DefaultPhase.DECODE, DefaultPhase.BUSINESS),
-                "Alias" to listOf(DefaultPhase.BUSINESS, DefaultPhase.DECODE, DefaultPhase.STORAGE),
-                "All" to listOf(DefaultPhase.STORAGE),
+                "Star" to listOf(PropertyDefaultPhase.DECODE, PropertyDefaultPhase.BUSINESS),
+                "Alias" to
+                    listOf(PropertyDefaultPhase.BUSINESS, PropertyDefaultPhase.DECODE, PropertyDefaultPhase.STORAGE),
+                "All" to listOf(PropertyDefaultPhase.STORAGE),
             ),
         )
     }

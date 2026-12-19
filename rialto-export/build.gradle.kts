@@ -2,11 +2,14 @@ plugins {
     id("dev.buijs.conventions.library")
     // The test contracts of the specification, which the round-trip tests export again.
     id("rialto-spec")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
 
 description = "Rialto code-first authoring: the contract exported from annotated Kotlin and Java sources"
 
 dependencies {
+    implementation(project(":rialto-io"))
     // Exposed: the export returns the contract model and its diagnostics.
     api(project(":rialto-core"))
 

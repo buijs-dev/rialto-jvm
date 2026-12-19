@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.ContractInfo
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
@@ -80,7 +80,7 @@ class PropertyTypeTest : ExportTestBase() {
     fun `a map key is a string, uuid, int32, int64 or date, or an enum, also one of the base`() {
         // when
         val keys = types(KEYS)["Keys"] as TypeDecl.Value
-        val base = Contract(rialto = "1.0.0", info = Info("base", "1.0.0"), types = BASE_KEYS)
+        val base = Contract(rialto = "1.0.0", info = ContractInfo("base", "1.0.0"), types = BASE_KEYS)
         val priced = build("@ValueObject\ndata class Priced(val byLevel: Map<Level, Int>)", base).valueOrFail()
         val unfit = build("@ValueObject\ndata class Priced(val byPrice: Map<Price, Int>)", base).diagnostics
 
@@ -104,7 +104,7 @@ class PropertyTypeTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types = mapOf("Address" to TypeDecl.Value(properties = mapOf("street" to Property(type = "string")))),
             )
 

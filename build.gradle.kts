@@ -9,6 +9,7 @@ dependencies {
     kover(project(":rialto-export"))
     kover(project(":rialto-cli"))
     kover(project(":rialto-gradle-plugin"))
+    kover(project(":rialto-io"))
 }
 
 kover {

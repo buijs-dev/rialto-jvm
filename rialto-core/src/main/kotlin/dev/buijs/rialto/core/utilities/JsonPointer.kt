@@ -15,7 +15,7 @@ package dev.buijs.rialto.core.utilities
 import java.net.URLDecoder
 
 /** JSON Pointers (RFC 6901), as diagnostics use them to point at an element of a document. */
-object JsonPointer {
+internal object JsonPointer {
     /** Escapes one JSON Pointer segment. */
     fun segment(name: String): String = name.replace("~", "~0").replace("/", "~1")
 

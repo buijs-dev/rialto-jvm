@@ -13,15 +13,12 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.sources.RemoteAccess
-import dev.buijs.rialto.core.sources.RialtoCache
-import dev.buijs.rialto.core.utilities.sha256
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.sources.RemoteAccess
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -31,11 +28,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -491,7 +490,7 @@ class CommandsTest {
 
         // then
         assertThat(code).isEqualTo(1)
-        val json = ContractMapper.json.readTree(out)
+        val json = JsonMapper().readTree(out)
         val codes = json.at("/contracts/0/diagnostics").values().map { it.path("code").asString() }
         assertThat(json.path("valid").asBoolean()).isFalse()
         assertThat(codes).containsExactly("RIALTO-K010")
@@ -524,4 +523,8 @@ class CommandsTest {
         assertThat(err.toString()).isEqualTo("error[RIALTO-K002] a.yaml: wrong (K1.7)$end")
         assertThat(out.toString()).isEqualTo("warning[RIALTO-K002] a.yaml: careful (K1.7)$end")
     }
+
+    /** The SHA-256 of [bytes] in lower-case hex, as the lock pins a document. */
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

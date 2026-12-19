@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.document.ContractMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Path
@@ -39,7 +39,7 @@ class JsonFormatTest {
         val (code, output) = run("validate", "--format", "json", contract)
 
         // then
-        val json = ContractMapper.json.readTree(output)
+        val json = JsonMapper().readTree(output)
         val diagnostics = json.path("contracts").single().path("diagnostics")
         assertThat(code).isEqualTo(0)
         assertThat(json.path("valid").asBoolean()).isTrue()
@@ -56,7 +56,7 @@ class JsonFormatTest {
 
         // then
         val diagnostic =
-            ContractMapper.json
+            JsonMapper()
                 .readTree(output)
                 .path("contracts")
                 .single()
@@ -91,7 +91,7 @@ class JsonFormatTest {
         val (code, output) = run("validate", "--format", "json", valid, "missing.rialto.yaml")
 
         // then
-        val json = ContractMapper.json.readTree(output)
+        val json = JsonMapper().readTree(output)
         assertThat(code).isEqualTo(1)
         assertThat(json.path("valid").asBoolean()).isFalse()
         assertThat(json.at("/contracts/0/valid").asBoolean()).isTrue()
@@ -126,7 +126,7 @@ class JsonFormatTest {
         val (_, output) = run("validate", "--format", "json", file.toString())
 
         // then
-        val diagnostic = ContractMapper.json.readTree(output).at("/contracts/0/diagnostics/0")
+        val diagnostic = JsonMapper().readTree(output).at("/contracts/0/diagnostics/0")
         assertThat(diagnostic.propertyNames().asSequence().toList())
             .containsExactly(
                 "severity",

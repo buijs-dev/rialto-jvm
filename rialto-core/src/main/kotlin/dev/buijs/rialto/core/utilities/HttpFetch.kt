@@ -43,7 +43,7 @@ internal data class FetchLimits(
  *
  * Throws on a failure, on a status other than 200 ([IllegalStateException]), or when the fetch exceeds [limits].
  * Redirects are followed, but never from `https` to `http` (K4.4). This is the default of
- * [RemoteAccess.fetch][dev.buijs.rialto.core.sources.RemoteAccess.fetch].
+ * [RemoteAccess.fetch][dev.buijs.rialto.core.api.sources.RemoteAccess.fetch].
  */
 internal fun httpFetch(
     url: URI,

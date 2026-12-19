@@ -13,12 +13,14 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.sources.Sources
 import dev.buijs.rialto.core.diagnostics.Diagnostics
-import dev.buijs.rialto.core.document.LocatedDocument
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.sources.Sources
+import dev.buijs.rialto.core.profiles.format.FormatChecks
 
 /**
  * The input of a set of checks and the place where they report: a contract that is valid against the JSON Schema.

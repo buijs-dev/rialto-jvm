@@ -13,13 +13,12 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostics
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.Shape
+import dev.buijs.rialto.core.api.model.TypeDecl
 import dev.buijs.rialto.export.jvmsource.DocComment
 import dev.buijs.rialto.export.jvmsource.Parameter
 import dev.buijs.rialto.export.jvmsource.SourceFile
@@ -36,7 +35,7 @@ import dev.buijs.rialto.export.jvmsource.TypeRef
 internal class ExportScan(
     files: List<SourceFile>,
     private val baseTypes: Map<String, TypeDecl>,
-    private val diagnostics: Diagnostics,
+    private val diagnostics: ExportDiagnostics,
 ) {
     val types = linkedMapOf<String, TypeDecl>()
     val shapes = linkedMapOf<String, Shape>()

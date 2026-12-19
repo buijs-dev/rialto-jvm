@@ -13,8 +13,6 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.conformance.Conformance
-import dev.buijs.rialto.core.conformance.ConformanceResult
 import java.io.PrintStream
 import java.nio.file.Path
 

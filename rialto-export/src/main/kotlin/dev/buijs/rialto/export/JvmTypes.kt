@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.api.model.TypeExpression
 import dev.buijs.rialto.export.jvmsource.TypeRef
 
 /** What the name of a type stands for where it is written, as far as the export knows it. */

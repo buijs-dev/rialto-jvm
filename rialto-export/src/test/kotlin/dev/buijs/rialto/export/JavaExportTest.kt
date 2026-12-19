@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Role
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.ShapeProperty
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.Shape
+import dev.buijs.rialto.core.api.model.ShapeProperty
+import dev.buijs.rialto.core.api.model.ShapeRole
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -219,8 +219,8 @@ class JavaExportTest : ExportTestBase() {
                 partial = true,
                 properties =
                     mapOf(
-                        "id" to ShapeProperty(role = Role.APPLICATION, provider = "newId"),
-                        "name" to ShapeProperty(role = Role.CALLER, maxLength = 5),
+                        "id" to ShapeProperty(role = ShapeRole.APPLICATION, provider = "newId"),
+                        "name" to ShapeProperty(role = ShapeRole.CALLER, maxLength = 5),
                     ),
             ),
         )

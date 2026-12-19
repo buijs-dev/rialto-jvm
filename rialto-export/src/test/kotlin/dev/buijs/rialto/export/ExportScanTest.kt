@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.model.Default
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.ContractInfo
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.PropertyDefault
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
 /** Tests how the annotations of a class become types and shapes, and how a mistake in them is reported (`RIALTO-E`). */
@@ -72,7 +72,11 @@ class ExportScanTest : ExportTestBase() {
                                 type = "decimal",
                                 minimum = BigDecimal("0.5"),
                                 maximum = BigDecimal("10"),
-                                default = Default(ContractMapper.json.readTree("1"), DefaultPhase.BUSINESS),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("1"),
+                                        PropertyDefaultPhase.BUSINESS,
+                                    ),
                             ),
                         "seats" to Property(type = "set<int32>", minItems = 1, maxItems = 3),
                         "contact" to Property(type = "string", format = "email"),
@@ -82,7 +86,11 @@ class ExportScanTest : ExportTestBase() {
                         "code" to
                             Property(
                                 type = "string",
-                                default = Default(ContractMapper.json.readTree("\"x\""), DefaultPhase.DECODE),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("\"x\""),
+                                        PropertyDefaultPhase.DECODE,
+                                    ),
                             ),
                     ),
             ),
@@ -100,7 +108,7 @@ class ExportScanTest : ExportTestBase() {
         // expect
         assertThat(
             build("@ValueObject\ndata class Thing(val id: UUID)").valueOrFail().info,
-        ).isEqualTo(Info("exported", "0.1.0"))
+        ).isEqualTo(ContractInfo("exported", "0.1.0"))
     }
 
     @Test

@@ -14,7 +14,7 @@
 package dev.buijs.rialto.annotations
 
 /** The `role` of a shape property: who supplies its value (D4). */
-enum class RoleKind { CALLER, APPLICATION, STORAGE, DERIVED }
+public enum class RoleKind { CALLER, APPLICATION, STORAGE, DERIVED }
 
 /**
  * Sets the `role` of a shape property, who supplies its value; without it the caller does.
@@ -23,7 +23,7 @@ enum class RoleKind { CALLER, APPLICATION, STORAGE, DERIVED }
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Role(
+public annotation class Role(
     val value: RoleKind,
     val provider: String = "",
 )

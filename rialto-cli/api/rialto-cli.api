@@ -1,0 +1,4 @@
+public final class dev/buijs/rialto/cli/MainKt {
+	public static final fun main ([Ljava/lang/String;)V
+}
+

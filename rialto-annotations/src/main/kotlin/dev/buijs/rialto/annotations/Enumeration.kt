@@ -29,6 +29,6 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Enumeration(
+public annotation class Enumeration(
     val extensible: Boolean = false,
 )

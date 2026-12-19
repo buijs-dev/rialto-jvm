@@ -13,7 +13,8 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
 import java.nio.file.Path

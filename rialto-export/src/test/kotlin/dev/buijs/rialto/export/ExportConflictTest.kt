@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.ContractInfo
+import dev.buijs.rialto.core.api.model.Shape
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -28,7 +28,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types = mapOf("Thing" to TypeDecl.Enum(members = listOf("a"))),
             )
 
@@ -48,7 +48,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types = mapOf("Mood" to TypeDecl.Enum(members = listOf("a"))),
             )
 
@@ -65,7 +65,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 shapes = mapOf("NewThing" to Shape(source = "Thing")),
             )
 

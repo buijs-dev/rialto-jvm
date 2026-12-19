@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.gradle
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Outcome
 import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome

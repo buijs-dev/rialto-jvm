@@ -13,21 +13,20 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostics
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.model.Default
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Relation
-import dev.buijs.rialto.core.model.Role
-import dev.buijs.rialto.core.model.ShapeProperty
-import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.PropertyDefault
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.PropertyRelation
+import dev.buijs.rialto.core.api.model.ShapeProperty
+import dev.buijs.rialto.core.api.model.ShapeRole
+import dev.buijs.rialto.core.api.model.TypeExpression
 import dev.buijs.rialto.export.jvmsource.Argument
 import dev.buijs.rialto.export.jvmsource.Parameter
 import dev.buijs.rialto.export.jvmsource.TypeRef
 import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
 /** The constraints a property and a shape property share (D3.5), as the annotations of one parameter declare them. */
@@ -57,7 +56,7 @@ internal data class Constraints(
  */
 internal class PropertyReader(
     private val constants: Constants,
-    private val diagnostics: Diagnostics,
+    private val diagnostics: ExportDiagnostics,
     private val meet: (TypeRef, Scope) -> Met,
 ) {
     /** Reads [param] of the class [owner], with its [annotations], as a property of a type. */
@@ -121,7 +120,7 @@ internal class PropertyReader(
         val provider = annotation?.let { at.arguments.text(it, "provider") }
         role?.let { checkProvider(at, it, provider) }
         return ShapeProperty(
-            role = role ?: Role.CALLER,
+            role = role ?: ShapeRole.CALLER,
             provider = provider,
             minLength = constraints.minLength,
             maxLength = constraints.maxLength,
@@ -354,7 +353,7 @@ internal class PropertyReader(
      *
      * A property with both is reported and has none, as it is either owned or referred to (D3.9).
      */
-    private fun relation(at: Site): Relation? {
+    private fun relation(at: Site): PropertyRelation? {
         val owned = at.annotation(AnnotationNames.OWNED) != null
         val reference = at.annotation(AnnotationNames.REFERENCE) != null
         if (owned && reference) {
@@ -366,8 +365,8 @@ internal class PropertyReader(
         }
 
         return when {
-            owned -> Relation.OWNED
-            reference -> Relation.REFERENCE
+            owned -> PropertyRelation.OWNED
+            reference -> PropertyRelation.REFERENCE
             else -> null
         }
     }
@@ -381,7 +380,7 @@ internal class PropertyReader(
     private fun default(
         at: Site,
         usage: RialtoAnnotation,
-    ): Default? {
+    ): PropertyDefault? {
         // One that is missing is reported with the declaration of the annotation.
         val given = usage.argument(AnnotationNames.VALUE) != null && usage.argument("phase") != null
         if (!given) {
@@ -390,7 +389,7 @@ internal class PropertyReader(
 
         val phase =
             at.arguments.entry(usage, "phase", enum = "Phase")?.let { name ->
-                DefaultPhase.entries.firstOrNull { it.name == name }
+                PropertyDefaultPhase.entries.firstOrNull { it.name == name }
             }
 
         // Empty or no string, it is reported where it is read.
@@ -401,13 +400,13 @@ internal class PropertyReader(
             return null
         }
 
-        return Default(value = value, phase = phase)
+        return PropertyDefault(value = value, phase = phase)
     }
 
     /** Parses [text] as JSON; null when it is no JSON, or holds no value at all, as blank text does. */
     private fun json(text: String) =
         try {
-            ContractMapper.json.readTree(text).takeUnless { it.isMissingNode }
+            JSON.readTree(text).takeUnless { it.isMissingNode }
         } catch (_: JacksonException) {
             null
         }
@@ -420,7 +419,7 @@ internal class PropertyReader(
     private fun role(
         at: Site,
         usage: RialtoAnnotation,
-    ): Role? {
+    ): ShapeRole? {
         // Missing, it is reported with the declaration of the annotation.
         if (usage.argument(AnnotationNames.VALUE) == null) {
             return null
@@ -438,10 +437,10 @@ internal class PropertyReader(
     /** Reports a [provider] that [role] does not fit: `APPLICATION` needs one, and no other role has one (D4). */
     private fun checkProvider(
         at: Site,
-        role: Role,
+        role: ShapeRole,
         provider: String?,
     ) {
-        val application = role == Role.APPLICATION
+        val application = role == ShapeRole.APPLICATION
         when {
             application && provider == null -> {
                 invalid(at = at, message = "@Role(APPLICATION) needs a provider: the application supplies the value")
@@ -527,8 +526,11 @@ internal class PropertyReader(
     }
 
     private companion object {
+        /** Reads the value of a default: plain JSON, as the specification defines it. */
+        val JSON: JsonMapper = JsonMapper()
+
         /** The roles of the domain profile; `ACTOR` comes with the auth profile (S4.6). */
-        val DOMAIN_ROLES = listOf(Role.CALLER, Role.APPLICATION, Role.STORAGE, Role.DERIVED)
+        val DOMAIN_ROLES = listOf(ShapeRole.CALLER, ShapeRole.APPLICATION, ShapeRole.STORAGE, ShapeRole.DERIVED)
 
         /** The entries of `Phase` and of `RoleKind`, as a finding names them. */
         const val PHASES = "Phase.DECODE, Phase.BUSINESS or Phase.STORAGE"

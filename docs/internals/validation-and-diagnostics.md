@@ -20,10 +20,10 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 | `validation.format.*References` | Per section, the references it holds, as `Reference` values; read the model only |
 | `validation.format.ReferenceChecks` | Reports a `Reference` that does not resolve (`RIALTO-K004`, `RIALTO-S002`), that points into a source of a kind its key does not accept or, for a mapping side, at no schema (`RIALTO-S007`), or that reaches a `$ref` a tool does not follow (`RIALTO-S006`) |
 | `validation.format.DialectChecks` | A `jsonschema` source of a dialect the tool does not read: `RIALTO-S008` |
-| `validation.format.TypeExpressionChecks` | `TypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
-| `validation.format.PropertyPathChecks`, `NameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
-| `validation.domain.DomainChecks` | The domain profile: `TypeChecks` (`P001`, `P002`, `P012`), `ContradictionChecks` with `DefaultValues` (`P047`), `PropertyRuleChecks` (`P038`), `RelationChecks` (`P048`, `P049`), `ShapeChecks` (`P014`, `P046`) |
-| `validation.mapping.MappingChecks` | The mapping profile, per entry: `MappingNames` and `MappingCoverage` (`P025`), `PresenceChecks` (`P039`), `ValueMappingChecks` (`P050`), `NullMappingChecks` (`P051`), `TypeMappingChecks` (`P052`, with the forms and the table of M3.13 in `JsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `ExternalSchema` are the two sides of an entry |
+| `validation.format.TypeExpressionChecks` | `FormatTypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
+| `validation.format.PropertyPathChecks`, `FormatNameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
+| `validation.domain.DomainChecks` | The domain profile: `DomainTypeChecks` (`P001`, `P002`, `P012`), `DomainContradictionChecks` with `DomainDefaultChecks` (`P047`), `DomainPropertyRuleChecks` (`P038`), `DomainRelationChecks` (`P048`, `P049`), `DomainShapeChecks` (`P014`, `P046`) |
+| `validation.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks` and `MappingCoverageChecks` (`P025`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
 | `capabilities.Requirements` | The capabilities and strategies a contract uses, per profile |
 | `schema.ContractSchema` | The JSON Schema of the format, and `check`, which turns each violation into a `RIALTO-K002` |
 | `schema.Ecma262` | ECMA-262 regular expressions (joni): the one engine for `pattern`, in the JSON Schema and for defaults |
@@ -97,7 +97,7 @@ the author sees every mistake they can find in one run. Step 7 only runs on a co
   `CheckContext.error(code, message, pointer, hint, requirement)`; it does not read files or decide whether the run
   fails. `FormatChecks` runs first and walks the sections in the order of the document: each section lists its
   references and type expressions (`Contract.storageReferences()`, `Contract.typeExpressions()`, …), and
-  `ReferenceChecks`, `TypeExpressionChecks`, `PropertyPathChecks`, `NameChecks` and `DialectChecks` judge them.
+  `FormatReferenceChecks`, `FormatTypeExpressionChecks`, `FormatPropertyPathChecks`, `FormatNameChecks` and `FormatDialectChecks` judge them.
   `ContractValidator.checks` is the list of the profiles, `DomainChecks` and `MappingChecks`: a new profile is a new
   `ContractChecks` in that list, not a change to `validate`. What it checks in each is in the guides of
   [sources and references](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/sources-and-references.md)
@@ -246,9 +246,9 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 | `JsonYamlTest` | K1.11: each kind of tag, anchor, alias and key that is not a string, at its line and column; the core tags and quoted keys pass; a source document and a JSON contract are not checked |
 | `ContractMapperTest` | Strict JSON; YAML 1.2 with the core schema, without octal numbers; how the mappers write YAML |
 | `FormatChecksTest` | The Shipment example gives nothing; the findings of all rules follow the order of the document |
-| `format.*Test` | Per file of `validation.format`, on the Shipment example (`ShipmentExample`): each reference or type that points at nothing gives its code at its pointer, and changes that stay valid give nothing; `ReferencesTest`, `TypeReferencesTest` and `StorageReferencesTest` also check the references a section lists, without validating |
-| `domain.DomainChecksTest`, `DefaultValuesTest` | The rules of the domain profile on small contracts (`InlineContract`): bounds and defaults, kinds and identities, relations and ownership, shape constraints, create coverage; each default against its type and constraints |
-| `mapping.MappingChecksTest`, `ExternalSchemaTest` | The rules of the mapping profile on small contracts with an OpenAPI document: sides, coverage, paths, `version: stored`, presence flags, enum members and union variants; what a property schema stands for per dialect |
+| `format.*Test` | Per file of `validation.format`, on the Shipment example (`ShipmentExample`): each reference or type that points at nothing gives its code at its pointer, and changes that stay valid give nothing; `ReferencesTest`, `ReferencesTypesTest` and `ReferencesStorageTest` also check the references a section lists, without validating |
+| `domain.DomainChecksTest`, `DomainDefaultChecksTest` | The rules of the domain profile on small contracts (`InlineContract`): bounds and defaults, kinds and identities, relations and ownership, shape constraints, create coverage; each default against its type and constraints |
+| `mapping.MappingChecksTest`, `SchemaTest` | The rules of the mapping profile on small contracts with an OpenAPI document: sides, coverage, paths, `version: stored`, presence flags, enum members and union variants; what a property schema stands for per dialect |
 | `capabilities.RequirementsTest` | The `# capabilities:` line of every test contract equals what is detected; the capability tables of the profiles |
 | `SpecSnippetsTest` | Every contract snippet in the Markdown of the specification is valid against the JSON Schema |
 | `CommandsTest` | Codes and exit 1 for an invalid contract; `<file>: valid`; a missing file; wrong usage (64), also unknown and repeated options and an invalid path; `--`; `--help` and `--version` (0); paths relative to the root; an unexpected failure (70); errors to stderr and warnings to stdout |

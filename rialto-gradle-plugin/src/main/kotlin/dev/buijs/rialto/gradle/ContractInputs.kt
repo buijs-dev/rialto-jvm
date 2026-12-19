@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.gradle
 
-import dev.buijs.rialto.core.files.ContractFiles
+import dev.buijs.rialto.core.api.ContractFiles
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters

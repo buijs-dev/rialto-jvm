@@ -18,7 +18,7 @@ package dev.buijs.rialto.core.utilities
  * [String.compareTo] compares UTF-16 units instead, which puts a character outside the Basic Multilingual Plane, such
  * as an emoji, before one from U+E000 to U+FFFF; in code point order it comes after.
  */
-val codePointOrder: Comparator<String> =
+internal val codePointOrder: Comparator<String> =
     Comparator { a, b ->
         var i = 0
         var j = 0

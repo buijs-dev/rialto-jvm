@@ -1,0 +1,123 @@
+public abstract interface annotation class dev/buijs/rialto/annotations/AbsentWhen : java/lang/annotation/Annotation {
+	public abstract fun members ()[Ljava/lang/String;
+	public abstract fun property ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Decimal : java/lang/annotation/Annotation {
+	public abstract fun precision ()I
+	public abstract fun scale ()I
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Default : java/lang/annotation/Annotation {
+	public abstract fun phase ()Ldev/buijs/rialto/annotations/Phase;
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Entity : java/lang/annotation/Annotation {
+	public abstract fun aggregateRoot ()Z
+	public abstract fun invariant ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Enumeration : java/lang/annotation/Annotation {
+	public abstract fun extensible ()Z
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Format : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Identity : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Items : java/lang/annotation/Annotation {
+	public abstract fun maxItems ()I
+	public abstract fun minItems ()I
+	public abstract fun uniqueItems ()Z
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Length : java/lang/annotation/Annotation {
+	public abstract fun maxLength ()I
+	public abstract fun minLength ()I
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/MaximumOf : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/MinimumOf : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Owned : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Pattern : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/annotations/Phase : java/lang/Enum {
+	public static final field BUSINESS Ldev/buijs/rialto/annotations/Phase;
+	public static final field DECODE Ldev/buijs/rialto/annotations/Phase;
+	public static final field STORAGE Ldev/buijs/rialto/annotations/Phase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/annotations/Phase;
+	public static fun values ()[Ldev/buijs/rialto/annotations/Phase;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Projection : java/lang/annotation/Annotation {
+	public abstract fun source ()Ljava/lang/Class;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Range : java/lang/annotation/Annotation {
+	public abstract fun exclusiveMaximum ()Ljava/lang/String;
+	public abstract fun exclusiveMinimum ()Ljava/lang/String;
+	public abstract fun maximum ()Ljava/lang/String;
+	public abstract fun minimum ()Ljava/lang/String;
+	public abstract fun multipleOf ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Reference : java/lang/annotation/Annotation {
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/RequiredWhen : java/lang/annotation/Annotation {
+	public abstract fun members ()[Ljava/lang/String;
+	public abstract fun property ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Role : java/lang/annotation/Annotation {
+	public abstract fun provider ()Ljava/lang/String;
+	public abstract fun value ()Ldev/buijs/rialto/annotations/RoleKind;
+}
+
+public final class dev/buijs/rialto/annotations/RoleKind : java/lang/Enum {
+	public static final field APPLICATION Ldev/buijs/rialto/annotations/RoleKind;
+	public static final field CALLER Ldev/buijs/rialto/annotations/RoleKind;
+	public static final field DERIVED Ldev/buijs/rialto/annotations/RoleKind;
+	public static final field STORAGE Ldev/buijs/rialto/annotations/RoleKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/annotations/RoleKind;
+	public static fun values ()[Ldev/buijs/rialto/annotations/RoleKind;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Shape : java/lang/annotation/Annotation {
+	public abstract fun partial ()Z
+	public abstract fun source ()Ljava/lang/Class;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Source : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Union : java/lang/annotation/Annotation {
+	public abstract fun discriminator ()Ljava/lang/String;
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/ValueObject : java/lang/annotation/Annotation {
+	public abstract fun invariant ()Ljava/lang/String;
+	public abstract fun wraps ()Z
+}
+
+public abstract interface annotation class dev/buijs/rialto/annotations/Variant : java/lang/annotation/Annotation {
+	public abstract fun value ()Ljava/lang/String;
+}
+

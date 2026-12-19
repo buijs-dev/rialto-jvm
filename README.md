@@ -28,6 +28,7 @@ rialto validate shipments.rialto.yaml
 - [Features](#features)
 - [Documentation](#documentation)
 - [Architecture](#architecture)
+- [Public API](#public-api)
 - [Development](#development)
 - [Guide for contributors and AI agents](#guide-for-contributors-and-ai-agents)
 - [Roadmap](#roadmap)
@@ -376,11 +377,12 @@ type and shape, and the constant of each enum member, for generators that write 
 
 | Module | Role |
 |---|---|
-| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Packages under `dev.buijs.rialto.core`: `diagnostics`, `document`, `model`, `schema`, `files`, `sources`, `validation`, `capabilities`, `conformance` and `utilities`. |
-| `rialto-export` | The contract from annotated code (code-first), on top of `rialto-core`. Packages `dev.buijs.rialto.export` (the export) and `dev.buijs.rialto.export.jvmsource` (strict lexers and parsers of Kotlin and Java declarations). |
+| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. What other modules use is under `dev.buijs.rialto.core.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`, and the subpackages `model`, `sources`, `diagnostics`, `document`, `capabilities`, `lock`, `index`); the rest is internal: `document`, `schema`, `sources`, `validation`, `capabilities`, `profiles.*` (the checks and requirements per profile) and `utilities`. |
+| `rialto-io` | File helpers that several modules share and that know nothing of Rialto: atomic writes, following links, paths relative to a directory, OS messages. Package `dev.buijs.rialto.io.api`. |
+| `rialto-export` | The contract from annotated code (code-first), on top of `rialto-core`. `ContractExporter` is in `dev.buijs.rialto.export.api`; the rest is internal: `dev.buijs.rialto.export` (the export) and `dev.buijs.rialto.export.jvmsource` (strict lexers and parsers of Kotlin and Java declarations). |
 | `rialto-annotations` | The annotations of the export, with source retention: no runtime dependency for the annotated code. |
-| `rialto-cli` | The `rialto` command; a thin layer that parses arguments and prints results. |
-| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. |
+| `rialto-cli` | The `rialto` command; a thin layer that parses arguments and prints results, and the conformance runner behind `rialto conformance`. |
+| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. The plugin, its extension and its tasks are in `dev.buijs.rialto.gradle.api`. |
 
 The CLI and the plugin hold no rules of their own, so they always give the same verdict. All validation flows through
 one pipeline in `ContractValidator.validate`. Each step starts only when the steps before it found no error:
@@ -399,14 +401,30 @@ file ──► ContractFiles.read ──► version ──► ContractSchema ─
 | `ContractFiles` | Reads a root with its fragments as one document; bundling; build inputs |
 | `ContractSchema` | The JSON Schema of the format (equal byte for byte to the specification's) |
 | `LocatedDocument` | A YAML/JSON tree that remembers file, line and column per JSON Pointer |
-| `Contract` (`*Model.kt`) | The typed model, one to one with the document, in one file per section |
+| `Contract` (`api.model`) | The typed model, one to one with the document, in one file per section, each type named after its section (`Operation*`, `Storage*`, `View*`, …) |
 | `Sources`, `SqlSchema` | Loading sources and resolving `<source>#<location>` references |
 | `RemoteSources`, `RialtoLock`, `RialtoCache` | Fetching, pinning and caching remote sources |
 | `ContractChecks`, `FormatChecks` | Rule sets over the model; each profile adds one |
 | `Outcome`, `Diagnostic`, `Code` | What a step returns (`Ok` or `Nok`), a finding, and the shared table of codes |
-| `ContractWriter`, `ContractMapper` | Writing the model back to YAML; the one Jackson configuration of every reader and writer |
+| `ContractWriter`, `ContractMapper` | Writing the model back to YAML; the one Jackson configuration with which `rialto-core` reads and writes contracts |
 | `ContractExporter` | The export from annotated code: reads the annotations, merges them into the base, writes and validates |
 | `KotlinLexer`, `KotlinParser`, `JavaLexer`, `JavaParser` (`jvmsource`) | Strict readers of Kotlin's and Java's declarations, for the export; no compiler or classpath needed |
+
+## Public API
+
+What other modules and generators may use is public, and nothing else. The plugin `rialto-api` (in `build-logic`)
+keeps it so in every module:
+
+- **Explicit API mode:** every declaration states its visibility; what is not public is `internal` or `private`.
+- **ABI dump:** `<module>/api/<module>.api` lists the public API and is checked by `check`. A change that is meant is
+  written with `./gradlew updateKotlinAbi`, and shows in the diff of the pull request.
+- **Packages:** every public class of the dump is in an `api` package (`dev.buijs.rialto.core.api…`,
+  `dev.buijs.rialto.export.api`, `dev.buijs.rialto.gradle.api`, `dev.buijs.rialto.io.api`), checked by
+  `checkApiPackages`. The exceptions are `main` of the CLI and the annotations, whose package is in the code of their
+  users.
+
+Code that another module of this repository needs, and that is no part of the purpose of its own module, goes into a
+module of its own (such as `rialto-io`) rather than being made public.
 
 ## Development
 
@@ -418,7 +436,8 @@ plugin in `build-logic`). For a slice that changes the specification too, test a
 contracts in `src/test/resources`; they test the tasks, not the rules.
 
 ```sh
-./gradlew check kotlinStyleCheck        # tests, 100% coverage gate, style
+./gradlew check kotlinStyleCheck        # tests, 100% coverage gate, the public API, style
+./gradlew updateKotlinAbi               # write the ABI dumps after a change of the public API that is meant
 ./gradlew kotlinStyleApply              # fix style
 ./gradlew :rialto-cli:installDist       # build the rialto command
 
@@ -441,10 +460,16 @@ rialto="$PWD/rialto-cli/build/install/rialto/bin/rialto"
 - **Add a rule as a check, not in the pipeline.** A profile's rules are a new `ContractChecks` added to
   `ContractValidator.checks`. They read the model through `CheckContext` and report through it. They never throw and
   never read files.
+- **Keep the public API small.** Only what another module or a consumer such as fabrio uses is public, and it lives
+  under the `api` package of its module; everything else is `internal` or `private` (see [Public API](#public-api)). Code that a second module of
+  this repository needs, and that is no part of the purpose of its module, goes into a module of its own (such as
+  `rialto-io`) rather than being made public. Names group by feature: `Operation`, `OperationRest`,
+  `OperationListPaging`. See `plans/code-conventies.md` in the rialto workspace.
 - **Report, never throw.** Every problem with a contract becomes a `Diagnostic` with a standard code and a location.
   New codes come from the specification first.
 - **Keep the CLI and the plugin thin.** Behavior belongs in `rialto-core`, or for the export in `rialto-export`, so
-  both front ends stay in step.
+  both front ends stay in step. The conformance runner is the exception: only `rialto conformance` runs it, so it
+  lives in `rialto-cli`.
 - **Definition of done:** `./gradlew check kotlinStyleCheck` is green (tests, 100% coverage, style), the conformance
   suite passes, and public classes have KDoc that explains their purpose.
 

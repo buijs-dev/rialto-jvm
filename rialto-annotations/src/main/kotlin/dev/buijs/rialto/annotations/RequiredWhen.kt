@@ -20,7 +20,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class RequiredWhen(
+public annotation class RequiredWhen(
     val property: String,
     vararg val members: String,
 )

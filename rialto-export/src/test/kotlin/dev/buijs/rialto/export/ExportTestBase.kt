@@ -13,14 +13,15 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.files.ContractWriter
-import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.sources.RemoteMode
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.ContractWriter
+import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.api.sources.RemoteMode
+import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.io.TempDir
@@ -126,7 +127,7 @@ abstract class ExportTestBase {
     }
 
     /** Returns the phase of the default of each property of the value [type], in order; null for no default. */
-    protected fun phases(type: TypeDecl): List<DefaultPhase?> =
+    protected fun phases(type: TypeDecl): List<PropertyDefaultPhase?> =
         (type as TypeDecl.Value).properties.values.map { it.default?.phase }
 
     protected fun javaFindings(java: String): List<String> =

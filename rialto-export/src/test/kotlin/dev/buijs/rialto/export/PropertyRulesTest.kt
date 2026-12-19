@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Role
-import dev.buijs.rialto.core.model.ShapeProperty
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.ShapeProperty
+import dev.buijs.rialto.core.api.model.ShapeRole
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -165,7 +165,7 @@ class PropertyRulesTest : ExportTestBase() {
             mapOf(
                 "weight" to
                     ShapeProperty(
-                        role = Role.CALLER,
+                        role = ShapeRole.CALLER,
                         exclusiveMinimum = BigDecimal("1"),
                         multipleOf = BigDecimal("1"),
                     ),

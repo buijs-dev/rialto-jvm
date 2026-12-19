@@ -3,7 +3,7 @@
 How rialto-jvm reads, merges and bundles a contract over several files. What a tool must do, and why, is in the guide
 [Contracts over several files](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/contracts-over-several-files.md)
 and in [K5](https://github.com/buijs-dev/rialto-spec/blob/develop/spec/contract.md#k5-contract-over-several-files);
-this document is about the code. The classes are in `rialto-core`, package `dev.buijs.rialto.core.files`, unless the
+this document is about the code. The classes are in `rialto-core`, package `dev.buijs.rialto.core.api`, unless the
 table says otherwise.
 
 ## Overview
@@ -13,9 +13,9 @@ table says otherwise.
 | `ContractFiles` | Reads the root with its fragments as one document (`read`), writes the bundled form (`bundle`), lists the files a run depends on (`inputs`) |
 | `ContractFiles.Bundle` | The merge: the root with each fragment added in reading order, and who declared what |
 | `Glob` (`core.utilities`) | The path patterns of `include` (`below`) and of an SQL source over migrations (`files`) |
-| `LocatedDocument`, `Position` (`core.document`) | A document as a tree, with the file, line and column of every element by JSON Pointer |
+| `LocatedDocument`, `Position` (`core.api.document`) | A document as a tree, with the file, line and column of every element by JSON Pointer |
 | `ContractSchema` (`core.schema`) | The schemas cut from the contract schema: `contract`, `include` and `fragment` |
-| `ContractValidator` (`core.validation`) | Step 1 of `validate` is `ContractFiles.read`; every step after it works on the bundled form |
+| `ContractValidator` (`core.api`) | Step 1 of `validate` is `ContractFiles.read`; every step after it works on the bundled form |
 | `Commands.kt` (rialto-cli) | `rialto bundle --output <file> <contract>` |
 | `BundleTask`, `RialtoPlugin` (rialto-gradle-plugin) | `rialtoBundle`, and the inputs of `rialtoValidate` and `rialtoBundle` |
 
@@ -170,7 +170,7 @@ its `json` input, the format that the name of the output gives: Gradle does not 
 1. the root;
 2. its lock (`RialtoLock.of(root).file`, K4.6);
 3. its fragments, in reading order (`fragmentsOf`);
-4. its local sources, a migrations glob (`*` in the `path`) as each file it matches (`migrations`).
+4. its local sources, a migrations glob (`*` in the `path`) as each file it matches (`sqlMigrations`).
 
 A remote source is tracked through its hash in the lock. A root that does not exist yields only itself; one that
 cannot be read yields itself and its lock, so a build still notices when either changes.
@@ -210,7 +210,7 @@ those of the first.
 
 | Test class | What it covers |
 |---|---|
-| `IncludeTest` | Merging keyed sections and `mappings` in path order, positions in fragments, the schema of `include`, `K007` per entry, a final `**`, the root never including itself, an include outside the root's directory, `K008` per key, `K009` and `K005` naming the first file, `K003` also without a version, `K002` and `K001` in a fragment, a finding of another check in a fragment (K5.5), a root section of the wrong type, `bundle` and its source paths, the patterns of `Glob`, directories that cannot be read and what is no path, `inputs` |
+| `ContractFilesTest` | Merging keyed sections and `mappings` in path order, positions in fragments, the schema of `include`, `K007` per entry, a final `**`, the root never including itself, an include outside the root's directory, `K008` per key, `K009` and `K005` naming the first file, `K003` also without a version, `K002` and `K001` in a fragment, a finding of another check in a fragment (K5.5), a root section of the wrong type, `bundle` and its source paths, the patterns of `Glob`, directories that cannot be read and what is no path, `inputs` |
 | `ContractValidatorTest` | The test contracts of the specification, including `valid/fragments/`, `valid/fragments-recursive/` and every `invalid/fragment-*/`; the split Shipment bundles to the single-file Shipment; the bundled form written elsewhere is valid |
 | `CommandsTest` | `rialto bundle`: a valid bundled form, a contract with errors, `--no-validate` and `--offline`, an output that cannot be written, wrong usage |
 | `RialtoPluginTest` | `rialtoBundle` and its output, its `contractLocation`, the tracked inputs, a contract that does not exist or cannot be read |

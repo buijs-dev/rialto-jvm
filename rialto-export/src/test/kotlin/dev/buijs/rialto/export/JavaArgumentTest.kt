@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -108,10 +108,10 @@ class JavaArgumentTest : ExportTestBase() {
         // then
         assertThat(types.mapValues { (_, type) -> phases(type) }).containsExactlyInAnyOrderEntriesOf(
             mapOf(
-                "Star" to listOf(DefaultPhase.DECODE, DefaultPhase.BUSINESS),
-                "Static" to listOf(DefaultPhase.DECODE),
-                "All" to listOf(DefaultPhase.STORAGE),
-                "Module" to listOf(DefaultPhase.BUSINESS),
+                "Star" to listOf(PropertyDefaultPhase.DECODE, PropertyDefaultPhase.BUSINESS),
+                "Static" to listOf(PropertyDefaultPhase.DECODE),
+                "All" to listOf(PropertyDefaultPhase.STORAGE),
+                "Module" to listOf(PropertyDefaultPhase.BUSINESS),
             ),
         )
         assertThat(findings).containsExactly(

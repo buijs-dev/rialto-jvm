@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Outcome
+import dev.buijs.rialto.core.api.diagnostics.Outcome
 
 /** Returns the value of an outcome the test expects to be [Outcome.Ok]; otherwise fails with the findings. */
 internal fun <T> Outcome<T>.valueOrFail(): T =

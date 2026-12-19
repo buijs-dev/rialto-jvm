@@ -13,13 +13,12 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostics
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.validation.propertiesOf
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.api.model.propertiesOf
 
 /**
  * An exported shape or projection, with the types its class gives its properties.
@@ -59,7 +58,7 @@ internal class Derived(
     /** Holds each [Derived] against the [contract] it was exported into, the base and the exported types together. */
     class Check(
         private val contract: Contract,
-        private val diagnostics: Diagnostics,
+        private val diagnostics: ExportDiagnostics,
     ) {
         fun check(derived: Derived) {
             val projection =

@@ -13,13 +13,13 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.model.Default
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.PropertyDefault
+import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
 /**
@@ -71,7 +71,11 @@ class ExportSyntaxTest : ExportTestBase() {
                         "speed" to
                             Property(
                                 type = "string",
-                                default = Default(ContractMapper.json.readTree("\"standard\""), DefaultPhase.DECODE),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("\"standard\""),
+                                        PropertyDefaultPhase.DECODE,
+                                    ),
                             ),
                         "code" to Property(type = "string", pattern = "^\\d+"),
                         "note" to Property(type = "string"),

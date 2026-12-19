@@ -1,5 +1,7 @@
 plugins {
     id("dev.buijs.conventions.gradle-plugin")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
 
 description = "Gradle plugin that validates, bundles and exports Rialto contracts"
@@ -8,12 +10,13 @@ gradlePlugin {
     plugins {
         create("rialto") {
             id = "dev.buijs.rialto"
-            implementationClass = "dev.buijs.rialto.gradle.RialtoPlugin"
+            implementationClass = "dev.buijs.rialto.gradle.api.RialtoPlugin"
         }
     }
 }
 
 dependencies {
+    implementation(project(":rialto-io"))
     implementation(project(":rialto-core"))
     implementation(project(":rialto-export"))
 

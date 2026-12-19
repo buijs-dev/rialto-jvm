@@ -16,6 +16,6 @@ package dev.buijs.rialto.annotations
 /** Sets the source path of a projection property, such as `destination.city`; without it, its own name (D2.5). */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Source(
+public annotation class Source(
     val value: String,
 )

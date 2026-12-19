@@ -8,6 +8,7 @@ import dev.buijs.rialto.annotations.MaximumOf;
 import dev.buijs.rialto.annotations.MinimumOf;
 import dev.buijs.rialto.annotations.RequiredWhen;
 import dev.buijs.rialto.annotations.ValueObject;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
 import java.time.Duration;

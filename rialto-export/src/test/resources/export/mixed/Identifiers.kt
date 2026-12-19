@@ -1,3 +1,4 @@
+
 package example.mixed
 
 import dev.buijs.rialto.annotations.Decimal

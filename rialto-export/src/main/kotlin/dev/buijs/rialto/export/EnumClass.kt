@@ -12,9 +12,9 @@
  */
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.index.TypeIndex.EnumForm
-import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
+import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.api.model.TypeDecl
 
 /** Whether this is an `enum class`, or a Java `enum`. */
 internal fun Declared.isEnumClass(): Boolean = "enum" in declaration.modifiers

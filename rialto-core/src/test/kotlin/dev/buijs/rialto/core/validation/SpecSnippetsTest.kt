@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.document.LocatedDocument
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.document.LocatedDocument
 import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest

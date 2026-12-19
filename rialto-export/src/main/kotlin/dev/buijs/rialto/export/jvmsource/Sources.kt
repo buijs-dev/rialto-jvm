@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export.jvmsource
 
-import dev.buijs.rialto.core.utilities.osMessage
+import dev.buijs.rialto.io.api.osMessage
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.CharBuffer

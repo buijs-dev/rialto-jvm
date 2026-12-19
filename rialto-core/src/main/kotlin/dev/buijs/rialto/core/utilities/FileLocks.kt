@@ -12,6 +12,7 @@
  */
 package dev.buijs.rialto.core.utilities
 
+import dev.buijs.rialto.io.api.followLinks
 import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -33,7 +34,7 @@ import kotlin.io.path.name
  * Runs on different files do not wait for each other.
  * The lock of a file is `<locks>/<sha256 of its real path>.lck`, in a directory the caller names: not next to the
  * file, so no lock file appears in a source tree, and not on the file itself, which an atomic rename replaces. The
- * lock of a contract ([RialtoLock][dev.buijs.rialto.core.sources.RialtoLock]) keeps them in the cache of Rialto.
+ * lock of a contract ([RialtoLock][dev.buijs.rialto.core.api.lock.RialtoLock]) keeps them in the cache of Rialto.
  */
 internal object FileLocks {
     private const val RETRY_MILLIS = 20L

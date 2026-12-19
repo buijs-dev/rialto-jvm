@@ -16,4 +16,4 @@ package dev.buijs.rialto.annotations
 /** Marks an identity property of the entity (D2.2); with more than one, the identity is composite. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Identity
+public annotation class Identity

@@ -3,8 +3,10 @@
 How rialto-jvm implements remote sources and the lock of a contract. What a tool must do, and why, is in the guide
 [Remote sources and the lock](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/remote-sources.md) and
 in [K4](https://github.com/buijs-dev/rialto-spec/blob/develop/spec/contract.md#k4-remote-sources); this document is
-about the code. All classes are in `rialto-core`, package `dev.buijs.rialto.core.sources`, except `FileLocks` and
-`httpFetch`, which know nothing of Rialto and are in `dev.buijs.rialto.core.utilities`.
+about the code. The classes are in `rialto-core`: what other modules use in package `dev.buijs.rialto.core.api.sources`
+(`RemoteSources`, `RemoteAccess`, `RemoteMode`, `RemoteChange`) and `dev.buijs.rialto.core.api.lock` (`RialtoLock`), the
+rest in `dev.buijs.rialto.core.sources.remote`; `FileLocks` and `httpFetch` know nothing of Rialto and are in
+`dev.buijs.rialto.core.utilities`.
 
 ## Overview
 
@@ -18,7 +20,7 @@ about the code. All classes are in `rialto-core`, package `dev.buijs.rialto.core
 | `FileLocks` (`core.utilities`) | Exclusive locks on a file, across threads and processes, with the lock files in a directory the caller names |
 | `RialtoCache` | The cache directory: documents by hash under `sha256/` with the name `nameOf(url)`, file locks under `locks/`; a blank `rialto.cache` or `RIALTO_CACHE` counts as not set |
 | `httpFetch` (`core.utilities`) | The default of `RemoteAccess.fetch`: a GET over HTTP, 200 or an exception, within `FetchLimits`: 2 minutes for the whole fetch, body included, and a body of 64 MiB at most |
-| `SourceChange` | One changed pin, as `rialto sources update` and `rialtoSourcesUpdate` report it |
+| `RemoteChange` | One changed pin, as `rialto sources update` and `rialtoSourcesUpdate` report it |
 
 ### Modes
 
@@ -160,6 +162,6 @@ contract as a whole.
 | `RemoteSourcesTest` | The three modes, S003/S004/S005, one fetch for a URL that two sources share, no lock after an error outside the sources, dropping unused entries, unreadable and unwritable locks, two contracts in one directory, two roots with one lock name, concurrent runs and conflicts, the cache directory |
 | `RialtoCacheTest` | The cache directory, storing and finding a document by hash, and `nameOf` keeping names inside their directory |
 | `HttpFetchTest` | `httpFetch` against a server on the loopback interface: a 200, a redirect, another status, a body over the limit, and a server that keeps sending past the time limit |
-| `IncludeTest`, `RialtoPluginTest` | The lock as an input of a build (`ContractFiles.inputs`) |
+| `ContractFilesTest`, `RialtoPluginTest` | The lock as an input of a build (`ContractFiles.inputs`) |
 | `CommandsTest` | `rialto sources update` and `--offline` on the command line |
 | `ContractValidatorTest` | The test contracts of the specification, including `invalid/lock-directory/` and `invalid/lock-other-contract/` |

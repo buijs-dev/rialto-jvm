@@ -14,6 +14,7 @@
 package dev.buijs.rialto.core.document
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import dev.buijs.rialto.core.api.document.LocatedDocument
 import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.schema.CoreSchema
 import tools.jackson.core.json.JsonFactory
@@ -29,12 +30,12 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature
 import tools.jackson.module.kotlin.kotlinModule
 
 /**
- * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.Contract] model, in one place.
+ * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.api.model.Contract] model, in one place.
  *
  * Every reader and writer in this package uses these, so a contract reads the same everywhere: in the validator, the
  * bundle and the lock of a contract.
  */
-object ContractMapper {
+internal object ContractMapper {
     /**
      * The factory for plain JSON as the specification defines it: no comments, trailing commas or single quotes.
      *
@@ -61,7 +62,7 @@ object ContractMapper {
      * `0o14` is 12.
      *
      * YAML 1.1 reads `yes` as true and `0444` as an octal number, which would change what an author wrote. Strings that
-     * would read back as something else are written in quotes ([CoreQuoting]).
+     * would read back as something else are written in quotes ([YamlQuoting]).
      */
     val yamlFactory: YAMLFactory =
         YAMLFactory
@@ -71,7 +72,7 @@ object ContractMapper {
             .disable(YAMLWriteFeature.WRITE_DOC_START_MARKER)
             .enable(YAMLWriteFeature.MINIMIZE_QUOTES)
             .enable(YAMLWriteFeature.ALWAYS_QUOTE_NUMBERS_AS_STRINGS)
-            .stringQuotingChecker(CoreQuoting())
+            .stringQuotingChecker(YamlQuoting())
             .build()
 
     /** The mapper that reads trees into the model; unknown keys (extensions) are left out of the model. */

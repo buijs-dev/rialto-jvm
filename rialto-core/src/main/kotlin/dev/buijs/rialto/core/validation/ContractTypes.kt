@@ -13,21 +13,10 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.model.TypeExpression
-
-/**
- * Returns the properties of the type or shape [name] as validation resolves them.
- *
- * An entity or value object has its own properties. A projection has, for each path, the property the path ends at,
- * nullable when any property on the path is. A shape has those of the type it shapes, and a union the identity
- * properties its entity variants share. An enum has none, and neither has a union of value objects: that is known,
- * so the result is an empty map. The result is null when it cannot be told: for an unknown name, or for sources that
- * go round in a circle. A generator, or the export from code (C8.1), uses this to see a type as the checks see it.
- */
-fun Contract.propertiesOf(name: String): Map<String, Property>? = ContractTypes(this).propertiesOf(name)
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.api.model.TypeExpression
 
 /**
  * Looks up the properties of types and shapes, and resolves property paths.

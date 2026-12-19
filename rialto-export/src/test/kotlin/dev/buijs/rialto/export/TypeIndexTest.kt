@@ -12,14 +12,13 @@
  */
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.index.TypeIndex
-import dev.buijs.rialto.core.index.TypeIndex.EnumForm
-import dev.buijs.rialto.core.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
+import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
-import kotlin.io.path.readText
 
 /** Tests the type index: the class of each exported type and shape, and the constant of each enum member. */
 class TypeIndexTest : ExportTestBase() {

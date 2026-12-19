@@ -3,7 +3,12 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("dev.buijs.conventions.library")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
+
+// The annotations are what users write in their code: they keep their package, without api.
+rialtoApi { outsideApi.add("dev/buijs/rialto/annotations/") }
 
 description = "Annotations from which Rialto exports a contract (code-first authoring)"
 

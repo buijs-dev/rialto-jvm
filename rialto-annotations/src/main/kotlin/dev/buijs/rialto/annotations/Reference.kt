@@ -21,4 +21,4 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Reference
+public annotation class Reference

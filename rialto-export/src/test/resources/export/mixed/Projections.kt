@@ -1,7 +1,8 @@
+
 package example.mixed
 
-import dev.buijs.rialto.annotations.Source
 import dev.buijs.rialto.annotations.Projection
+import dev.buijs.rialto.annotations.Source
 
 // Kotlin projections of the Java entity of Thing.java.
 

@@ -14,12 +14,12 @@
 package dev.buijs.rialto.annotations
 
 /** The `phase` of a [Default]: when the default applies (D3.1). */
-enum class Phase { DECODE, BUSINESS, STORAGE }
+public enum class Phase { DECODE, BUSINESS, STORAGE }
 
 /** `default`: a default with its [phase]; [value] is JSON text, such as `"\"standard\""` or `"3"`. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Default(
+public annotation class Default(
     val value: String,
     val phase: Phase,
 )

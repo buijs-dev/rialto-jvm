@@ -13,12 +13,13 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.ContractInfo
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.Shape
+import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.api.model.propertiesOf
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
@@ -76,7 +77,7 @@ class ContractTypesTest {
         ContractTypes(
             Contract(
                 rialto = "1.0.0",
-                info = Info("orders", "1.0.0"),
+                info = ContractInfo("orders", "1.0.0"),
                 types = types,
                 shapes = mapOf("CreateOrder" to Shape("Order"), "Lost" to Shape("Nope")),
             ),
@@ -85,7 +86,7 @@ class ContractTypesTest {
     @Test
     fun `a contract tells the properties of a type or shape as the checks resolve them`() {
         // given
-        val contract = Contract(rialto = "1.0.0", info = Info("orders", "1.0.0"), types = types)
+        val contract = Contract(rialto = "1.0.0", info = ContractInfo("orders", "1.0.0"), types = types)
 
         // expect
         assertThat(contract.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
@@ -111,8 +112,14 @@ class ContractTypesTest {
 
         // when
         val shared = lookup.propertiesOf("Party")
-        val sharedWithGuest = ContractTypes(Contract("1.0.0", Info("o", "1"), types = withGuest)).propertiesOf("Party")
-        val sharedWithKeyless = ContractTypes(Contract("1.0.0", Info("o", "1"), types = keyless)).propertiesOf("Party")
+        val sharedWithGuest =
+            ContractTypes(
+                Contract("1.0.0", ContractInfo("o", "1"), types = withGuest),
+            ).propertiesOf("Party")
+        val sharedWithKeyless =
+            ContractTypes(
+                Contract("1.0.0", ContractInfo("o", "1"), types = keyless),
+            ).propertiesOf("Party")
 
         // then
         assertThat(shared!!.keys).containsExactly("id")
@@ -151,7 +158,7 @@ class ContractTypesTest {
             )
 
         // when
-        val lookup = ContractTypes(Contract("1.0.0", Info("o", "1"), types = back))
+        val lookup = ContractTypes(Contract("1.0.0", ContractInfo("o", "1"), types = back))
 
         // then
         assertThat(lookup.propertiesOf("NodeView"))
@@ -170,7 +177,7 @@ class ContractTypesTest {
             )
 
         // when
-        val lookup = ContractTypes(Contract("1.0.0", Info("o", "1"), types = circle))
+        val lookup = ContractTypes(Contract("1.0.0", ContractInfo("o", "1"), types = circle))
 
         // then
         assertThat(lookup.propertiesOf("NodeView")).containsOnlyKeys("id")

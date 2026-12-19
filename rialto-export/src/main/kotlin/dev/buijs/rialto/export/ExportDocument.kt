@@ -13,9 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.LocatedDocument
-import dev.buijs.rialto.core.files.ContractWriter
-import dev.buijs.rialto.core.model.Contract
+import dev.buijs.rialto.core.api.ContractWriter
+import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.export.ExportDocument.place
 import tools.jackson.databind.node.ObjectNode
 
 /**

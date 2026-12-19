@@ -22,6 +22,6 @@ import kotlin.reflect.KClass
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Projection(
+public annotation class Projection(
     val source: KClass<*>,
 )

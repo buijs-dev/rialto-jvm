@@ -13,19 +13,18 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.conformance.Conformance
-import dev.buijs.rialto.core.diagnostics.Diagnostic
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.files.ContractFiles
-import dev.buijs.rialto.core.sources.RemoteAccess
-import dev.buijs.rialto.core.sources.RemoteMode
-import dev.buijs.rialto.core.sources.RemoteSources
-import dev.buijs.rialto.core.sources.SourceChange
-import dev.buijs.rialto.core.utilities.osMessage
-import dev.buijs.rialto.core.validation.ContractValidator
-import dev.buijs.rialto.core.validation.ValidContract
+import dev.buijs.rialto.core.api.ContractFiles
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.ValidContract
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.sources.RemoteAccess
+import dev.buijs.rialto.core.api.sources.RemoteChange
+import dev.buijs.rialto.core.api.sources.RemoteMode
+import dev.buijs.rialto.core.api.sources.RemoteSources
+import dev.buijs.rialto.io.api.osMessage
+import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
 import java.io.PrintStream
@@ -64,6 +63,9 @@ private const val FORMAT = "--format"
 private const val OUTPUT = "--output"
 private const val NO_VALIDATE = "--no-validate"
 
+/** Writes the JSON of `--format json`. */
+private val JSON = JsonMapper()
+
 /** The fields of the output of `rialto validate --format json`, in the form of the specification. */
 private object JsonFields {
     const val VALID = "valid"
@@ -95,7 +97,7 @@ private object JsonFields {
  * An exception no command expects is a bug in the tool. It is reported as such, with its stack trace and its own
  * exit code, so a script never takes it for a contract with errors.
  */
-fun run(
+internal fun run(
     args: List<String>,
     stdout: PrintStream,
     stderr: PrintStream,
@@ -225,7 +227,7 @@ private fun printJson(
     results: List<Validated>,
     stdout: PrintStream,
 ) {
-    val root = ContractMapper.json.createObjectNode()
+    val root = JSON.createObjectNode()
     // `valid` first, as in the specification's form, so a reader sees the outcome before the details.
     root.put(JsonFields.VALID, results.all { it.valid })
     val contracts = root.putArray(JsonFields.CONTRACTS)
@@ -252,11 +254,11 @@ private fun printJson(
         }
     }
 
-    stdout.println(ContractMapper.json.writerWithDefaultPrettyPrinter().writeValueAsString(root))
+    stdout.println(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(root))
 }
 
 private fun json(diagnostic: Diagnostic): ObjectNode {
-    val node = ContractMapper.json.createObjectNode()
+    val node = JSON.createObjectNode()
     node.put(JsonFields.SEVERITY, diagnostic.severity.label)
     node.put(JsonFields.CODE, diagnostic.id)
     node.put(JsonFields.REQUIREMENT, diagnostic.requirement)
@@ -334,7 +336,7 @@ private fun sources(
         is Outcome.Ok -> {
             outcome.value.forEach { stdout.println(it) }
 
-            stdout.println(SourceChange.summary(outcome.value, contract))
+            stdout.println(RemoteChange.summary(outcome.value, contract))
             0
         }
     }

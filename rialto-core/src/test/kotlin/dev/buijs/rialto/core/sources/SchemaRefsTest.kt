@@ -13,9 +13,10 @@
 
 package dev.buijs.rialto.core.sources
 
+import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.api.model.SourceKind
+import dev.buijs.rialto.core.api.sources.SchemaDialect
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.document.LocatedDocument
-import dev.buijs.rialto.core.model.SourceKind
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.node.ObjectNode

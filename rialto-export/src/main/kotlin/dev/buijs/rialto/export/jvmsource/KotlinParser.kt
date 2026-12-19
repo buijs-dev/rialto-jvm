@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.export.jvmsource
 
+import dev.buijs.rialto.export.jvmsource.KotlinParser.Companion.CONTINUES_AFTER
 import java.nio.file.Path
 
 /**

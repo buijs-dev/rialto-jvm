@@ -1,0 +1,77 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.core.profiles.format
+
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.validation.Pointer
+
+/**
+ * Returns the references of the `views` section.
+ *
+ * These are the operations a view loads, submits, edits, offers options, runs actions and lists with, the views it
+ * links, opens and shows as tabs, and the events that refresh it. The context of a slot is a type expression, checked
+ * by [FormatTypeExpressionChecks].
+ */
+internal fun Contract.viewReferences(): List<Reference> =
+    collectReferences {
+        views.forEach { (name, view) ->
+            val at = Pointer.of(ContractKeys.VIEWS, name)
+            operation(view.load, at / ContractKeys.LOAD)
+            operation(view.submit, at / ContractKeys.SUBMIT)
+
+            view.fields.forEach { (field, declaration) ->
+                val fieldAt = at / ContractKeys.FIELDS / field
+                operation(declaration.edit, fieldAt / ContractKeys.EDIT)
+                view(declaration.link, fieldAt / ContractKeys.LINK)
+                operation(declaration.options?.operation, fieldAt / ContractKeys.OPTIONS / ContractKeys.OPERATION)
+            }
+
+            view.actions.forEach { (action, declaration) ->
+                operation(declaration.operation, at / ContractKeys.ACTIONS / action / ContractKeys.OPERATION)
+            }
+
+            each(ReferenceKind.VIEW, view.tabs, at / ContractKeys.TABS)
+
+            val list = view.list
+            operation(list?.operation, at / ContractKeys.LIST / ContractKeys.OPERATION)
+            view(list?.open, at / ContractKeys.LIST / ContractKeys.OPEN)
+            list?.actions?.forEach { (action, declaration) ->
+                operation(
+                    declaration.operation,
+                    at / ContractKeys.LIST / ContractKeys.ACTIONS / action / ContractKeys.OPERATION,
+                )
+            }
+
+            each(ReferenceKind.EVENT, view.refreshOn, at / ContractKeys.REFRESH_ON)
+        }
+    }
+
+/**
+ * Returns the references of the `navigation` section.
+ *
+ * These are the home view, and the view and badge operation of each menu entry.
+ */
+internal fun Contract.navigationReferences(): List<Reference> =
+    collectReferences {
+        val navigation = navigation ?: return@collectReferences
+        view(navigation.home, Pointer.of(ContractKeys.NAVIGATION, ContractKeys.HOME))
+        navigation.menus.forEach { (menu, entries) ->
+            entries.forEachIndexed { index, entry ->
+                val at = Pointer.of(ContractKeys.NAVIGATION, menu, index)
+                view(entry.view, at / ContractKeys.VIEW)
+                operation(entry.badge, at / ContractKeys.BADGE)
+            }
+        }
+    }

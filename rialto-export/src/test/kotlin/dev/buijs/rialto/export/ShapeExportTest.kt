@@ -13,15 +13,14 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Role
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.ShapeProperty
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.api.model.ContractInfo
+import dev.buijs.rialto.core.api.model.Property
+import dev.buijs.rialto.core.api.model.Shape
+import dev.buijs.rialto.core.api.model.ShapeProperty
+import dev.buijs.rialto.core.api.model.ShapeRole
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
@@ -60,20 +59,21 @@ class ShapeExportTest : ExportTestBase() {
                         description = "A note as typed in.",
                         properties =
                             mapOf(
-                                "id" to ShapeProperty(role = Role.APPLICATION, provider = "newNoteId"),
+                                "id" to ShapeProperty(role = ShapeRole.APPLICATION, provider = "newNoteId"),
                                 "text" to
                                     ShapeProperty(
-                                        role = Role.CALLER,
+                                        role = ShapeRole.CALLER,
                                         minLength = 1,
                                         maxLength = 80,
                                         pattern = "^[a-z]+$",
                                         format = "hostname",
                                     ),
-                                "tags" to ShapeProperty(role = Role.CALLER, maxItems = 5, uniqueItems = true),
-                                "score" to ShapeProperty(role = Role.DERIVED, maximum = BigDecimal("9")),
+                                "tags" to ShapeProperty(role = ShapeRole.CALLER, maxItems = 5, uniqueItems = true),
+                                "score" to ShapeProperty(role = ShapeRole.DERIVED, maximum = BigDecimal("9")),
                             ),
                     ),
-                "NoteView" to Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = Role.CALLER))),
+                "NoteView" to
+                    Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = ShapeRole.CALLER))),
             ),
         )
     }
@@ -170,7 +170,7 @@ class ShapeExportTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types =
                     mapOf(
                         "Note" to
@@ -190,7 +190,7 @@ class ShapeExportTest : ExportTestBase() {
 
         // then
         assertThat(outcome.valueOrFail().shapes["NoteView"]).isEqualTo(
-            Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = Role.CALLER))),
+            Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = ShapeRole.CALLER))),
         )
     }
 

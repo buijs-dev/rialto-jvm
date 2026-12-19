@@ -39,18 +39,18 @@ profiles.
 - Fragments and migrations without a version are read in code point order, as the specification says.
 - A `rest` binding must name an OpenAPI operation, `<source>#/paths/<path>/<method>`: one that resolves to a path item
   or to an element inside an operation is `RIALTO-S002`.
-- `ExternalRef`, `RestOperation`, `Sources.table` and `Sources.element` are public: a generator looks up a reference
+- `SourceRef`, `OpenApiOperation`, `Sources.table` and `Sources.element` are public: a generator looks up a reference
   of a valid contract the way validation resolved it. `Contract.propertiesOf(name)` gives the properties of a type or
   shape as the checks resolve them: of a projection the property each path ends at, nullable when a property on its
   path is, and of a shape those of its source. An enum and a union of value objects have none, which is an empty
   map; null says that it cannot be told, for an unknown name or sources that go round in a circle.
-- `ExternalSchema` is public: a generator reads a schema of a source the way the mapping checks read it (M2.8), with
+- `Schema` is public: a generator reads a schema of a source the way the mapping checks read it (M2.8), with
   its `allOf`, `$ref`s and nullable references together, the declarations of a property merged and the keywords next
   to a `$ref` per `SchemaDialect`.
-- `ExternalSchema` reads `{nullable: true, allOf: [<one schema>]}`, the way OpenAPI 3.0 writes a reference that admits
+- `Schema` reads `{nullable: true, allOf: [<one schema>]}`, the way OpenAPI 3.0 writes a reference that admits
   null, as the form of a nullable reference (M2.8): the whole admits null, and the one schema applies to a value that
   is not null. It admitted no null before, when that schema has a type.
-- The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.index.TypeIndex` in `rialto-core`: its model, where
+- The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.api.index.TypeIndex` in `rialto-core`: its model, where
   it is (`of`), how `rialto-export` writes it and how a generator reads it (`read`), in one place.
 - Each finding is a `Diagnostic` with a standard code (`RIALTO-K…`, `RIALTO-S…`), the requirement it enforces, a
   message, an optional hint and a location: file, line, column and JSON Pointer. The codes are the specification's. See
@@ -186,12 +186,20 @@ profiles.
   is an error (`RIALTO-K010`), never an empty lock. When no file lock can be created in the cache, the lock is not changed.
 - A migration or cached document that cannot be read, and a cache that cannot store a fetched source, are findings
   (`RIALTO-S001`, `RIALTO-S003`); an unreadable cached copy is fetched again.
-- `Path.writeAtomically(bytes)` (`dev.buijs.rialto.core.utilities`) replaces a file so that a reader sees the old
+- `Path.writeAtomically(bytes)` (`dev.buijs.rialto.io.api`, in `rialto-io`) replaces a file so that a reader sees the old
   content or the new, never a part; the contract, its lock, the cache and the type index of an export are written so.
 
 **Model**
 
 - `Contract` and its sections mirror the document one to one, including the top-level `x-…` extension keys.
+- The public API of every module is in its `api` package, and only what other modules or a generator use is public:
+  `dev.buijs.rialto.core.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`) with `model`, `sources`,
+  `diagnostics`, `document`, `capabilities`, `lock` and `index`; `dev.buijs.rialto.export.api` (`ContractExporter`);
+  `dev.buijs.rialto.gradle.api` (the plugin, its extension and its tasks); `dev.buijs.rialto.io.api`. The types of the
+  model are named after their section, so that what belongs together groups by name: `ContractInfo`, `Auth*`,
+  `Property*`, `Shape*`, `ErrorFieldWire`, `Event*`, `Mapping*`, `Operation*` and `OperationList*`, `Storage*`, `View*`.
+- Every library declares its visibility (explicit API mode) and has its public API in a dump (`api/<module>.api`) that
+  the build checks, so a change of the API is never by accident.
 - `ContractWriter` writes a model back to YAML. Reading that YAML gives the same model. It also gives the document
   of a model and writes a document as it is, for code that changes a contract it read and keeps what the model does
   not hold: `ContractValidator.readModel` returns the model with the document it was mapped from.
@@ -213,10 +221,6 @@ profiles.
   `missing.yaml: No such file or directory`.
 - An interrupted `rialto conformance` stops the commands it started, and what they started, before it ends. A
   program given as a relative path with `\`, as on Windows, is made absolute too, and a timeout must be positive.
-
-**Conformance** (`rialto-core`)
-
-- `Conformance.run(spec, command)` is the conformance runner as a library: one `ConformanceResult` per test contract.
 
 **Export from annotated code** (`rialto-annotations`, `rialto-export`)
 

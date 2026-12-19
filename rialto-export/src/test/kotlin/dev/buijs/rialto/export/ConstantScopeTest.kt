@@ -14,8 +14,8 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.annotations.Entity
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.io.StringWriter

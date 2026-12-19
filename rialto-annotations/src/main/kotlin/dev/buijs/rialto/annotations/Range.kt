@@ -22,7 +22,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Range(
+public annotation class Range(
     val minimum: String = "",
     val maximum: String = "",
     val exclusiveMinimum: String = "",

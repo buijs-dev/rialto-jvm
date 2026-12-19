@@ -20,7 +20,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Items(
+public annotation class Items(
     val minItems: Int = -1,
     val maxItems: Int = -1,
     val uniqueItems: Boolean = false,

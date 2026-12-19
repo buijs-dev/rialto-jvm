@@ -26,7 +26,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class ValueObject(
+public annotation class ValueObject(
     val invariant: String = "",
     val wraps: Boolean = false,
 )

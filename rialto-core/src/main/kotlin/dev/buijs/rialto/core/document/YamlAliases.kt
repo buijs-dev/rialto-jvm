@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.document
 
+import dev.buijs.rialto.core.api.document.Position
 import org.snakeyaml.engine.v2.api.lowlevel.Parse
 import org.snakeyaml.engine.v2.events.AliasEvent
 import org.snakeyaml.engine.v2.events.NodeEvent

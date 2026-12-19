@@ -13,13 +13,15 @@
 
 package dev.buijs.rialto.core.document
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.ContractValidator
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.api.document.Position
 import dev.buijs.rialto.core.diagnostics.Diagnostics
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.core.validation.ContractValidator
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic

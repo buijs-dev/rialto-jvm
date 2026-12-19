@@ -18,12 +18,12 @@ import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SchemaRegistryConfig
 import com.networknt.schema.SpecificationVersion
 import com.networknt.schema.path.PathType
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
-import dev.buijs.rialto.core.diagnostics.Severity
+import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.api.diagnostics.Diagnostic
+import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.document.LocatedDocument
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.document.LocatedDocument
-import dev.buijs.rialto.core.model.Keys
+import dev.buijs.rialto.core.model.ContractKeys
 import tools.jackson.databind.JsonNode
 import com.networknt.schema.Error as SchemaError
 
@@ -70,7 +70,7 @@ internal object ContractSchema {
     /** The schema of the root's `include` (K5.2), which the bundled form drops. */
     val include: Schema by lazy {
         val include =
-            tree.path("properties").path(Keys.INCLUDE).asObject().deepCopy().apply {
+            tree.path("properties").path(ContractKeys.INCLUDE).asObject().deepCopy().apply {
                 put($$"$schema", tree.path($$"$schema").asString())
             }
 
@@ -97,14 +97,14 @@ internal object ContractSchema {
      * only `RIALTO-K003`.
      */
     fun checkContract(document: LocatedDocument): List<Diagnostic> {
-        val version = document.root.path(Keys.RIALTO).asString("")
+        val version = document.root.path(ContractKeys.RIALTO).asString("")
         if (version != VERSION) {
             return listOf(
                 Diagnostic(
                     severity = Severity.ERROR,
                     code = Code.UNSUPPORTED_VERSION,
                     message = "Contract format '$version' is not supported",
-                    location = document.locate("/${Keys.RIALTO}"),
+                    location = document.locate("/${ContractKeys.RIALTO}"),
                     hint = "This tool reads format $VERSION",
                 ),
             )
@@ -139,7 +139,7 @@ internal object ContractSchema {
             findings
                 .filter { it.schemaLocation.toString().endsWith(TYPE_KINDS) }
                 .mapNotNull { summary ->
-                    val kind = node.at(summary.instanceLocation.toString()).path(Keys.KIND).asString("")
+                    val kind = node.at(summary.instanceLocation.toString()).path(ContractKeys.KIND).asString("")
                     val index = kinds.indexOf(kind).takeIf { it >= 0 } ?: return@mapNotNull null
                     summary to "${summary.evaluationPath}/$index/"
                 }

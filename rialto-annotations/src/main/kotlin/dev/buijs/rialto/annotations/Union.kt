@@ -20,6 +20,6 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Union(
+public annotation class Union(
     val discriminator: String,
 )

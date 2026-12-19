@@ -20,7 +20,7 @@ package dev.buijs.rialto.annotations
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class AbsentWhen(
+public annotation class AbsentWhen(
     val property: String,
     vararg val members: String,
 )

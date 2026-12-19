@@ -23,7 +23,7 @@ import kotlin.reflect.KClass
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Shape(
+public annotation class Shape(
     val source: KClass<*>,
     val partial: Boolean = false,
 )

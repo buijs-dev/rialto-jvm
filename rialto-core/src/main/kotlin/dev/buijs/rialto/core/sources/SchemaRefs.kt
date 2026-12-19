@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.sources
 
-import dev.buijs.rialto.core.document.LocatedDocument
+import dev.buijs.rialto.core.api.document.LocatedDocument
 import dev.buijs.rialto.core.utilities.JsonPointer
 import tools.jackson.databind.JsonNode
 
@@ -30,7 +30,7 @@ import tools.jackson.databind.JsonNode
  * schemas elsewhere. Data in a schema, such as a `default` or an `example`, is no schema: a `$ref` in it is not
  * followed.
  */
-object SchemaRefs {
+internal object SchemaRefs {
     const val REF = $$"$ref"
     private const val ID = $$"$id"
     private val DYNAMIC = setOf($$"$dynamicRef", $$"$recursiveRef")
