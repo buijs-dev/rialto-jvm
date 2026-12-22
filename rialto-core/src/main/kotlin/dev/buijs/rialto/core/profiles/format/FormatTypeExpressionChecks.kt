@@ -23,11 +23,10 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * A type expression in the contract and where it stands.
+ * A type expression in the contract and its location.
  *
- * The scalar a value type [wraps] is only checked for its form; every other expression is also checked for its named
- * types, its map key and its use of `binary`. [property] is the property whose type it is, or null when it is not
- * the type of a property.
+ * @property wraps whether this is the scalar that a value type wraps, of which only the form is checked
+ * @property property the property that has this type, or null when the expression is not the type of a property
  */
 internal data class FormatTypeUse(
     val text: String,
@@ -39,8 +38,8 @@ internal data class FormatTypeUse(
 /**
  * Returns the type expressions of the `types` section.
  *
- * These are the scalar each value type wraps and the type of each declared property. A projection has no type
- * expressions of its own: it lists property paths.
+ * These are the scalar that each value type wraps and the type of each declared property. A projection has no type
+ * expressions, because it lists property paths.
  */
 internal fun Contract.typeExpressions(): List<FormatTypeUse> =
     buildList {
@@ -59,7 +58,7 @@ internal fun Contract.typeExpressions(): List<FormatTypeUse> =
         }
     }
 
-/** Returns the type expressions of the `views` section: the context of each slot. */
+/** Returns the type expressions of the `views` section, which are the contexts of the slots. */
 internal fun Contract.slotExpressions(): List<FormatTypeUse> =
     buildList {
         views.forEach { (name, view) ->
@@ -73,10 +72,14 @@ internal fun Contract.slotExpressions(): List<FormatTypeUse> =
 /**
  * Checks each type expression of the contract.
  *
- * Its form must parse (K2.12, `RIALTO-K006`), which the JSON Schema leaves to the tool (K1.7). The named types it uses
- * must exist (K1.2, through [references]), and a map key that is a named type must be an enum (`RIALTO-K006`). A
- * `binary` may not be an element of a collection or a map value, and a `binary` property declares `maxSize` (K2.11,
- * `RIALTO-P021`).
+ * The JSON Schema leaves these rules to the tool (K1.7):
+ * - the expression can be parsed (K2.12, `RIALTO-K006`)
+ * - the named types in it exist (K1.2, `RIALTO-K004`)
+ * - a map key that is a named type is an enum (K2.12, `RIALTO-K006`)
+ * - a `binary` is not an element of a collection or a map value (K2.11, `RIALTO-P021`)
+ * - a `binary` property declares `maxSize` (K2.11, `RIALTO-P021`)
+ *
+ * Only the first rule applies to the scalar that a value type wraps.
  */
 internal class FormatTypeExpressionChecks(
     private val context: CheckContext,
@@ -150,7 +153,7 @@ internal class FormatTypeExpressionChecks(
     }
 
     private companion object {
-        /** The built-in `binary`, which K2.11 keeps out of collections. */
+        /** The built-in type `binary`, which is not allowed inside collections (K2.11). */
         val BINARY = TypeExpression.Scalar(TypeExpression.Scalar.BINARY)
     }
 }

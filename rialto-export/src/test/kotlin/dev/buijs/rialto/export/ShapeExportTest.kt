@@ -24,7 +24,11 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
-/** Tests the export of shapes and projections: their source, what they take from it, and their properties' roles. */
+/**
+ * Tests the export of shapes and projections, with their sources and the roles of their properties.
+ *
+ * It also covers what they take from their source.
+ */
 class ShapeExportTest : ExportTestBase() {
     @Test
     fun `a shape takes its roles and narrower constraints from its parameters`() {
@@ -195,7 +199,7 @@ class ShapeExportTest : ExportTestBase() {
     }
 
     private companion object {
-        /** Shapes and projections whose classes differ from their source; verified with Kotlin 2.4.21. */
+        /** Shapes and projections whose classes differ from their source. The code compiles with Kotlin 2.4.21. */
         val DERIVED =
             """
             @Entity
@@ -240,7 +244,11 @@ class ShapeExportTest : ExportTestBase() {
             )
             """
 
-        /** Two projections of one name in two packages, the second with other properties; Kotlin 2.4.21. */
+        /**
+         * Two projections with the same name in two packages, where the second has other properties.
+         *
+         * The code compiles with Kotlin 2.4.21.
+         */
         val TWO_VIEWS =
             mapOf(
                 "Billing.kt" to
@@ -253,8 +261,9 @@ class ShapeExportTest : ExportTestBase() {
             )
 
         /**
-         * Two projections whose sources form a circle, and a projection and a shape that lead into it; verified with
-         * Kotlin 2.4.21.
+         * Two projections whose sources form a circle.
+         *
+         * Another projection and a shape lead into that circle. The code compiles with Kotlin 2.4.21.
          */
         val CIRCLE =
             """
@@ -271,7 +280,7 @@ class ShapeExportTest : ExportTestBase() {
             data class NewCycle(val x: Int)
             """
 
-        /** Projections and shapes of a union of values and of an enum, neither of which has a property to take. */
+        /** Projections and shapes of a union of values and of an enum. Neither source has properties to take. */
         val NO_PROPERTIES =
             """
             @Union("kind")

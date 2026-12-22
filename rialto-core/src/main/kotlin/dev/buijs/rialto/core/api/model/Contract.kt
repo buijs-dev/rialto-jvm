@@ -19,16 +19,21 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import dev.buijs.rialto.core.model.ContractValues
 
 /**
- * A Rialto contract (contract format 1.0.0), mirroring the document one to one.
+ * A Rialto contract as it is written in the document (contract format 1.0.0).
  *
- * The meaning of each section is defined by the profile that owns it. The contract describes one service or application
- * once, independent of language and framework: its data ([types], [shapes]), how that data travels over REST and events
- * ([operations], [events]) and how it is stored ([storage]) and shown ([views]). Validation produces this model;
- * checks, `diff` and generators read it. It holds no logic of its own and no rules: those live in the checks, so the
- * model stays a plain picture of the file.
+ * **Content.** A contract describes one service or application once, independent of language and framework. The profile
+ * that owns a section defines its meaning. The main sections describe:
  *
- * Each property is one top-level section of the document, named as in the file. A section that is absent is
- * empty here, never null, except for the sections that are a single object.
+ * - the data ([types] and [shapes])
+ * - how that data travels over REST and events ([operations] and [events])
+ * - how the data is stored ([storage])
+ * - how the data is shown ([views])
+ *
+ * **Use.** Validation produces this model, and the checks, `diff` and generators read it. The rules are in the checks,
+ * so that the model only represents the document.
+ *
+ * **Sections.** Each property is one top-level section, named as in the document. An absent section is empty, or null
+ * when the section is a single object.
  */
 public data class Contract(
     val rialto: String,
@@ -48,19 +53,31 @@ public data class Contract(
     /** The menu of the application (U5.9). */
     val navigation: Navigation? = null,
 
-    /** Top-level extension keys (`x-<generator>-<name>`, K1.8), kept so a written contract still carries them. */
+    /**
+     * The top-level extension keys, written `x-<generator>-<name>` (K1.8).
+     *
+     * They are kept so that they are not lost when the contract is written again.
+     */
     @param:JsonAnySetter
     @get:JsonAnyGetter
     val extensions: Map<String, Any?> = emptyMap(),
 )
 
-/** The name of what the contract describes, and the version of the contract itself (not of the format). */
+/**
+ * The name of what the contract describes, and the version of the contract.
+ *
+ * @property version the version of the contract itself, not of the contract format
+ */
 public data class ContractInfo(
     val name: String,
     val version: String,
 )
 
-/** The kind of a source; [label] is the `kind` as written in the contract. */
+/**
+ * The kind of a source.
+ *
+ * @property label the `kind` as written in the contract
+ */
 public enum class SourceKind(
     public val label: String,
 ) {
@@ -86,12 +103,16 @@ public enum class SourceStatus {
 }
 
 /**
- * An entry under `sources`: an OpenAPI, AsyncAPI, JSON Schema or SQL document the contract points into.
+ * A document that the contract refers to, declared under `sources`.
  *
- * The contract never repeats what such a document already defines. [path] is relative to the contract, an `https` URL
- * (K4), or for SQL a glob over migrations (K1.9); [Sources][dev.buijs.rialto.core.api.sources.Sources] loads it.
- * [version] and [status] apply to API sources, which a contract can list in several versions, and to JSON Schema
- * documents; [dialect] applies to SQL.
+ * It is an OpenAPI, AsyncAPI, JSON Schema or SQL document. The contract never repeats what such a document already
+ * defines. [Sources][dev.buijs.rialto.core.api.sources.Sources] loads the document.
+ *
+ * @property path a path relative to the contract, an `https` URL (K4), or for SQL a glob over migrations (K1.9)
+ * @property dialect the SQL dialect, only for an SQL source
+ * @property version the version of the document, for every kind except SQL. A contract can list several versions of an
+ *   API.
+ * @property status whether this version is current or deprecated, for every kind except SQL
  */
 public data class Source(
     val kind: SourceKind,

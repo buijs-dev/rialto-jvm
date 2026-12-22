@@ -16,7 +16,11 @@ package dev.buijs.rialto.core.api.diagnostics
 import dev.buijs.rialto.io.api.relativePath
 import java.nio.file.Path
 
-/** The severity of a finding: an [ERROR] fails the run; a [WARNING] is reported, but the contract stays valid. */
+/**
+ * The severity of a finding.
+ *
+ * An [ERROR] fails the run. A [WARNING] is reported, but the contract stays valid.
+ */
 public enum class Severity(
     /** The name as reported, in text and in `--format json`. */
     public val label: String,
@@ -29,10 +33,13 @@ public enum class Severity(
 public fun Iterable<Diagnostic>.hasErrors(): Boolean = any { it.severity == Severity.ERROR }
 
 /**
- * Where a finding was made: a file, a position in it when known, and a JSON Pointer.
+ * The place that a finding is about, as a file, a position and a JSON Pointer.
  *
- * The position is for a person (`file:line:column`), the pointer for tools, which read it from `--format json`. The
- * text form names the file by its name only, or with [toString] by a path relative to a base.
+ * The line and column are for people, and are null when the position is not known. The pointer is for tools, which read
+ * it from `--format json`.
+ *
+ * The text form is `<file>:<line>:<column> #<pointer>`. It shows only the name of the file, unless [toString] gets a
+ * base directory for a relative path.
  */
 public data class Location(
     val file: Path,
@@ -43,21 +50,26 @@ public data class Location(
     override fun toString(): String = text(base = null)
 
     /**
-     * Returns the text form with the file's path relative to [base], the directory of the root of the contract.
+     * Returns the text form with the path of the file relative to [base].
      *
-     * So two fragments with one name are told apart (K5.5). A file outside [base] is shown with its absolute path.
+     * [base] is the directory of the root of the contract. The path tells two fragments with the same name apart
+     * (K5.5). A file outside [base] is shown with its absolute path.
      */
     internal fun toString(base: Path): String = text(base)
 
     private fun text(base: Path?): String {
-        val name = base?.let(::nameFrom) ?: file.fileName.toString()
+        val name = base?.let(::fileFrom) ?: file.fileName.toString()
         val position = if (line != null) ":$line:${column ?: 1}" else ""
         val path = if (pointer.isEmpty()) "" else " #$pointer"
         return "$name$position$path"
     }
 
-    /** Returns the path of the file relative to [base] when it lies inside it, else its absolute path. */
-    private fun nameFrom(base: Path): String {
+    /**
+     * Returns the path of the file relative to [base], with `/` as separator.
+     *
+     * A file outside [base] gives its absolute path.
+     */
+    public fun fileFrom(base: Path): String {
         val directory = base.toAbsolutePath().normalize()
         val absolute = file.toAbsolutePath().normalize()
         return if (absolute.startsWith(directory)) relativePath(directory, absolute) else absolute.toString()
@@ -65,9 +77,10 @@ public data class Location(
 }
 
 /**
- * One finding: what is wrong ([code], [message]), where ([location]), and optionally how to fix it ([hint]).
+ * One finding about a contract.
  *
- * [toString] is the text form the command line and the Gradle plugin print.
+ * [code] and [message] say what is wrong, [location] says where, and the optional [hint] says how to fix it. [toString]
+ * returns the text that the command line and the Gradle plugin print.
  */
 public data class Diagnostic(
     val severity: Severity,
@@ -75,10 +88,10 @@ public data class Diagnostic(
     val message: String,
     val location: Location,
     val hint: String? = null,
-    /** The requirement this finding enforces, when it differs from the first one of [code]. */
+    /** The requirement this finding enforces, when it differs from the one of [code]. */
     val requirementOverride: String? = null,
 ) {
-    /** The requirement this finding enforces: its own, else the one of [code]. */
+    /** The requirement this finding enforces, which is [requirementOverride] or else the one of [code]. */
     val requirement: String
         get() = requirementOverride ?: code.requirement
 
@@ -88,7 +101,7 @@ public data class Diagnostic(
 
     override fun toString(): String = text(base = null)
 
-    /** Returns the text form with the file relative to [base]; see [Location.toString]. */
+    /** Returns the text form with the path of the file relative to [base], see [Location.toString]. */
     public fun toString(base: Path): String = text(base)
 
     private fun text(base: Path?): String {

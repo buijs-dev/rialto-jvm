@@ -28,11 +28,15 @@ public data class SqlColumn(
     val primaryKey: Boolean = false,
     val hasDefault: Boolean = false,
 ) {
-    /** Whether the column accepts null: it is neither `NOT NULL` nor part of the primary key. */
+    /** Whether the column accepts null, because it is neither `NOT NULL` nor part of the primary key. */
     internal val acceptsNull: Boolean get() = !notNull && !primaryKey
 }
 
-/** A table of an SQL schema, its columns by lower-case name in declaration order. */
+/**
+ * A table of an SQL schema.
+ *
+ * @property columns the columns by lower-case name, in declaration order
+ */
 public data class SqlTable(
     val name: String,
     val columns: Map<String, SqlColumn>,

@@ -23,21 +23,32 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks the rules a property declares on other properties of its type, and where `uniqueItems` may appear.
+ * Checks the rules that relate a property to other properties of its type, and the use of `uniqueItems`.
  *
- * Each problem is reported as `RIALTO-P038`:
- * - `requiredWhen` and `absentWhen` are on a nullable property and name another enum property and its members; when a
- *   property declares both, they name the same properties and share no member (D3.6);
- * - `minimumOf` and `maximumOf` name another property with the same ordered scalar, directly or through a wrapper
- *   (D3.7);
- * - `uniqueItems` is only on a `list<T>` (D3.8).
+ * Every problem is reported as `RIALTO-P038`.
+ *
+ * **Conditions.** `requiredWhen` and `absentWhen` are only allowed on a nullable property. They name another enum
+ * property and some of its members. A property with both rules must name the same properties in each, without a shared
+ * member (D3.6).
+ *
+ * **Bounds.** `minimumOf` and `maximumOf` name another property with the same ordered scalar. Either property may hold
+ * that scalar through a wrapper (D3.7).
+ *
+ * **Unique items.** `uniqueItems` is only allowed on a `list<T>` (D3.8).
  */
 internal class DomainPropertyRuleChecks(
     private val context: CheckContext,
 ) {
     private val types = ContractTypes(context.contract)
 
-    /** The property under check: [name], declared as [property] among the [properties] of its type, at [at]. */
+    /**
+     * The property under check.
+     *
+     * @property name the name of the property
+     * @property property the declaration of the property
+     * @property properties all properties of the type that declares it
+     * @property at the location of the property in the contract
+     */
     private class Checked(
         val name: String,
         val property: Property,
@@ -45,7 +56,12 @@ internal class DomainPropertyRuleChecks(
         val at: Pointer,
     )
 
-    /** Checks the rules of the property [name], declared at [at] among the [properties] of its type. */
+    /**
+     * Checks the rules of the property [name].
+     *
+     * @param properties all properties of the type that declares it
+     * @param at the location of the property in the contract
+     */
     fun check(
         name: String,
         property: Property,
@@ -74,10 +90,12 @@ internal class DomainPropertyRuleChecks(
     ) = context.error(Code.PROPERTY_RULE, message, at.text, requirement = requirement)
 
     /**
-     * Checks one condition rule, [rule], of a property (D3.6).
+     * Checks one condition rule of a property, `requiredWhen` or `absentWhen` (D3.6).
      *
-     * The property must be nullable, and each property the rule names must be another enum property of the type, with
-     * members of that enum.
+     * The property must be nullable. Each property that the rule names must be another enum property of the same type,
+     * and the listed values must be members of that enum.
+     *
+     * @param rule the key of the rule in the contract
      */
     private fun condition(
         rule: String,
@@ -125,8 +143,8 @@ internal class DomainPropertyRuleChecks(
     /**
      * Checks a property that declares both `requiredWhen` and `absentWhen` (D3.6).
      *
-     * Both rules must name the same properties, and they must share no member, or the property would be required and
-     * absent at once.
+     * Both rules must name the same properties. They must not share a member, because the property would then be
+     * required and absent at the same time.
      */
     private fun both(
         name: String,
@@ -165,7 +183,12 @@ internal class DomainPropertyRuleChecks(
     private fun enumOf(property: Property): TypeDecl.Enum? =
         types.declarationOf(property.typeExpression) as? TypeDecl.Enum
 
-    /** Checks that `minimumOf` or `maximumOf` names another property with the same ordered scalar (D3.7). */
+    /**
+     * Checks that `minimumOf` or `maximumOf` names another property with the same ordered scalar (D3.7).
+     *
+     * @param key the key of the rule in the contract
+     * @param other the property that the rule names, or null when the rule is not declared
+     */
     private fun bound(
         key: String,
         other: String?,
@@ -198,7 +221,7 @@ internal class DomainPropertyRuleChecks(
         }
     }
 
-    /** Returns the ordered scalar a property holds, directly or through a wrapper; null for any other type. */
+    /** Returns the ordered scalar that a property holds, directly or through a wrapper, or null for any other type. */
     private fun orderedScalar(property: Property): String? =
         types.scalarOf(property.typeExpression)?.name?.takeIf { it in TypeExpression.Scalar.ORDERED }
 

@@ -216,10 +216,14 @@ class ExportScanTest : ExportTestBase() {
 
     private companion object {
         /**
-         * Classes that break a rule of the export; each compiles with Kotlin 2.4.21.
+         * Classes that break a rule of the export, although each compiles with Kotlin 2.4.21.
          *
-         * They are an entity without identity, a projection of a class that is not exported, wrappers of a value
-         * and of a list, a sealed and an abstract variant, an abstract value, and decimals out of range.
+         * - an entity without an identity
+         * - a projection of a class that is not exported
+         * - wrappers of a value and of a list
+         * - a sealed and an abstract variant
+         * - an abstract value
+         * - decimals out of range
          */
         val RULES =
             """
@@ -267,7 +271,10 @@ class ExportScanTest : ExportTestBase() {
 
         const val DECIMAL = "its precision is 1 to 38, and its scale 0 to the precision"
 
-        /** Mistakes on lines of their own, below their classes, so each finding has its own line; starts on line 14. */
+        /**
+         * Mistakes on separate lines, below their classes, so each finding has its own line. The code starts on line
+         * 14.
+         */
         val LINES =
             """
             @Entity

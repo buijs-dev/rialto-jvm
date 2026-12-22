@@ -80,10 +80,10 @@ private fun RequirementCollector.columns(
 }
 
 /**
- * Adds one join column.
+ * Adds the capability of one join column.
  *
- * A join on a property without a relation stores the id of a value (`join.value`, P2.12). Any other join, also one
- * whose property does not resolve, is a `reference`.
+ * A join on a property without a relation stores the id of a value and adds `join.value` (P2.12). Every other join adds
+ * `reference`, also when its property does not resolve.
  */
 private fun RequirementCollector.join(
     at: Pointer,
@@ -98,9 +98,10 @@ private fun RequirementCollector.join(
 }
 
 /**
- * Adds what a stored type keeps beside its columns: counts, links and owned children, and their order.
+ * Adds the capabilities for what a stored type keeps outside its own columns.
  *
- * Children or links make one write of the type span several writes, so they also need `atomic-multi-write`.
+ * These are counts, links and owned children, and the order of the links and children. A type with children or links is
+ * written in several steps that must succeed together, so it also adds `atomic-multi-write`.
  */
 private fun RequirementCollector.collections(
     at: Pointer,
@@ -139,7 +140,11 @@ private fun RequirementCollector.children(
     }
 }
 
-/** Adds how the owned children and links are ordered: by a position column or by their data (P4.13). */
+/**
+ * Adds how the owned children and links of a stored type are ordered (P4.13).
+ *
+ * They keep their order in a position column, or they are sorted by their data.
+ */
 private fun RequirementCollector.orders(
     at: Pointer,
     storage: Storage,
@@ -163,7 +168,12 @@ private fun RequirementCollector.orders(
     }
 }
 
-/** Adds how a stored type is written: with a version, with retries, and how it is deleted. */
+/**
+ * Adds how a stored type is written and deleted.
+ *
+ * Writes can check a version and can be retried. A delete is physical or soft, and a type that is not deleted adds
+ * nothing.
+ */
 private fun RequirementCollector.writes(
     at: Pointer,
     storage: Storage,
@@ -183,7 +193,7 @@ private fun RequirementCollector.writes(
     }
 }
 
-/** Adds the writes of the commands on a stored type: an insert, and a partial update. */
+/** Adds the inserts and partial updates of the commands on stored types. */
 private fun RequirementCollector.commands(contract: Contract) {
     contract.shapes.filterValues { it.source in contract.storage }.forEach { (name, shape) ->
         if (shape.command == ShapeCommand.CREATE) {

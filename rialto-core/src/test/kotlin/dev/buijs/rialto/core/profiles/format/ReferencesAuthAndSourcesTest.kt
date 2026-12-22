@@ -17,7 +17,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The references of auth and of the sources themselves. */
+/** Tests the references of auth and of the sources themselves. */
 class ReferencesAuthAndSourcesTest {
     @TempDir
     lateinit var work: Path

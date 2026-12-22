@@ -25,15 +25,20 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks that the names one mapping entry uses exist (M2.8, M2.9, M2.10, `RIALTO-P025`).
+ * Checks that the names in one mapping entry exist (M2.8, M2.9, M2.10, `RIALTO-P025`).
  *
- * Each key under `properties` names a property of the target, whatever the direction. The exceptions: a
- * `custom: true` key in a `toSource` or `both` entry may name a property only the source has, a `version: stored` key
- * names one of the external side, and a path key `<p>.<q>` names a property `q` of a to-one owned child or value
- * object `p` of the target. Each `source` path starts with a property of the source, each `ignore` starts with a
- * property of either side, and `version: stored` relates an external schema to an entity with a stored version.
+ * **Keys.** Each key under `properties` names a property of the target, whatever the direction. There are three
+ * exceptions:
+ * - A `custom: true` key in a `toSource` or `both` entry may name a property that only the source has.
+ * - A `version: stored` key names a property of the external schema. The other side must be an entity with a stored
+ *   version.
+ * - A path key `<p>.<q>` names a property `q` of `p`, a to-one owned child or value object of the target.
  *
- * A `presence` entry is judged by [MappingPresenceChecks] instead, and what the names cover by [MappingCoverageChecks].
+ * **Paths.** Each `source` path names a property of the source, and each `ignore` path a property of either side. On a
+ * contract side, every step of the path must exist. In a schema, only the first name is checked.
+ *
+ * **Other checks.** [MappingPresenceChecks] checks the `presence` entries. [MappingCoverageChecks] checks whether the
+ * entry covers all required properties.
  */
 internal class MappingNameChecks(
     private val context: CheckContext,
@@ -67,8 +72,7 @@ internal class MappingNameChecks(
         }
 
         mapping.ignore.forEachIndexed { index, path ->
-            val name = path.substringBefore('.')
-            if (name !in source.names && name !in target.names) {
+            if (!resolves(source, path) && !resolves(target, path)) {
                 error(
                     message = "Ignored '$path' is a property of neither ${source.reference} nor ${target.reference}",
                     pointer = at / IGNORE / index,
@@ -84,7 +88,11 @@ internal class MappingNameChecks(
         requirement: String = "M2.8",
     ) = context.error(Code.MAPPING_COVERAGE, message, pointer.text, hint, requirement)
 
-    /** Checks that a key names a property of the target, or of the source for a `custom: true` key toward it. */
+    /**
+     * Checks that a key names a property of the target.
+     *
+     * A `custom: true` key in a mapping toward the source may name a property of the source instead.
+     */
     private fun key(keyed: Keyed) {
         val key = keyed.key
         val towardSource = keyed.entry.custom && mapping.direction != ContractValues.TO_TARGET
@@ -100,12 +108,39 @@ internal class MappingNameChecks(
         }
     }
 
-    /** Checks that each `source` path of an entry, one or one per form, starts with a property of the source. */
+    /**
+     * Returns whether [path] names a property of [side] (M2.8).
+     *
+     * On a contract side, each step of the path must exist. For a union, it is enough that the path exists in one of
+     * the variants. In a schema, only the first name is checked, because a schema need not declare every property it
+     * admits.
+     */
+    private fun resolves(
+        side: MappingSide,
+        path: String,
+    ): Boolean {
+        if (path.substringBefore('.') !in side.names) {
+            return false
+        }
+
+        if ('.' !in path || side !is MappingSide.Internal) {
+            return true
+        }
+
+        val owners = side.union?.variants?.values ?: listOf(side.reference)
+        return owners.any { types.resolvePath(it, path) != null }
+    }
+
+    /**
+     * Checks that each `source` path of an entry exists on the source, as [resolves] defines it.
+     *
+     * An entry has one path, or one path per form.
+     */
     private fun sourcePaths(keyed: Keyed) {
         val declared = keyed.entry.source
         val forms = declared is MappingSourcePath.Forms
         declared?.paths.orEmpty().forEachIndexed { position, path ->
-            if (path.substringBefore('.') !in source.names) {
+            if (!resolves(source, path)) {
                 val sourceAt =
                     if (forms) {
                         keyed.at / ContractKeys.SOURCE / FORMS[position]
@@ -116,8 +151,7 @@ internal class MappingNameChecks(
 
                 error(
                     message =
-                        "'$path' (source of '${keyed.key}') does not start with a property of the source " +
-                            source.reference,
+                        "'$path' (source of '${keyed.key}') does not name a property of the source ${source.reference}",
                     pointer = sourceAt,
                 )
             }
@@ -127,8 +161,8 @@ internal class MappingNameChecks(
     /**
      * Checks a path key `<p>.<q>` (M2.10).
      *
-     * The target must be a contract type, `p` one of its properties that is a to-one owned child or a value object
-     * with properties (not a wrapper), and `q` a property of the type of `p`.
+     * The target must be a contract type with a property `p`. That property is a to-one owned child, or a value object
+     * with properties of its own, so not a wrapper. The type of `p` must have a property `q`.
      */
     private fun pathKey(keyed: Keyed) {
         val key = keyed.key
@@ -181,8 +215,8 @@ internal class MappingNameChecks(
     /**
      * Checks a `version: stored` key (M2.9).
      *
-     * One side must be an external schema that has the key as a property, and the other side an entity, or a shape or
-     * projection of one, whose storage declares a version.
+     * One side must be an external schema that has the key as a property. The other side must be an entity, or a shape
+     * or projection of an entity. The storage of that entity must declare a version.
      */
     private fun storedVersion(keyed: Keyed) {
         val key = keyed.key

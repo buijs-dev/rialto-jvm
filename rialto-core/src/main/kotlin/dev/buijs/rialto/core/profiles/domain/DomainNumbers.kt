@@ -17,9 +17,9 @@ import java.math.BigDecimal
 import java.math.BigInteger
 
 /**
- * Checks whether this number is a whole multiple of the positive number [of], as `multipleOf` asks.
+ * Checks whether this number is a whole multiple of the positive number [of], as `multipleOf` requires.
  *
- * The check is exact and never writes out the digits of a large exponent, so `1e-99999999` takes no more time than
+ * The check is exact. It never writes out the digits of a large exponent, so `1e-99999999` takes no more time than
  * `0.1`.
  */
 internal fun BigDecimal.isMultipleOf(of: BigDecimal): Boolean {
@@ -40,8 +40,8 @@ internal fun BigDecimal.isMultipleOf(of: BigDecimal): Boolean {
 /**
  * Returns this number without trailing zeros, so that `100`, `1e2` and `100.0` become equal.
  *
- * When stripping would push the exponent beyond what a [BigDecimal] holds (about two billion), the number is
- * returned as it is.
+ * A [BigDecimal] can hold an exponent of about two billion. When removing the zeros would exceed that limit, the number
+ * is returned unchanged.
  */
 internal fun BigDecimal.withoutTrailingZeros(): BigDecimal =
     try {

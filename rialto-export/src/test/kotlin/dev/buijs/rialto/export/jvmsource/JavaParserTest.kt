@@ -17,7 +17,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 
-/** The grammar of Java declarations, as far as the exporter reads them (docs/annotations.md). */
+/**
+ * Tests that [JavaParser] follows the grammar of Java declarations, for the parts that the exporter reads
+ * (docs/annotations.md).
+ */
 class JavaParserTest {
     @Test
     fun `a file reads its package, its imports and its declarations`() {
@@ -200,11 +203,14 @@ class JavaParserTest {
 
     private fun show(argument: Argument): String = (argument.name?.let { "$it=" } ?: "") + show(argument.value)
 
-    /** Returns the type of a literal [value]: a number's type in lower case, such as `int`, else its class name. */
+    /**
+     * Returns the class name of a literal [value], in lower case for a number, such as `int`. Returns null for a null
+     * value.
+     */
     private fun literal(value: Any?): String? =
         if (value is Number) value::class.simpleName?.lowercase() else value?.javaClass?.simpleName
 
-    /** Returns [expr] as its form and value, so one line can be compared. */
+    /** Returns the form and value of [expr] as one line of text, so that a test can compare it. */
     private fun show(expr: Expr?): String =
         when (expr) {
             null -> "none"
@@ -419,7 +425,7 @@ class JavaParserTest {
                 "value=name MAX",
             )
 
-        /** Sources that do not read, with the line and message of the failure. */
+        /** Sources that cannot be read, each with the line and message of the failure. */
         val FAILURES =
             linkedMapOf(
                 "class" to "1 a name expected, but the file ends",

@@ -24,7 +24,11 @@ import dev.buijs.rialto.core.capabilities.carriesBinary
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Finds the REST capabilities: models, client and server adapters, binaries, preconditions and conditional reads. */
+/**
+ * Finds the REST capabilities of the operations.
+ *
+ * These are models, client and server adapters, binaries, preconditions and conditional reads.
+ */
 internal fun restRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.REST) {
         contract.operations.forEach { (name, operation) ->
@@ -50,7 +54,12 @@ private fun RequirementCollector.operation(
     }
 }
 
-/** Adds the REST binding of an operation: a model, an adapter on each side, and any binary it carries. */
+/**
+ * Adds the REST binding of an operation.
+ *
+ * A binding needs a model, a client adapter and a server adapter. It also needs `rest.binary` when the input or output
+ * has a binary property.
+ */
 private fun RequirementCollector.binding(
     contract: Contract,
     at: Pointer,

@@ -15,7 +15,11 @@ package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.api.diagnostics.Outcome
 
-/** Returns the value of an outcome the test expects to be [Outcome.Ok]; otherwise fails with the findings. */
+/**
+ * Returns the value of an outcome that the test expects to be [Outcome.Ok].
+ *
+ * @throws AssertionError with the findings, when the outcome is [Outcome.Nok]
+ */
 internal fun <T> Outcome<T>.valueOrFail(): T =
     when (this) {
         is Outcome.Ok -> value

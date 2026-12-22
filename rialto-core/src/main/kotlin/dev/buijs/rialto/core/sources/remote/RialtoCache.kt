@@ -23,12 +23,18 @@ import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 
 /**
- * The cache of Rialto tooling.
+ * The cache directory of the Rialto tooling.
  *
- * It lies in the system property `rialto.cache`, else in the environment variable `RIALTO_CACHE`, each only when not
- * blank, else in `~/.cache/rialto`. It holds two things: the remote sources by content (`sha256/<hash>/<file name>`,
- * K4), so a pinned version can be read again without network; and the file locks under `locks`, through which runs
- * that work on the same contract take turns changing its lock ([RialtoLock]).
+ * **Location.** The first of these that is set and not blank is used:
+ * 1. the system property `rialto.cache`
+ * 2. the environment variable `RIALTO_CACHE`
+ * 3. `~/.cache/rialto`
+ *
+ * **Remote sources.** These are stored by content, as `sha256/<hash>/<file name>`. A pinned version can then be read
+ * again without network (K4).
+ *
+ * **File locks.** These are in the directory `locks`. Runs that work on the same contract use them to take turns when
+ * they change its lock ([RialtoLock]).
  */
 internal object RialtoCache {
     /** Returns the root of the cache. */
@@ -36,10 +42,10 @@ internal object RialtoCache {
         dir(System.getProperty("rialto.cache"), System.getenv("RIALTO_CACHE"), System.getProperty("user.home"))
 
     /**
-     * Returns the root of the cache: the system [property], else the [environment] variable, else under [home].
+     * Returns the root of the cache, from the system [property], else the [environment] variable, else [home].
      *
-     * An empty or blank value counts as not set, so a CI variable that is not set never makes the working directory
-     * the cache.
+     * An empty or blank value counts as not set. Otherwise, a CI variable without a value would make the working
+     * directory the cache.
      */
     internal fun dir(
         property: String?,
@@ -55,10 +61,10 @@ internal object RialtoCache {
     internal fun locks(): Path = dir().resolve("locks")
 
     /**
-     * Returns the cached document [name] with [hash], or null when it is missing, cannot be read or no longer has
-     * [hash].
+     * Returns the cached document [name] with [hash], or null when there is no intact copy.
      *
-     * A null makes the caller treat the document as not cached: fetched again, or rejected in offline mode.
+     * A copy that cannot be read, or whose content no longer has [hash], counts as not cached. The caller then fetches
+     * the document again, or rejects it in offline mode.
      */
     internal fun cached(
         hash: String,
@@ -72,22 +78,29 @@ internal object RialtoCache {
         }
     }
 
-    /** Stores [body] as the document [name] with [hash], atomically, and returns its file. */
+    /**
+     * Stores [body] as the document [name] with [hash], and returns its file.
+     *
+     * The file is written atomically. An existing copy that is still intact is left alone, so a run never replaces a
+     * file that another run is reading.
+     *
+     * @throws IOException when the cache cannot be written
+     */
     internal fun store(
         hash: String,
         name: String,
         body: ByteArray,
     ): Path =
-        document(hash, name).apply {
+        cached(hash, name) ?: document(hash, name).apply {
             parent.createDirectories()
             writeAtomically(body)
         }
 
     /**
-     * Returns the file name the cache keeps the document at [url] under.
+     * Returns the file name under which the cache stores the document at [url].
      *
-     * It is the last path segment, without query or fragment, with every character other than `A-Za-z0-9._-` replaced
-     * by `_`, so it is safe on any file system. A segment that is empty or only dots becomes `source`.
+     * This is the last path segment of [url], without query or fragment. Every character other than `A-Za-z0-9._-`
+     * becomes `_`, so the name is safe on any file system. A segment that is empty or has only dots becomes `source`.
      */
     internal fun nameOf(url: String): String {
         val segment =
@@ -99,7 +112,7 @@ internal object RialtoCache {
         return segment.takeUnless { it.isEmpty() || it.all { char -> char == '.' } } ?: "source"
     }
 
-    /** Returns where the document [name] with [hash] lives in the cache: `sha256/<hash>/<name>`. */
+    /** Returns the place of the document [name] with [hash] in the cache, which is `sha256/<hash>/<name>`. */
     private fun document(
         hash: String,
         name: String,

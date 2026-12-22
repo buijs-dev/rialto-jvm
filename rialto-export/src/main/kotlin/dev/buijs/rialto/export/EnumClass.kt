@@ -16,15 +16,15 @@ import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
 import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
 import dev.buijs.rialto.core.api.model.TypeDecl
 
-/** Whether this is an `enum class`, or a Java `enum`. */
-internal fun Declared.isEnumClass(): Boolean = "enum" in declaration.modifiers
+/** Returns whether this class is an `enum class`, or a Java `enum`. */
+internal fun ExportClass.isEnumClass(): Boolean = "enum" in declaration.modifiers
 
-/** Returns the enum this `enum class` or Java `enum` exports: its constants are the members. */
-internal fun Declared.enumClass(): TypeDecl.Enum =
+/** Returns the contract enum of this `enum class` or Java `enum`, with its constants as members. */
+internal fun ExportClass.enumClass(): TypeDecl.Enum =
     TypeDecl.Enum(members = declaration.entries, description = description)
 
-/** Returns the class of this `enum class` or Java `enum` for the type index: each member is its constant. */
-internal fun Declared.enumClassIndexed(): IndexedClass =
+/** Returns the entry of this `enum class` or Java `enum` for the type index, where each member maps to its constant. */
+internal fun ExportClass.enumClassIndexed(): IndexedClass =
     IndexedClass(
         className = located.qualified,
         enum = EnumForm.CONSTANTS,

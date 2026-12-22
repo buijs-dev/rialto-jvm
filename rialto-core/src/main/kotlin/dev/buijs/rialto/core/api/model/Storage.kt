@@ -21,7 +21,12 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
 import tools.jackson.databind.JsonNode
 
-/** The column of a stored property: a plain name, or a join to another table for a reference. */
+/**
+ * The column of a stored property.
+ *
+ * Most properties have a column in the table of their type ([Plain]). A property can also get its value from another
+ * table, through one join ([Join]) or a join of two steps ([JoinPath]).
+ */
 public sealed class StorageColumn {
     public data class Plain(
         @get:JsonValue
@@ -34,7 +39,11 @@ public sealed class StorageColumn {
         val key: String,
     ) : StorageColumn()
 
-    /** A join of two steps (P2.11); each step's [StorageJoinStep.column] holds the storage key of a row of its table. */
+    /**
+     * A join of two steps, for a value that is two tables away (P2.11).
+     *
+     * The [StorageJoinStep.column] of each step holds the storage key of a row in the table of that step.
+     */
     public data class JoinPath(
         @get:JsonProperty(ContractKeys.JOIN)
         val steps: List<StorageJoinStep>,
@@ -69,21 +78,26 @@ public sealed class StorageColumn {
     }
 }
 
-/** One step of a [StorageColumn.JoinPath]: a column of the previous table and the table it leads to. */
+/** One step of a [StorageColumn.JoinPath], which follows [column] of the previous table to a row of [table]. */
 public data class StorageJoinStep(
     val column: String,
     val table: String,
 )
 
-/** A read-only value computed in the read (P2.13): the number of elements of the to-many property [count]. */
+/**
+ * A read-only value that is computed when the entity is read (P2.13).
+ *
+ * The value is the number of elements in the to-many property [count].
+ */
 public data class StorageComputed(
     val count: String,
 )
 
 /**
- * How a stored type is deleted: `none`, `physical`, or soft deletion with a marker column.
+ * How a stored type is deleted.
  *
- * Any string other than `physical` reads as [None]; an object reads as [Soft].
+ * A contract writes `none` ([None]), `physical` ([Physical]) or an object with a marker column ([Soft]). When a
+ * contract is read, any string other than `physical` becomes [None].
  */
 public sealed class StorageDelete {
     public data object None : StorageDelete()
@@ -91,8 +105,11 @@ public sealed class StorageDelete {
     public data object Physical : StorageDelete()
 
     /**
-     * Soft deletion: [soft] is the marker column, [restore] allows a restore, and [by] is the column of the actor who
-     * deleted (P6.10).
+     * Soft deletion, which marks a row as deleted instead of removing it (P6.10).
+     *
+     * @property soft the marker column
+     * @property restore whether a deleted row can be restored
+     * @property by the column of the actor who deleted the row, or null when the actor is not recorded
      */
     public data class Soft(
         val soft: String,
@@ -143,8 +160,11 @@ public sealed class StorageDelete {
 /**
  * The storage of an owned child (P4.4).
  *
- * With [parentKey] the child holds the owner's key; with [ownerKey] a to-one owner holds the child's key. A `list<T>`
- * keeps its order in the position column [order] or sorts by [orderBy] (P4.13).
+ * With [parentKey], the child holds the key of its owner. With [ownerKey], the owner holds the key of its child, which
+ * is only possible for a to-one child.
+ *
+ * A `list<T>` needs a declared order. Either the position column [order] keeps the order, or the list is sorted by
+ * [orderBy] (P4.13).
  */
 public data class StorageChild(
     val parentKey: String? = null,
@@ -161,9 +181,11 @@ public data class StorageChild(
 /**
  * The storage of a to-many reference (P4.11).
  *
- * Usually a link [table] holding the keys of owner and target. Without [table] and [targetKey] it is a read-only
- * reference through the foreign key [ownerKey] in the target's table (P4.12). A `list<T>` keeps its order in the
- * position column [order] of the link table or sorts by [orderBy] (P4.13).
+ * Usually the reference has a link [table] that holds the keys of owner and target. Without [table] and [targetKey],
+ * the reference is read-only. It then uses the foreign key [ownerKey] in the table of the target (P4.12).
+ *
+ * A `list<T>` needs a declared order. Either the position column [order] of the link table keeps the order, or the list
+ * is sorted by [orderBy] (P4.13).
  */
 public data class StorageLink(
     val table: String? = null,
@@ -181,10 +203,10 @@ public data class StorageLink(
 }
 
 /**
- * A visibility filter of a stored type (P6.11).
+ * A filter that limits which rows of a stored type are visible (P6.11).
  *
- * Every read and write of the type is limited to rows whose [column] holds the value of [source]: `tenant` (the
- * verified tenant, S4.2) or `actor` (the verified actor, S4.1).
+ * Every read and write of the type only reaches rows whose [column] holds the value of [source]. The source is `tenant`
+ * for the verified tenant (S4.2), or `actor` for the verified actor (S4.1).
  */
 public data class StorageScope(
     val column: String,
@@ -203,10 +225,10 @@ public data class StorageUnion(
 )
 
 /**
- * The storage of one type under `storage`, keyed by the type's name (persistence profile, P).
+ * The storage of one type, declared under `storage` by the name of the type (persistence profile, P).
  *
- * It names the [table] in the SQL source and the column of each property, and says how children, links, versions,
- * deletion and blobs are kept.
+ * [table] is the table in the SQL source, and [columns] holds the column of each property. The other properties
+ * describe how children, links, versions, deletion and blobs are kept.
  */
 public data class Storage(
     val table: String,
@@ -214,7 +236,7 @@ public data class Storage(
     val columns: Map<String, StorageColumn> = emptyMap(),
     val version: String? = null,
     val generated: Map<String, String> = emptyMap(),
-    /** Per property, a read-only count computed in the read (P2.13). */
+    /** Per property, the read-only count that is computed when the entity is read (P2.13). */
     val computed: Map<String, StorageComputed> = emptyMap(),
     val children: Map<String, StorageChild> = emptyMap(),
     val links: Map<String, StorageLink> = emptyMap(),

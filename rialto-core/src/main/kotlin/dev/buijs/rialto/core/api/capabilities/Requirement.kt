@@ -13,7 +13,11 @@
 
 package dev.buijs.rialto.core.api.capabilities
 
-/** The side of an application a capability belongs to: the server, a client of its API, or the views. */
+/**
+ * The side of an application that a capability belongs to.
+ *
+ * [CLIENT] is a client of the API of the [SERVER], and [VIEW] stands for the views.
+ */
 public enum class RequirementSide {
     SERVER,
     CLIENT,
@@ -24,11 +28,12 @@ public enum class RequirementSide {
  * A capability or strategy that a contract uses (C8.3).
  *
  * @property profile the profile it belongs to, such as `domain`
- * @property identifier the capability, such as `domain.entity`, or for a strategy its name, such as `merge-patch`
+ * @property identifier the name of a capability, such as `domain.entity`, or of a strategy, such as `merge-patch`
  * @property pointer the first place in the contract that uses it
- * @property strategy true for a strategy chosen for a [concern], false for a capability
- * @property side the side it belongs to; null when every side needs it, as for most strategies
- * @property concern for a strategy, the concern it is chosen for: `pagination`, `identify`, `update`, and so on
+ * @property strategy true for a strategy, false for a capability
+ * @property side the side it belongs to, or null when every side needs it, as for most strategies
+ * @property concern what a strategy is chosen for, such as `pagination`, `identify` or `update`, or null for a
+ *   capability
  */
 public data class Requirement(
     val profile: String,
@@ -39,10 +44,10 @@ public data class Requirement(
     val concern: String? = null,
 ) {
     /**
-     * How the `# capabilities:` line of a test contract names this requirement.
+     * The name of this requirement on the `# capabilities:` line of a test contract.
      *
-     * A strategy is written `<concern>: <strategy>`, as in the levels table of the specification. A capability is
-     * written as its identifier, followed by its side when it has one (`rest.client [client]`).
+     * A strategy is written as `<concern>: <strategy>`, as in the levels table of the specification. A capability is
+     * written as its identifier, followed by its side when it has one. For example: `rest.client [client]`.
      */
     internal val notation: String
         get() =

@@ -23,15 +23,16 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 
 /**
- * Fetches every remote source of the contract again and locks its new hash (`rialtoSourcesUpdate`, K4.2).
+ * Fetches every remote source of the contract again and pins its new hash in the lock (`rialtoSourcesUpdate`, K4.2).
  *
- * It only fetches, so it fails with Gradle's `--offline`.
+ * The task fails with Gradle's `--offline`, because it always needs the network. An export without a base has no remote
+ * sources. The task then does nothing, also with `--offline`.
  */
 @DisableCachingByDefault(
     because = "It fetches remote documents and writes the lock of the contract.",
 )
 public abstract class SourcesUpdateTask : AbstractRialtoTask() {
-    /** Whether the contract is exported from code; then [contract] is the base of the export, which may be absent. */
+    /** Whether the contract is exported from code. [contract] is then the base of the export, which may be absent. */
     @get:Internal
     public abstract val exporting: Property<Boolean>
 

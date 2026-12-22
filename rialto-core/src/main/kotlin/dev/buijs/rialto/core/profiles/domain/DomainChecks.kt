@@ -21,9 +21,14 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Runs the checks of the domain profile (D) over `types` and `shapes`.
  *
- * These are the kinds of type ([DomainTypeChecks]), each property on its own ([DomainContradictionChecks]), its rules on other
- * properties ([DomainPropertyRuleChecks]), relations and ownership ([DomainRelationChecks]), and shapes ([DomainShapeChecks]). They
- * run on a contract whose format checks found no error, so every name they look up is declared and every type
+ * The checks are:
+ * - the rules for entities and unions ([DomainTypeChecks])
+ * - the bounds and default of each property ([DomainContradictionChecks])
+ * - the rules that relate a property to other properties ([DomainPropertyRuleChecks])
+ * - relations and ownership ([DomainRelationChecks])
+ * - shapes ([DomainShapeChecks])
+ *
+ * They only run when the format checks found no error. Every name they look up is therefore declared, and every type
  * expression is valid.
  */
 internal object DomainChecks : ContractChecks {

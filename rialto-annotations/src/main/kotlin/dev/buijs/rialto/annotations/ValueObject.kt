@@ -14,15 +14,20 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Exports the class as a contract `value` (`kind: value`, D2.4).
+ * Exports the class as a contract `value` (D2.4).
  *
- * It goes on a `data class` or Java record, an `object` that carries no data, or a wrapper (`wraps`) of one scalar
- * property. [invariant] names the authored validation or construction that guards it, such as `checkAddress`
- * (D3.2, D4.3).
+ * The class is one of these:
  *
- * @property wraps whether the value is a wrapper of its one property, which needs a scalar type: a Java record
- *   `@ValueObject(wraps = true) record Email(String value)` is `wraps: string`. A Kotlin `value class` with one scalar
- *   property is always a wrapper.
+ * - a `data class` or a Java record
+ * - an `object`, which carries no data
+ * - a wrapper of one property with a scalar type
+ *
+ * A Kotlin `value class` with one scalar property is always a wrapper. Any other class needs [wraps] to be a wrapper.
+ * For example: `@ValueObject(wraps = true) record Email(String value)` becomes `wraps: string`.
+ *
+ * @property invariant the name of the authored validation or construction that guards the value, such as `checkAddress`
+ *   (D3.2, D4.3)
+ * @property wraps whether the class is a wrapper of its only property, which must have a scalar type
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)

@@ -19,11 +19,12 @@ import dev.buijs.rialto.core.api.sources.Schema
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
- * The values one side of an enum mapping holds.
+ * The values that one side of an enum mapping can hold.
  *
- * The side is [closed] when it holds only [members]: a closed enum, or a string schema with `enum`. It is open when
- * other values occur: an extensible enum, or a string without `enum`. The members of an open string are unknown, so
- * [members] is empty for it. [label] names the side in a finding.
+ * @property closed whether [members] are the only values, as in a closed enum or a string schema with `enum`. An
+ *   extensible enum and a string without `enum` are open, because other values can occur.
+ * @property members the known values, which are empty for a string without `enum`
+ * @property label the name of the side in a finding
  */
 internal data class MappingMembers(
     val closed: Boolean,
@@ -32,10 +33,14 @@ internal data class MappingMembers(
     /** Whether the side is an enum of the contract, closed or extensible. */
     val contractEnum: Boolean = false,
 ) {
-    /** Whether the side makes a mapping an enum mapping: an enum of the contract, or a string schema with `enum`. */
+    /**
+     * Whether this side alone makes the mapping an enum mapping.
+     *
+     * This is true for an enum of the contract and for a string schema with `enum`.
+     */
     val enum: Boolean get() = contractEnum || closed
 
-    /** Whether the members of the side are known: those of an enum, or of a string schema with `enum`. */
+    /** Whether the members are known, as they are for an enum and for a string schema with `enum`. */
     val known: Boolean get() = closed || members.isNotEmpty()
 }
 
@@ -43,7 +48,7 @@ internal data class MappingMembers(
 internal class MappingMemberLookup(
     private val types: ContractTypes,
 ) {
-    /** Returns the values at the path [name] of [side] when it is an enum or a string, or null otherwise. */
+    /** Returns the values at the path [name] of [side], or null when it holds neither an enum nor a string. */
     fun of(
         side: MappingSide,
         name: String,
@@ -54,9 +59,9 @@ internal class MappingMemberLookup(
         }
 
     /**
-     * Returns the values of the contract property at the path [name], or null when it is neither an enum nor a string.
+     * Returns the values of the contract property at the path [name], or null when it is no enum or string.
      *
-     * The path is a property or a dotted path `<p>.<q>`, where `q` is a property of the type of `p`.
+     * The path is a property, or a dotted path `<p>.<q>` where `q` is a property of the type of `p`.
      */
     private fun internal(
         side: MappingSide.Internal,
@@ -83,10 +88,11 @@ internal class MappingMemberLookup(
     /**
      * Returns the values of the external schema at the path [name].
      *
-     * These are closed for a string schema with `enum`, open for one without, and null for a schema of any other type
-     * or for no schema at all. The null in the `enum` of a nullable schema is not a member, and a schema without
-     * `type` whose `enum` holds only strings is read as a string schema too. A schema composed of several has the type
-     * and the members all of them admit (M2.8), see [Schema].
+     * A string schema is closed when it has an `enum`, and open when it does not. A schema without a `type` counts as a
+     * string schema when its `enum` holds only strings. A null in the `enum` is not a member.
+     *
+     * The result is null when there is no schema at the path, or when the schema does not admit strings. When several
+     * schemas apply, the type and the members are those that all of them admit, as [Schema] describes (M2.8).
      */
     private fun external(
         side: MappingSide.External,

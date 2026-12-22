@@ -25,21 +25,25 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 
 /**
- * Finds the files of the path patterns of a contract: those of `include`, and of an SQL source over migrations.
+ * Finds the files that match a path pattern in a contract, from `include` or from an SQL source with migrations.
  *
- * `*` stands for any text within one path segment, `**` for any number of segments, also none; a final `**` for every
- * file below its directory. Anything else is literal.
+ * **Patterns.** A pattern can hold these wildcards, and all other characters are literal:
+ * - `*` matches any text within one path segment
+ * - `**` matches any number of segments, including none
+ * - `**` as the last segment matches every file below its directory
  *
- * A pattern is followed segment by segment, so only the directories it can match are read: `a.yaml` is looked up
- * directly and reads no directory. A symbolic link to a directory is followed where the pattern names it, not where a
- * star meets it, so a link that leads back up is no endless search.
+ * **Reading.** A pattern is followed segment by segment, so only directories that can match are read. A pattern without
+ * a star, such as `a.yaml`, is looked up directly.
+ *
+ * **Links.** A symbolic link to a directory is followed when the pattern names it, but not when a star matches it. A
+ * link that leads back up therefore cannot cause an endless search.
  */
 internal object Glob {
     /**
-     * Returns the files [pattern] matches from [base], each once, in no particular order.
+     * Returns the files that [pattern] matches from [base], each once and in no particular order.
      *
-     * @throws IOException when a directory it can match cannot be read, with that directory as its file, or when it
-     *   is no path on this file system
+     * @throws IOException when a directory that can match cannot be read, or when [pattern] is not a valid path on this
+     *   file system
      */
     fun files(
         base: Path,
@@ -50,9 +54,24 @@ internal object Glob {
     }
 
     /**
-     * Returns what [files] gives, but only for a [pattern] whose fixed part lies inside [base].
+     * Returns the directory where the search for [pattern] from [base] starts.
      *
-     * For any other pattern it returns no files, without reading a directory.
+     * This is the directory before the first segment with a star, or before the last segment when there is no star.
+     * Paths relative to this directory stay the same when a contract moves together with its files.
+     *
+     * @throws IOException when the directory is not a valid path on this file system
+     */
+    fun directory(
+        base: Path,
+        pattern: String,
+    ): Path = localPath(base, Parts(pattern).fixed)
+
+    /**
+     * Returns the same files as [files], but only when the search for [pattern] starts inside [base].
+     *
+     * For any other pattern the result is empty, and no directory is read.
+     *
+     * @throws IOException in the same cases as [files]
      */
     fun below(
         base: Path,
@@ -69,10 +88,10 @@ internal object Glob {
     ) {
         private val literal = pattern.substringBefore('*')
 
-        /** The directory the pattern names before its first segment with `*`, or else before its last segment. */
+        /** The start of the pattern, up to the first segment with a `*`, or else up to the last segment. */
         val fixed: String = literal.take(literal.lastIndexOf('/') + 1)
 
-        /** The segments after [fixed]. */
+        /** The segments of the pattern after [fixed]. */
         val rest: List<String> = pattern.removePrefix(fixed).split('/')
     }
 
@@ -111,9 +130,9 @@ internal object Glob {
             }
 
         /**
-         * Returns the entry [name] of [directory].
+         * Returns the entry [name] of [directory], which may not exist.
          *
-         * A `..` gives none: it comes after a segment with a star here, and a search does not go back up.
+         * The result is empty for `..`, because a search does not go back up.
          */
         private fun named(
             directory: Path,

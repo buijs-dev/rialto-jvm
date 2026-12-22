@@ -13,6 +13,8 @@
 
 package dev.buijs.rialto.export
 
+import dev.buijs.rialto.core.api.ContractWriter
+import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.api.model.Property
 import dev.buijs.rialto.core.api.model.ShapeProperty
 import dev.buijs.rialto.core.api.model.ShapeRole
@@ -21,7 +23,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
-/** Tests the export of the rules of a property: its bounds, its default, its presence and its relation. */
+/** Tests the export of the bounds, the default, the presence rules and the relation of a property. */
 class PropertyRulesTest : ExportTestBase() {
     @Test
     fun `a default needs a value in JSON, which blank text is not, and a phase`() {
@@ -34,6 +36,7 @@ class PropertyRulesTest : ExportTestBase() {
                     @Default(value = "{", phase = Phase.BUSINESS) val json: String,
                     @Default(value = " ", phase = Phase.DECODE) val blank: Int?,
                     @Default(value = "", phase = Phase.DECODE) val empty: Int,
+                    @Default(value = "{\"a\": 1, \"a\": 2}", phase = Phase.DECODE) val twice: String,
                     @Default(value = "1", phase = Phase.LATER) val late: Int,
                     @Default(value = "1", phase = "DECODE") val text: Int,
                 )
@@ -43,9 +46,35 @@ class PropertyRulesTest : ExportTestBase() {
             "RIALTO-E003 Odd.json: @Default needs a value in JSON and a phase: $PHASES",
             "RIALTO-E003 Odd.blank: @Default needs a value in JSON and a phase: $PHASES",
             "RIALTO-E003 Odd.empty: @Default(value = \"\") is empty",
+            "RIALTO-E003 Odd.twice: @Default needs a value in JSON and a phase: $PHASES",
             "RIALTO-E003 Odd.late: @Default needs a value in JSON and a phase: $PHASES",
             "RIALTO-E003 Odd.text: @Default needs a value in JSON and a phase: $PHASES",
         )
+    }
+
+    @Test
+    fun `a default is exported as it is written, also a long decimal and an empty collection`() {
+        // given
+        val outcome =
+            build(
+                """
+                @ValueObject
+                data class Exact(
+                    @Decimal(16, 2) @Default("99999999999999.99", Phase.BUSINESS) val amount: BigDecimal,
+                    @Decimal(16, 2) @Default("1.10", Phase.BUSINESS) val rate: BigDecimal,
+                    @Default("[]", Phase.DECODE) val tags: List<String>,
+                    @Default("{}", Phase.DECODE) val labels: Map<String, String>,
+                )
+                """,
+            )
+
+        // when
+        val contract = outcome.valueOrFail()
+        val written = ContractWriter.write(contract)
+
+        // then: the values, and their text in the file
+        assertThat(defaults(contract)).containsExactly("99999999999999.99", "1.10", "[]", "{}")
+        assertThat(written).contains("value: 99999999999999.99", "value: 1.10", "value: []", "value: {}")
     }
 
     @Test
@@ -193,6 +222,10 @@ class PropertyRulesTest : ExportTestBase() {
                 "not both",
         )
     }
+
+    /** Returns the default of each property of the one value of [contract], as JSON. */
+    private fun defaults(contract: Contract): List<String> =
+        (contract.types.values.single() as TypeDecl.Value).properties.values.map { it.default!!.value.toString() }
 
     private companion object {
         /** Members passed by position as an array spread with `*`, alone and after a single member. */

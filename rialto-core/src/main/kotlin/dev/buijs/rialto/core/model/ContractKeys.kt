@@ -14,17 +14,22 @@
 package dev.buijs.rialto.core.model
 
 /**
- * The keys of a contract document as the JSON Schema of the specification names them, one constant per spelling.
+ * The keys of a contract document that the code spells out, with one constant per spelling.
  *
- * Most keys never appear in code, because the model binds them by the name of its properties. These are the ones
- * code does spell out: where it reads or writes the document as a tree, where a property is named differently
- * from its key, and where a check builds the JSON Pointer of a finding. A key that is misspelled there is not a
- * compile error: the read finds nothing and the finding lands on the wrong line. Keeping them in one place, and
- * testing each against the schema, turns that into a failing test.
+ * **Which keys.** Most keys never appear in code, because the model binds them by the name of its properties. The code
+ * spells out a key in these cases:
  *
- * A key has one constant however often the format uses the word: [TYPE] is the type of a property, of an event
- * and of a subject. Values the contract can hold, such as `entity` or `physical`, are not keys; they live in
- * [ContractValues].
+ * - It reads or writes the document as a tree.
+ * - A property of the model has another name than its key.
+ * - A check builds the JSON Pointer of a finding.
+ *
+ * **Why constants.** The compiler does not notice a misspelled key. The code would find nothing, or report a finding on
+ * the wrong line. A test therefore compares each constant with the JSON Schema of the specification.
+ *
+ * **Reuse.** A key has one constant, even when the format uses the word in several places. For example: [TYPE] is the
+ * type of a property, of an event and of a subject.
+ *
+ * **Values.** Words that a contract holds as a value, such as `entity` or `physical`, are in [ContractValues].
  */
 internal object ContractKeys {
     // Top-level sections ------------------------------------------------------------------------

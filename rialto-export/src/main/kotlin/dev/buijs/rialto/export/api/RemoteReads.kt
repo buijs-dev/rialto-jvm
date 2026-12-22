@@ -19,9 +19,13 @@ import dev.buijs.rialto.core.api.sources.RemoteMode
 /**
  * How an export reads the remote sources of its base.
  *
- * @property mode how the lock and the cache decide what is read: [RemoteMode.LOCKED] reads pinned sources and pins new
- *   ones, [RemoteMode.OFFLINE] needs each source pinned and cached, and [RemoteMode.UPDATE] fetches every source again
- *   and pins what it holds now
+ * The [mode] decides how the lock and the cache are used:
+ *
+ * - [RemoteMode.LOCKED] reads pinned sources, and pins new ones.
+ * - [RemoteMode.OFFLINE] only reads the cache, so each source must be pinned and cached.
+ * - [RemoteMode.UPDATE] fetches every source again, and pins its current content.
+ *
+ * @property mode how the lock and the cache decide what is read
  * @property access how the remote sources are reached
  */
 public data class RemoteReads(

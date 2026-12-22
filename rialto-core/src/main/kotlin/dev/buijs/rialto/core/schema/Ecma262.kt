@@ -16,19 +16,25 @@ import com.networknt.schema.regex.ECMAScriptRegularExpressionFactory
 import com.networknt.schema.regex.RegularExpressionFactory
 
 /**
- * The ECMA-262 regular expression engine, the dialect of `pattern` (K2.6), used for all patterns of this library.
+ * The regular expression engine for all patterns in this library, limited to the ECMA-262 dialect (K2.6).
  *
- * Both the JSON Schema validator and the check of the defaults a contract declares use it, so they read a pattern
- * the same way. The underlying engine, joni, reads more than ECMA-262 has; a pattern that uses such a form would pass
- * here and fail in a JavaScript client. So [factory] refuses these forms before the engine reads the pattern: a group
- * `(?…` other than `(?:`, `(?=`, `(?!`, `(?<=`, `(?<!` and `(?<name>` (so inline flags such as `(?i)`, atomic groups
- * and comments); a possessive quantifier, such as `a*+`; and a POSIX class, `[[:alpha:]]`, which ECMA-262 reads as a
- * set of characters.
+ * The JSON Schema validator and the check of declared defaults both use it, so they read a pattern in the same way.
+ *
+ * The underlying engine, joni, accepts more than ECMA-262 has. A pattern with such a form would pass here and fail in a
+ * JavaScript client. That is why [factory] rejects these forms before the engine reads the pattern:
+ * - a group that starts with `(?`, other than `(?:`, `(?=`, `(?!`, `(?<=`, `(?<!` and `(?<name>`. This includes inline
+ *   flags such as `(?i)`, atomic groups and comments
+ * - a possessive quantifier, such as `a*+`
+ * - a POSIX class, such as `[[:alpha:]]`, which ECMA-262 reads as a set of characters
  */
 internal object Ecma262 {
     private val engine: RegularExpressionFactory = ECMAScriptRegularExpressionFactory.getInstance()
 
-    /** The engine for the JSON Schema validator; it throws on a pattern with a form ECMA-262 does not have. */
+    /**
+     * The engine for the JSON Schema validator.
+     *
+     * It rejects a pattern with a form that ECMA-262 does not have, by throwing an [IllegalArgumentException].
+     */
     val factory: RegularExpressionFactory =
         RegularExpressionFactory { pattern ->
             Forms(pattern).foreign()?.let {
@@ -38,7 +44,11 @@ internal object Ecma262 {
             engine.getRegularExpression(pattern)
         }
 
-    /** Returns whether [pattern] matches somewhere in [text], as in JSON Schema; [pattern] must be valid. */
+    /**
+     * Returns whether [pattern] matches somewhere in [text], as JSON Schema defines it.
+     *
+     * @throws IllegalArgumentException when [pattern] has a form that ECMA-262 does not have
+     */
     fun matches(
         pattern: String,
         text: String,
@@ -48,17 +58,18 @@ internal object Ecma262 {
 /**
  * Scans one [pattern] character by character for forms that ECMA-262 does not have.
  *
- * What an escape or a set of characters hides is skipped, so `\(?` or `[(?]` is no group.
+ * Characters that are escaped or inside a set are skipped, because they cannot start such a form. For example: neither
+ * `\(?` nor `[(?]` opens a group.
  */
 private class Forms(
     private val pattern: String,
 ) {
     private var at = 0
 
-    /** Whether the token before [at] is a quantifier, which a `+` would make possessive. */
+    /** Whether the token before [at] is a quantifier. A `+` at [at] would make that quantifier possessive. */
     private var quantified = false
 
-    /** Returns the first form of [pattern] that ECMA-262 does not have, as a reason; null when there is none. */
+    /** Returns a description of the first form in [pattern] that ECMA-262 does not have, or null when there is none. */
     fun foreign(): String? {
         while (at < pattern.length) {
             val reason =
@@ -77,14 +88,14 @@ private class Forms(
         return null
     }
 
-    /** Skips an escape, `\\x`: the character after it is no form of its own. */
+    /** Skips an escape such as `\(`. The character after the backslash cannot start a form. */
     private fun escape(): String? {
         at += 2
         quantified = false
         return null
     }
 
-    /** Skips a set of characters up to its `]`; only a POSIX class is foreign in it. */
+    /** Skips a set of characters up to its `]`. The only form that is rejected inside a set is a POSIX class. */
     private fun set(): String? {
         at++
         while (at < pattern.length && pattern[at] != ']') {
@@ -100,7 +111,7 @@ private class Forms(
         return null
     }
 
-    /** Reads the start of a group; `(?` is foreign unless one of [GROUPS] follows. */
+    /** Reads the start of a group. A group that starts with `(?` is rejected unless one of [GROUPS] follows. */
     private fun group(): String? {
         val foreign = pattern.startsWith("(?", at) && GROUPS.none { pattern.startsWith(it, at + 2) }
         if (foreign) {
@@ -112,7 +123,11 @@ private class Forms(
         return null
     }
 
-    /** Reads a quantifier or any other character; a `+` right after a quantifier makes it possessive, and foreign. */
+    /**
+     * Reads a quantifier or any other character.
+     *
+     * A `+` right after a quantifier makes that quantifier possessive, so it is rejected.
+     */
     private fun quantifier(): String? {
         if (pattern[at] == '+' && quantified) {
             return "a possessive quantifier, such as a*+"
@@ -126,7 +141,7 @@ private class Forms(
     }
 
     private companion object {
-        /** What may follow `(?` in ECMA-262: a group without capture, a lookaround, or a name. */
+        /** What may follow `(?` in ECMA-262, which is a non-capturing group, a lookaround or a name. */
         val GROUPS = listOf(":", "=", "!", "<=", "<!", "<")
         val QUANTIFIERS = setOf('*', '+', '?')
         val BOUND = Regex("""\{\d+(,\d*)?}""")

@@ -29,7 +29,7 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Finds the mapping capabilities of each mapping entry and of the properties of its contract sides. */
+/** Returns the mapping capabilities that each mapping entry and the properties of its contract sides need. */
 internal fun mappingRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.MAPPING) {
         contract.mappings.forEachIndexed { index, mapping ->
@@ -87,7 +87,7 @@ private fun RequirementCollector.property(
     input(at, property)
 }
 
-/** Adds what a property entry declares about its input: how a set treats duplicates, and a presence flag. */
+/** Adds the capabilities for the duplicate policy and the presence flag of a property entry. */
 private fun RequirementCollector.input(
     at: Pointer,
     property: MappingProperty,
@@ -104,9 +104,10 @@ private fun RequirementCollector.input(
 }
 
 /**
- * Adds the capabilities of the contract side [name] of a mapping: of its properties and of the type or shape itself.
+ * Adds the capabilities that the contract side [name] of a mapping needs.
  *
- * Sides that name an external schema (with a `#`) are not passed here.
+ * They follow from the types of its properties and from the type or shape itself. The caller leaves out a side that
+ * names an external schema with a `#`.
  */
 private fun RequirementCollector.side(
     contract: Contract,
@@ -131,10 +132,10 @@ private fun RequirementCollector.side(
 }
 
 /**
- * Returns the mapping capabilities the type of [property] needs.
+ * Returns the mapping capabilities that the type of [property] needs.
  *
- * A list needs `collection`; a set or a map needs `collection` and `collection.set`. Each named type adds the
- * capability of its kind; an unparsable type needs nothing.
+ * A list needs `collection`, and a set or map also needs `collection.set`. Each enum, value object, entity or union in
+ * the type adds the capability of its kind. A projection adds nothing, and neither does a type that cannot be parsed.
  */
 private fun typeCapabilities(
     contract: Contract,
@@ -161,5 +162,5 @@ private fun typeCapabilities(
     return found
 }
 
-/** The capability of a union: `mapping.union`. */
+/** The capability of a union, which is `mapping.union` in full. */
 private const val UNION = "union"

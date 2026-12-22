@@ -16,18 +16,20 @@ package dev.buijs.rialto.export.jvmsource
 /** Returns [text] with its escape sequences translated, as the Java compiler does (JLS 3.10.7). */
 internal fun translateEscapes(text: String): String = java(text).translateEscapes()
 
-/** Returns [text] without incidental white space, as the Java compiler strips a text block (JLS 3.10.6). */
+/** Returns [text] without its incidental white space, as the Java compiler strips a text block (JLS 3.10.6). */
 internal fun stripIndent(text: String): String = java(text).stripIndent()
 
-/** Returns [text] as a `java.lang.String`, whose `translateEscapes` and `stripIndent` Kotlin hides. */
+/**
+ * Returns [text] as a `java.lang.String`, because Kotlin hides the `translateEscapes` and `stripIndent` of that class.
+ */
 @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
 private fun java(text: String) = text as java.lang.String
 
 /**
- * Translates the unicode escapes of a Java source, `\uXXXX` with one `u` or more, into their characters (JLS 3.3).
+ * Translates the unicode escapes of a Java source into the characters they stand for (JLS 3.3).
  *
- * A backslash preceded by an odd number of backslashes starts no escape, so `\\u0041` stays as written. Neither does
- * a backslash that an escape produced. An invalid escape throws a [SourceSyntaxException].
+ * An escape is written as `\uXXXX`, with one `u` or more. A backslash after an odd number of backslashes does not start
+ * an escape, so `\\u0041` stays as written. A backslash that came out of an escape does not start a new escape either.
  */
 internal class UnicodeEscapes(
     private val text: String,
@@ -35,10 +37,14 @@ internal class UnicodeEscapes(
     private val read = StringBuilder(text.length)
     private var index = 0
 
-    /** How many raw backslashes are right before [index]. */
+    /** The number of backslashes right before [index] that are written as such in the source. */
     private var backslashes = 0
 
-    /** Returns the whole text with its unicode escapes translated. */
+    /**
+     * Returns the whole text with its unicode escapes translated.
+     *
+     * @throws SourceSyntaxException when `\u` is not followed by four hexadecimal digits
+     */
     fun read(): String {
         while (index < text.length) {
             if (isEscape()) {

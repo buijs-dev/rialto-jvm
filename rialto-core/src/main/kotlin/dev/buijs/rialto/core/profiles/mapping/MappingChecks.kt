@@ -21,15 +21,20 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Runs the checks of the mapping profile (M) on each entry of `mappings`.
  *
- * Per entry these check its names ([MappingNameChecks]), its coverage ([MappingCoverageChecks]), its presence flags
- * ([MappingPresenceChecks]), the enum members and union variants that correspond only as declared
- * ([MappingValueChecks], [MappingUnionChecks]), the nulls the input admits where the output has no room for them ([MappingNullChecks]),
- * and values whose JSON forms do not correspond ([MappingTypeChecks]). They run on a contract whose format checks
- * found no error, so both sides of each entry resolve, an external side to a schema in a loaded source. The mappings
- * of their own (M4.1) are read once, for every entry.
+ * Each entry gets these checks:
+ * - [MappingNameChecks] checks that the names exist.
+ * - [MappingCoverageChecks] checks that required properties are covered.
+ * - [MappingPresenceChecks] checks the presence flags.
+ * - [MappingValueChecks] checks which enum members correspond.
+ * - [MappingUnionChecks] checks which union variants correspond.
+ * - [MappingNullChecks] checks that no null goes to a property without room for it.
+ * - [MappingTypeChecks] checks that the JSON forms of the values correspond.
+ *
+ * The checks only run on a contract without errors in its format. Both sides of each entry therefore resolve, and an
+ * external side is a schema in a loaded source.
  */
 internal object MappingChecks : ContractChecks {
-    /** True: an external side is a schema in a source, so the mapping checks wait for the sources to load. */
+    /** Always true, because an external side is a schema that must be loaded from a source first. */
     override val needsSources: Boolean = true
 
     override fun run(context: CheckContext) {
@@ -37,13 +42,14 @@ internal object MappingChecks : ContractChecks {
         context.contract.mappings.forEachIndexed { index, mapping ->
             val source = MappingSide.of(mapping.source, context.contract, context.sources)
             val target = MappingSide.of(mapping.target, context.contract, context.sources)
-            val entry = MappingEntry(mapping, source, target, Pointer.of(ContractKeys.MAPPINGS, index))
+            val at = Pointer.of(ContractKeys.MAPPINGS, index)
+            val entry = MappingEntry(mapping, source, target, at, context.contract)
             MappingNameChecks(context, entry).run()
             MappingCoverageChecks(context, entry).run()
             MappingPresenceChecks(context, entry).run()
             MappingValueChecks(context, entry).run()
             MappingUnionChecks(context, entry, own).run()
-            val pairs = MappingPair.of(context.contract, entry)
+            val pairs = MappingPair.of(entry)
             MappingNullChecks(context, pairs).run()
             MappingTypeChecks(context, entry, own, pairs).run()
         }

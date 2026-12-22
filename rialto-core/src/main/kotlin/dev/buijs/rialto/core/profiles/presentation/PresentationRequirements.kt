@@ -104,8 +104,10 @@ private fun RequirementCollector.chips(
 /**
  * Adds a form that submits through the operation [name].
  *
- * The operation also makes it a versioned edit when it has a precondition, a file upload when its input carries a
- * binary, and a batch form when it is a batch.
+ * The operation can add more capabilities:
+ * - a precondition adds `versioned-edit`
+ * - an input with a binary property adds `file`
+ * - a batch operation adds `batch`
  */
 private fun RequirementCollector.form(
     contract: Contract,
@@ -154,7 +156,7 @@ private fun RequirementCollector.field(
     appearance(at, field)
 }
 
-/** Adds how a field shows: its component, its conditions, its link and its options. */
+/** Adds the capabilities for the component, conditions, link and options of a field. */
 private fun RequirementCollector.appearance(
     at: Pointer,
     field: ViewField,
@@ -171,7 +173,11 @@ private fun RequirementCollector.appearance(
     field.options?.let { add("options", at / ContractKeys.OPTIONS) }
 }
 
-/** Adds what a view has as a whole: slots, a replacement, and events that refresh it. */
+/**
+ * Adds the capabilities that belong to a view as a whole.
+ *
+ * These are its slots, its replacement by a custom screen, and the events that refresh it.
+ */
 private fun RequirementCollector.screen(
     at: Pointer,
     view: View,

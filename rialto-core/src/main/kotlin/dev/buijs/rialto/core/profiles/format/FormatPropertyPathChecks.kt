@@ -23,10 +23,10 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks that the properties a projection or shape takes exist on its source (K1.2, `RIALTO-K004`).
  *
- * Unlike a name, a property path can only be resolved through the source's own properties, so these checks use
- * [ContractTypes]. A source that does not exist was reported as a reference, and its properties are not checked. A
- * source without properties (an enum, or a union of value objects) has none to take, so each one asked of it is
- * reported.
+ * A property path can only be resolved through the properties of the source, so these checks use [ContractTypes].
+ *
+ * When the source does not exist, its properties are not checked, because the missing source is already reported. An
+ * enum and a union of value objects have no properties, so every property taken from them is reported.
  */
 internal class FormatPropertyPathChecks(
     private val context: CheckContext,
@@ -37,8 +37,9 @@ internal class FormatPropertyPathChecks(
     /**
      * Checks that each path of each projection resolves on its source.
      *
-     * A finding for the list form is located by index, for the map form by name. A projection whose sources lead back
-     * to itself is reported once, and its paths are not checked (K1.2).
+     * A finding points at the index of the path when the projection lists its properties, and at the property name when
+     * it maps them. When the sources of a projection go round in a circle, only that is reported and its paths are not
+     * checked (K1.2). This also holds for a projection outside the circle whose sources lead into it.
      */
     fun projections() {
         contract.types.forEach { (name, type) ->

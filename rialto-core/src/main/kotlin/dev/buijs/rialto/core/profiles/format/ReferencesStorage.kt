@@ -30,9 +30,15 @@ private const val PARENT_KEY = "parentKey"
 /**
  * Returns the references of the `storage` section.
  *
- * Each storage, and each variant of a union in it, must be named after a declared type, and its table and every
- * column it names must exist in the SQL source: plain and joined columns, the keys and order of children and links,
- * the version, soft-delete and storage-key columns, and the columns of blobs.
+ * **Types.** Each storage must have the name of a declared type. So must each variant of a stored union.
+ *
+ * **Tables.** The table of each storage, variant and link must exist in the SQL source.
+ *
+ * **Columns.** Every column that a storage names must exist too:
+ * - the columns of properties, including joined columns
+ * - the keys and position columns of children and links
+ * - the version, soft-delete and storage-key columns
+ * - the columns of blobs
  */
 internal fun Contract.storageReferences(): List<Reference> =
     collectReferences {
@@ -67,10 +73,10 @@ internal fun Contract.storageReferences(): List<Reference> =
     }
 
 /**
- * Adds the columns a property's [column] names in [table], directly or through one or more joins.
+ * Adds the columns that the [column] of a property names, either in [table] or in the tables it joins.
  *
- * For a join, the join column is one of [table] and the key one of the joined table; along a join path, each step's
- * column is one of the table before it and the key one of the last table.
+ * The column of a join belongs to [table], and its key belongs to the joined table. In a join path, the column of each
+ * step belongs to the table of the step before it. The key belongs to the table of the last step (P2.11).
  */
 private fun ReferenceCollector.columnRef(
     table: String,
@@ -101,8 +107,10 @@ private fun ReferenceCollector.columnRef(
 /**
  * Adds the columns of an owned child (P4.4, P4.13).
  *
- * The key the owner holds is a column of the owner's [table]; the parent key and the position are columns of the
- * [childTable], and are skipped when the child's type has no storage.
+ * The owner key is a column of [table], the table of the owner. The parent key and the position are columns of
+ * [childTable].
+ *
+ * @param childTable the table of the child, or null when its type is not stored, in which case its columns are skipped
  */
 private fun ReferenceCollector.child(
     table: String,
@@ -117,7 +125,7 @@ private fun ReferenceCollector.child(
     }
 }
 
-/** Adds each variant of [union] with a table of its own as a type, and its table (K1.13). */
+/** Adds the type and the table of each variant in [union] (K1.13). */
 private fun ReferenceCollector.union(
     union: StorageUnion,
     at: Pointer,
@@ -130,8 +138,11 @@ private fun ReferenceCollector.union(
 /**
  * Adds the table and columns of a to-many reference.
  *
- * With a link table, the owner key, target key and position are columns of that table (P4.13). Without one the link
- * is read-only and its owner key is a foreign key in the [targetTable] (P4.11), skipped when the target is not stored.
+ * With a link table, the owner key, target key and position are columns of that table (P4.13). Without a link table,
+ * the reference is read-only and the owner key is a foreign key in [targetTable] (P4.12).
+ *
+ * @param targetTable the table of the target, or null when the target is not stored, in which case that foreign key is
+ *   skipped
  */
 private fun ReferenceCollector.link(
     link: StorageLink,
@@ -155,7 +166,11 @@ private fun ReferenceCollector.link(
     column(linkTable, link.order, at / ContractKeys.ORDER)
 }
 
-/** Adds the soft-delete marker and the column of who deleted, as columns of [table] (P6.1, P6.10). */
+/**
+ * Adds the columns of a soft delete in [table] (P6.1, P6.10).
+ *
+ * These are the marker column and the column that holds who deleted the row. Any other kind of delete has no columns.
+ */
 private fun ReferenceCollector.softDelete(
     table: String,
     delete: StorageDelete?,
@@ -167,7 +182,7 @@ private fun ReferenceCollector.softDelete(
     }
 }
 
-/** Adds the key and metadata columns of a blob, as columns of [table] (P7.1). */
+/** Adds the columns in [table] that hold the key and metadata of a blob (P7.1). */
 private fun ReferenceCollector.blob(
     table: String,
     blob: StorageBlob,
@@ -180,9 +195,12 @@ private fun ReferenceCollector.blob(
 }
 
 /**
- * Returns the table of the type that [property] of the entity [owner] refers to, or null when that type is not stored.
+ * Returns the table of the type that [property] of the entity [owner] refers to.
  *
- * For a collection this is the type of one element or map value, so for `map<Size, Line>` the table of `Line`.
+ * For a collection, that is the type of its elements or map values. For example: `map<Size, Line>` gives the table of
+ * `Line`.
+ *
+ * @return the table, or null when [owner] is not an entity, or when the type is not a named type or is not stored
  */
 private fun Contract.targetTableOf(
     owner: String,

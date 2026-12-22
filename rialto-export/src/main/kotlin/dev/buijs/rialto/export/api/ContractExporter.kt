@@ -30,8 +30,8 @@ import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.api.model.ContractInfo
 import dev.buijs.rialto.core.api.sources.RemoteMode
 import dev.buijs.rialto.core.api.sources.RemoteSources
-import dev.buijs.rialto.export.Derived
 import dev.buijs.rialto.export.Dialect
+import dev.buijs.rialto.export.ExportDerived
 import dev.buijs.rialto.export.ExportDiagnostics
 import dev.buijs.rialto.export.ExportDocument
 import dev.buijs.rialto.export.ExportScan
@@ -52,47 +52,58 @@ import kotlin.io.path.walk
 /**
  * Exports a contract from Kotlin and Java sources annotated with `dev.buijs.rialto.annotations`.
  *
- * This is code-first authoring, see docs/annotations.md. A project may mix both languages: a Java class may name a
- * Kotlin one, and the other way around. The annotations describe the domain: the `types` and the `shapes` (domain
- * profile). The exporter merges them into a base contract that holds the rest, such as `sources` and `mappings` (mixed
- * authoring).
+ * This is code-first authoring, see docs/annotations.md.
  *
- * The annotations are read from the source text, so the annotated code need not compile first and the annotations
- * never need to be on the classpath. The exported contract is validated like any other (C8.1): a mapping in the base
- * that does not fit the exported types is reported as it would be in a contract written by hand.
+ * **Languages.** A project may mix Kotlin and Java. Classes of one language may refer to classes of the other.
+ *
+ * **Base contract.** The annotations describe only the domain, which is the `types` and the `shapes` (domain profile).
+ * A base contract holds the rest, such as `sources` and `mappings`. The exporter merges the two (mixed authoring).
+ *
+ * **Source text.** The exporter reads the annotations from the source text. The annotated code therefore does not have
+ * to compile first, and the annotations do not have to be on the classpath.
+ *
+ * **Validation.** The exported contract is validated like any other (C8.1). For example, a mapping in the base that
+ * does not fit the exported types is reported, as in a contract written by hand.
  */
 public object ContractExporter {
     /** The `info` of an exported contract without a base. */
     private val DEFAULT_INFO = ContractInfo(name = "exported", version = "0.1.0")
 
-    /** The extensions of the sources: Kotlin and Java. */
+    /** The file extensions of Kotlin and Java sources. */
     private val EXTENSIONS = setOf("kt", "java")
 
-    /** The suffix of the file name of a contract, such as `.rialto.yaml`; it may be empty. */
+    /** Matches the suffix of the file name of a contract, such as `.rialto.yaml`. The suffix may be empty. */
     internal val CONTRACT_SUFFIX = Regex("""(\.rialto)?(\.(yaml|yml|json))?$""")
 
-    /** The guide to the annotations, with every form of the sources that the exporter reads. */
+    /** The guide to the annotations, which describes every form of source that the exporter reads. */
     private const val DOCS = "docs/annotations.md"
 
     /**
      * Exports the annotated classes in [sources] into [base], validates the result and writes it to [output].
      *
-     * [sources] are files, or directories with `.kt` and `.java` files. [output] is JSON when its name ends in `.json`
-     * and YAML otherwise. Next to it, the type index names the class of each exported type and shape ([typeIndexOf]).
-     * A result with errors never replaces [output] or its type index. When the annotations, the base or its remote
-     * sources have errors, nothing is written. When the result fails its validation, it is left next to [output] as
-     * `<name>.rejected.…`, the file the findings point into.
+     * **Output.** The contract is written as JSON when the name of [output] ends in `.json`, and as YAML otherwise. The
+     * type index is written next to it, and names the class of each exported type and shape ([typeIndexOf]).
      *
-     * @param base a contract with what the annotations do not describe, in one file or several (K5). It is kept as
-     *   it is written, extension keys at every depth included (K1.8), but for its local source paths, which are
-     *   rewritten to stay correct from the directory of [output]. A remote source of it that its lock does not pin
-     *   yet is pinned there, in the lock of the base, before anything is written: that lock is the one to commit,
-     *   and the lock of [output] is a copy of it (K4)
+     * **Errors.** A result with errors never replaces [output] or its type index. When the annotations, the base or its
+     * remote sources have errors, no contract is written at all. A result that fails its validation is kept next to
+     * [output] as `<name>.rejected.…`.
+     *
+     * **Findings.** A finding about an exported type or shape points at its class or property in the sources. Any other
+     * finding of the validation points at the rejected file.
+     *
+     * **Base.** The base is kept as it is written, including extension keys at every depth (K1.8). Only its local
+     * source paths are rewritten, so that they stay correct from the directory of [output].
+     *
+     * **Lock.** A remote source that the lock of [base] does not pin yet is pinned there before any contract is
+     * written. That lock is the one to commit, and the lock of [output] is a copy of it (K4).
+     *
+     * @param sources files, or directories with `.kt` and `.java` files
+     * @param base a contract with everything the annotations do not describe, in one file or several (K5)
      * @param remote how the remote sources of [base] are read
-     * @return [Outcome.Ok] with the exported contract, or [Outcome.Nok] with the findings: of the base, of the
-     *   annotations (`RIALTO-E`), of the remote sources of the base, or of the validation of the result
-     * @throws java.io.IOException when [output] or its directory cannot be written, or [output] is [base] or a file it
-     *   is made of. That is not a finding about the contract, so it is not part of the outcome.
+     * @return [Outcome.Ok] with the exported contract, or [Outcome.Nok] with the findings. These come from the base,
+     *   its remote sources, the annotations (`RIALTO-E`) or the validation of the result.
+     * @throws java.io.IOException when [output] or its directory cannot be written, or when [output] or its rejected
+     *   file is a file that [base] is read from
      */
     public fun export(
         sources: List<Path>,
@@ -130,7 +141,14 @@ public object ContractExporter {
 
         // The sources are read by now, and the contract reads what the base pins: an update is not done twice.
         val mode = if (remote.mode == RemoteMode.UPDATE) RemoteMode.LOCKED else remote.mode
-        findings += ContractValidator.validate(rejected, mode, remote.access).diagnostics
+        findings +=
+            ContractValidator
+                .validate(
+                    rejected,
+                    mode,
+                    remote.access,
+                ).diagnostics
+                .map { atSource(it, built.value) }
         RialtoLock.of(rejected).file.deleteIfExists()
         if (findings.hasErrors()) {
             return Outcome.Nok(findings)
@@ -150,28 +168,34 @@ public object ContractExporter {
     }
 
     /**
-     * Returns where the contract for [output] is written until it is valid: `contract.rejected.rialto.yaml` for
-     * `contract.rialto.yaml`.
+     * Returns the file that holds the contract for [output] until it is valid.
      *
-     * It sits next to [output] because its source paths are relative. With errors it stays, as the findings point at
-     * its lines; the next export that succeeds removes it.
+     * For example: `contract.rejected.rialto.yaml` for `contract.rialto.yaml`.
+     *
+     * The file is next to [output], because the source paths in it are relative. It stays when the contract has errors,
+     * because findings may point at its lines. The next successful export removes it.
      */
     private fun rejectedOf(output: Path): Path =
         output.resolveSibling(output.name.replaceFirst(CONTRACT_SUFFIX, ".rejected$0"))
 
     /**
-     * Returns where the type index of the contract [output] is written: `contract.jvm.json` next to
-     * `contract.rialto.yaml`. It holds, per type and shape that the annotations export, the class that declares it, and
-     * per enum member its constant (docs/annotations.md, "The type index").
+     * Returns the file of the type index of the contract [output].
+     *
+     * For example: `contract.jvm.json` next to `contract.rialto.yaml`.
+     *
+     * The type index holds the class that declares each exported type and shape, and the constant of each enum member
+     * (docs/annotations.md, "The type index").
      */
     public fun typeIndexOf(output: Path): Path = TypeIndex.of(output)
 
     /**
      * Builds the contract of the annotated classes in [sources], merged into [base], without writing anything.
      *
-     * A directory of [sources] that does not exist is a warning (`RIALTO-E005`), as a project may name the directories
-     * of both languages and have only one; a `.kt` or `.java` file that does not exist cannot be read, which is an
-     * error. When any source cannot be read, nothing is exported.
+     * A missing directory in [sources] is a warning (`RIALTO-E005`). A project may list the directories of both
+     * languages and have only one of them.
+     *
+     * A missing `.kt` or `.java` file is an error, like any source that cannot be read. Nothing is exported when there
+     * is such a source.
      */
     internal fun build(
         sources: List<Path>,
@@ -193,7 +217,7 @@ public object ContractExporter {
                 code = Code.UNREADABLE_SOURCE,
                 message = it.message,
                 location = Location(it.path, it.line),
-                hint = hint(it.reason, Dialect.of(it.language).language),
+                hint = it.hint ?: hint(it.reason, Dialect.of(it.language).language),
             )
         }
 
@@ -217,23 +241,43 @@ public object ContractExporter {
             )
 
         // A shape or projection takes the types of its source, which may be of the base: held against the whole.
-        val check = Derived.Check(merged, diagnostics)
+        val check = ExportDerived.Check(merged, diagnostics)
         scan.derived.forEach(check::check)
 
-        return Outcome.of(Built(merged, scan.typeClasses, scan.shapeClasses), diagnostics.all)
+        return Outcome.of(Built(merged, scan.typeClasses, scan.shapeClasses, scan::sourceOf), diagnostics.all)
     }
 
-    /** The contract [build] exported, with the class of each type and shape that the annotations exported. */
+    /**
+     * Returns [finding] with the location of the class or property that exports the element it points at.
+     *
+     * The [finding] comes from the validation of the export. It is returned unchanged when it is about an element of
+     * the base.
+     */
+    private fun atSource(
+        finding: Diagnostic,
+        built: Built,
+    ): Diagnostic {
+        val source = built.sourceOf(finding.location.pointer)
+        return source?.let { finding.copy(location = it) } ?: finding
+    }
+
+    /**
+     * The contract that [build] exported, with the class of each type and shape that comes from the annotations.
+     *
+     * @property sourceOf returns the location in the sources that declares the target of a JSON Pointer, see
+     *   [ExportScan.sourceOf]
+     */
     internal class Built(
         val contract: Contract,
         val typeClasses: Map<String, IndexedClass>,
         val shapeClasses: Map<String, IndexedClass>,
+        val sourceOf: (String) -> Location?,
     )
 
     /**
-     * One section of the base and what the annotations add to it.
+     * One section of the base, with the entries that the annotations add to it.
      *
-     * @property location where the class of an exported name is declared
+     * @property location returns the location of the class that exports a name
      */
     private class Section<T>(
         val name: String,
@@ -243,9 +287,10 @@ public object ContractExporter {
     )
 
     /**
-     * Returns the entries of the base and the exported ones together.
+     * Returns the entries of the base together with the exported entries.
      *
-     * A name in both is reported as `RIALTO-E002` at the class; the exported entry then takes its place.
+     * A name that is in both is reported as `RIALTO-E002` at the class. The exported entry then replaces the one of the
+     * base.
      */
     private fun <T> merge(
         section: Section<T>,
@@ -275,9 +320,10 @@ public object ContractExporter {
         }
 
     /**
-     * Reads the model of [base] with its document, or null without a base.
+     * Reads the model and the document of [base], or returns null when there is no base.
      *
-     * The base is only held against the JSON Schema here; the rest is judged once the export has completed it.
+     * Only the structure is checked here, which is the format version and the JSON Schema. The other checks run after
+     * the export has completed the contract.
      */
     private fun readBase(base: Path?): Outcome<ReadContract?> =
         base?.let(ContractValidator::readModel) ?: Outcome.Ok(null)
@@ -285,10 +331,13 @@ public object ContractExporter {
     /**
      * Returns every `.kt` and `.java` file of [sources] once, sorted by path.
      *
-     * The paths sort as text with `/` between the names, so the same sources export the same contract on every
-     * platform: a `Path` sorts by its file system, which on Windows tells no capital from a small letter. Sources that
-     * overlap, such as a directory and a file in it, give that file once. A file that does not exist is kept, so that
-     * reading it reports it.
+     * **Order.** The paths are sorted as text with `/` between the names, so the same sources export the same contract
+     * on every platform. Sorting by `Path` would depend on the file system. Windows, for example, ignores the
+     * difference between capital and small letters.
+     *
+     * **Overlap.** A file that is listed twice is returned once, such as a file in a directory that is listed too.
+     *
+     * **Missing files.** A file that does not exist is kept, so that reading it reports it.
      */
     private fun sourceFiles(sources: List<Path>): List<Path> =
         sources
@@ -298,7 +347,11 @@ public object ContractExporter {
             .distinct()
             .sortedBy { it.invariantSeparatorsPathString }
 
-    /** Keeps each local source path pointing at the same file when [output] is written elsewhere than [base]. */
+    /**
+     * Returns [contract] with local source paths that point at the same files from the directory of [output].
+     *
+     * The paths of [contract] are relative to [base]. Without a base, [contract] is returned unchanged.
+     */
     private fun relocateSources(
         contract: Contract,
         base: Path?,
@@ -325,10 +378,15 @@ public object ContractExporter {
     /**
      * Copies the pins of the remote sources of [base] into the lock of [output] (K4).
      *
-     * The export has completed the pins of the base by then, so the output reads the same documents as the base instead
-     * of pinning whatever is current. The lock of [output] names [output] (K4.7). What a lock next to [output] held
-     * before, from an earlier export, is replaced; without a base or without pins, it is removed. When [output] shares
-     * its lock with [base] and there are pins, that is `RIALTO-K010`, as one lock pins the sources of one contract.
+     * **Pins.** The lock of the base is complete at this point. With a copy of its pins, the output reads the same
+     * documents as the base, and not whatever is current.
+     *
+     * **Existing lock.** The copy replaces the lock of an earlier export. That lock is removed when there is no base or
+     * no pins. The new lock names [output] as its contract (K4.7).
+     *
+     * **Errors.** A lock that cannot be written is `RIALTO-K010`, such as one that belongs to another contract. The
+     * same applies when [output] shares its lock with [base] and there are pins, because one lock pins the sources of
+     * one contract.
      */
     private fun copyLock(
         base: Path?,
@@ -352,7 +410,7 @@ public object ContractExporter {
         }
     }
 
-    /** Reports that the [lock] of the output cannot be written, for [reason] (`RIALTO-K010`). */
+    /** Returns the finding that the [lock] of the output cannot be written because of [reason] (`RIALTO-K010`). */
     private fun lockFinding(
         lock: RialtoLock,
         reason: String,

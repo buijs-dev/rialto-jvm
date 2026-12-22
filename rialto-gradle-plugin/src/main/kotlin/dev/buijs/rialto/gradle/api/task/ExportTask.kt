@@ -32,16 +32,18 @@ import org.gradle.api.tasks.TaskAction
 import java.io.File
 
 /**
- * Exports the contract from annotated Kotlin or Java sources, merged into the base, and validates it (`rialtoExport`).
+ * Exports the contract from annotated Kotlin or Java sources, merges it into the base and validates it
+ * (`rialtoExport`).
  *
- * Without export sources the task is skipped. Sources without a Kotlin or Java file, such as an empty directory,
- * export the base alone, so the tasks that read the exported contract still find it (C8.1).
+ * Without export sources, the task is skipped. When the sources hold no Kotlin or Java file, the task exports the base
+ * alone. The tasks that read the exported contract then still find it (C8.1).
  */
 @CacheableTask
 public abstract class ExportTask : AbstractRialtoTask() {
     init {
         onlyIf("export sources are set") { !sources.isEmpty }
         cacheWhenPinned { base }
+        baseInputs.from(inputsOf(base))
     }
 
     @get:InputFiles
@@ -52,17 +54,16 @@ public abstract class ExportTask : AbstractRialtoTask() {
     public abstract val base: RegularFileProperty
 
     /**
-     * Every file the base depends on: the base, its lock, its fragments and its local sources.
+     * Every file the base depends on, which are the base itself, its lock, its fragments and its local sources.
      *
-     * The export pins a remote source of the base in that lock when it is not pinned yet (K4), as `rialtoValidate`
-     * does in the lock of the contract it validates. So it is the run after the first that stays up to date and is
-     * cached.
+     * The export pins a remote source of the base in that lock if the lock does not pin it yet (K4). The first run may
+     * therefore change its own input. Only the run after it can be up to date and cached.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     public abstract val baseInputs: ConfigurableFileCollection
 
-    /** The path of each of [baseInputs] relative to the base; see [pathsFrom]. */
+    /** The path of each of [baseInputs] relative to the directory of [base] (see [pathsFrom]). */
     @get:Input
     @get:Optional
     public val basePaths: Provider<List<String>>
@@ -71,7 +72,9 @@ public abstract class ExportTask : AbstractRialtoTask() {
     @get:OutputFile
     public abstract val output: RegularFileProperty
 
-    /** The file name of [output], which decides its format and is named in its lock (K4.7). */
+    /**
+     * The file name of [output]. It decides the format of the contract, and the lock of [output] contains it (K4.7).
+     */
     @get:Input
     public val outputName: Provider<String>
         get() = output.locationOnly.map { it.asFile.name }
@@ -79,8 +82,8 @@ public abstract class ExportTask : AbstractRialtoTask() {
     /**
      * The path of [base] relative to the directory of [output].
      *
-     * The export rewrites the local source paths of [base] relative to [output], so this layout belongs in the cache
-     * key; [baseInputs] only covers the names of the files.
+     * The export rewrites the local source paths of [base] relative to [output]. The cache key therefore needs this
+     * path, because [baseInputs] only covers the names of the files.
      */
     @get:Input
     @get:Optional
@@ -91,14 +94,16 @@ public abstract class ExportTask : AbstractRialtoTask() {
             }
 
     /**
-     * The type index next to [output]: per type and shape that the annotations export, the class that declares it, and
-     * per enum member its constant ([ContractExporter.typeIndexOf]).
+     * The type index, which is written next to [output] ([ContractExporter.typeIndexOf]).
+     *
+     * It names the class of each type and shape that the annotations export. For an enum, it also names the
+     * constant, object or record of each member.
      */
     @get:OutputFile
     public val typeIndex: Provider<File>
         get() = output.locationOnly.map { ContractExporter.typeIndexOf(it.asFile.toPath()).toFile() }
 
-    /** The lock of [output], into which the export copies the pins of the base (K4). */
+    /** The lock of [output]. The export copies the pins of the base into this lock (K4). */
     @get:OutputFile
     public val outputLock: Provider<File>
         get() = output.locationOnly.map { RialtoLock.of(it.asFile.toPath()).file.toFile() }

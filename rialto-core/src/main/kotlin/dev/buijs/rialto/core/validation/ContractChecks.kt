@@ -23,12 +23,15 @@ import dev.buijs.rialto.core.diagnostics.Diagnostics
 import dev.buijs.rialto.core.profiles.format.FormatChecks
 
 /**
- * The input of a set of checks and the place where they report: a contract that is valid against the JSON Schema.
+ * What a set of checks reads, and where it reports its findings.
  *
- * It bundles the three views of one contract that a rule needs: the typed [contract] to reason about, the [document]
- * to point a finding at the right file and line, and the loaded [sources] to follow references into OpenAPI,
- * AsyncAPI, JSON Schema and SQL. Checks only report through it, so every finding gets a position. Whoever runs the
- * checks reads the findings from [diagnostics] afterward.
+ * A rule needs three views of the same contract, which is already valid against the JSON Schema:
+ * - the typed [contract], to reason about
+ * - the [document], to find the file and line of a finding
+ * - the loaded [sources], to follow references into OpenAPI, AsyncAPI, JSON Schema and SQL
+ *
+ * Checks report only through this class, so every finding has a position. The code that runs the checks reads the
+ * findings from [diagnostics] afterward.
  */
 internal class CheckContext(
     val contract: Contract,
@@ -54,15 +57,20 @@ internal class CheckContext(
 /**
  * One set of checks over the contract model, run after the JSON Schema.
  *
- * A set is either the checks of the format itself ([FormatChecks]: references, names, sources and type expressions;
- * K1.2, K1.3, K1.12 to K1.14, K2.12) or the rules of one profile; each profile adds its set to
- * [ContractValidator.checks]. A set only looks at the model and reports findings; it does not read files or decide
- * whether the run fails. That keeps the rules of the specification apart from the plumbing.
+ * There are two kinds of set. [FormatChecks] checks the format itself, such as references, names, sources and type
+ * expressions (K1.2, K1.3, K1.12 to K1.14, K2.12). The other sets each hold the rules of one profile and are listed in
+ * [ContractValidator.checks].
+ *
+ * A set only reports findings. It does not read files or decide whether the run fails, which keeps the rules of the
+ * specification apart from the plumbing.
  */
 internal fun interface ContractChecks {
-    /** Checks the contract of [context] and reports every finding to it; never throws for an invalid contract. */
+    /**
+     * Checks the contract of [context] and reports every finding to [context]. An invalid contract never causes an
+     * exception.
+     */
     fun run(context: CheckContext)
 
-    /** Whether the checks read the sources; if so, they only run when every source loaded without error. */
+    /** Whether the checks read the sources. If so, they only run when every source loaded without error. */
     val needsSources: Boolean get() = false
 }

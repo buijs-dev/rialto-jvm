@@ -31,12 +31,16 @@ import dev.buijs.rialto.core.profiles.versioning.versioningRequirements
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Finds the capabilities and strategies a contract uses (K1.4, C8.3): what a generator must support to generate it.
+ * Finds the capabilities and strategies that a contract uses (K1.4, C8.3).
  *
- * A generator checks only the requirements of the profiles it implements and ignores the others. Every shared test
- * contract lists these on its `# capabilities:` line, so a conformance runner can select the test contracts of a
- * level. This object is the one place that decides what a contract uses; each profile finds its own capabilities in
- * its own file of this package.
+ * A generator must support these to generate the contract. It only checks the requirements of the profiles it
+ * implements and ignores the others.
+ *
+ * Every shared test contract lists them on its `# capabilities:` line, so a conformance runner can select the test
+ * contracts of a level.
+ *
+ * Each profile finds its own capabilities, in its own package under `dev.buijs.rialto.core.profiles`. This object
+ * combines them and adds the strategies.
  */
 public object Requirements {
     /**
@@ -61,100 +65,119 @@ public object Requirements {
         }
 
     /**
-     * Returns the strategies a contract selects explicitly (C8.3), each with the concern it is chosen for.
+     * Returns the strategies that [contract] selects, each with the concern it is chosen for (C8.3).
      *
-     * Each strategy appears once per profile and concern, so one name can be listed for two concerns.
+     * A strategy appears once per profile and concern, so the same name can appear for two concerns.
      */
-    private fun strategies(contract: Contract): List<Requirement> {
-        val found = mutableListOf<Requirement>()
+    private fun strategies(contract: Contract): List<Requirement> =
+        listOf(
+            listStrategies(contract),
+            shapeStrategies(contract),
+            errorStrategies(contract),
+            eventStrategies(contract),
+            streamStrategies(contract),
+        ).flatten()
+            // One name may be the strategy of two concerns of a profile: each concern keeps its own.
+            .distinctBy { Triple(it.profile, it.concern, it.identifier) }
 
-        fun add(
-            profile: String,
-            concern: String,
-            strategy: String,
-            pointer: Pointer,
-            side: RequirementSide? = null,
-        ) {
-            found += Requirement(profile, strategy, pointer.text, strategy = true, side = side, concern = concern)
-        }
-
-        contract.operations.forEach { (name, operation) ->
-            val list = operation.list ?: return@forEach
-            val listAt = Pointer.of(ContractKeys.OPERATIONS, name, ContractKeys.LIST)
-            add(
-                Profiles.QUERY,
-                "pagination",
-                list.pagination.strategy,
-                listAt / ContractKeys.PAGINATION / ContractKeys.STRATEGY,
-            )
+    private fun listStrategies(contract: Contract): List<Requirement> =
+        contract.operations.flatMap { (name, operation) ->
+            val list = operation.list ?: return@flatMap emptyList()
+            val at = Pointer.of(ContractKeys.OPERATIONS, name, ContractKeys.LIST)
             // A local list has no encodings (Q1.6).
-            list.filter?.encoding?.let {
-                add(
-                    Profiles.QUERY,
-                    "filter",
-                    it,
-                    listAt / ContractKeys.FILTER / ContractKeys.ENCODING,
-                )
-            }
-
-            list.sort?.encoding?.let {
-                add(
-                    Profiles.QUERY,
-                    "sort",
-                    it,
-                    listAt / ContractKeys.SORT / ContractKeys.ENCODING,
-                )
-            }
+            listOfNotNull(
+                strategy(
+                    profile = Profiles.QUERY,
+                    concern = "pagination",
+                    name = list.pagination.strategy,
+                    pointer = at / ContractKeys.PAGINATION / ContractKeys.STRATEGY,
+                ),
+                list.filter?.encoding?.let {
+                    strategy(
+                        profile = Profiles.QUERY,
+                        concern = "filter",
+                        name = it,
+                        pointer = at / ContractKeys.FILTER / ContractKeys.ENCODING,
+                    )
+                },
+                list.sort?.encoding?.let {
+                    strategy(
+                        profile = Profiles.QUERY,
+                        concern = "sort",
+                        name = it,
+                        pointer = at / ContractKeys.SORT / ContractKeys.ENCODING,
+                    )
+                },
+            )
         }
 
-        contract.shapes.forEach { (name, shape) ->
+    private fun shapeStrategies(contract: Contract): List<Requirement> =
+        contract.shapes.mapNotNull { (name, shape) ->
             shape.strategy?.let {
-                val strategy = if (it == ShapeUpdateStrategy.MERGE_PATCH) "merge-patch" else "replace"
-                add(
-                    Profiles.LIFECYCLE,
-                    "update",
-                    strategy,
-                    Pointer.of(ContractKeys.SHAPES, name, ContractKeys.STRATEGY),
+                strategy(
+                    profile = Profiles.LIFECYCLE,
+                    concern = "update",
+                    name = if (it == ShapeUpdateStrategy.MERGE_PATCH) "merge-patch" else "replace",
+                    pointer = Pointer.of(ContractKeys.SHAPES, name, ContractKeys.STRATEGY),
                 )
             }
         }
 
-        contract.errors?.let {
-            add(
+    private fun errorStrategies(contract: Contract): List<Requirement> {
+        val errors = contract.errors ?: return emptyList()
+        return listOf(
+            strategy(
                 profile = Profiles.ERRORS,
                 concern = "identify",
-                strategy = it.identify,
+                name = errors.identify,
                 pointer = Pointer.of(ContractKeys.ERRORS, ContractKeys.IDENTIFY),
-            )
-            add(
+            ),
+            strategy(
                 profile = Profiles.ERRORS,
                 concern = "location",
-                strategy = it.wire.locationFormat,
+                name = errors.wire.locationFormat,
                 pointer = Pointer.of(ContractKeys.ERRORS, ContractKeys.WIRE, ContractKeys.LOCATION_FORMAT),
-            )
-        }
-
-        // The content mode is how a server puts events on a broker; a stream client receives them as JSON (A5.1).
-        contract.events.forEach { (name, event) ->
-            add(
-                Profiles.EVENTS,
-                "mode",
-                event.mode,
-                Pointer.of(ContractKeys.EVENTS, name, ContractKeys.MODE),
-                RequirementSide.SERVER,
-            )
-        }
-
-        contract.streams.forEach { (name, stream) ->
-            add(
-                Profiles.EVENTS,
-                "transport",
-                stream.transport,
-                Pointer.of(ContractKeys.STREAMS, name, ContractKeys.TRANSPORT),
-            )
-        }
-
-        // One name may be the strategy of two concerns of a profile: each concern keeps its own.
-        return found.distinctBy { Triple(it.profile, it.concern, it.identifier) }
+            ),
+        )
     }
+
+    /**
+     * Returns the content mode of each event, as a requirement for the server only.
+     *
+     * The mode is how a server puts events on a broker. A client of a stream receives them as JSON (A5.1).
+     */
+    private fun eventStrategies(contract: Contract): List<Requirement> =
+        contract.events.map { (name, event) ->
+            strategy(
+                profile = Profiles.EVENTS,
+                concern = "mode",
+                name = event.mode,
+                pointer = Pointer.of(ContractKeys.EVENTS, name, ContractKeys.MODE),
+            ).copy(side = RequirementSide.SERVER)
+        }
+
+    private fun streamStrategies(contract: Contract): List<Requirement> =
+        contract.streams.map { (name, stream) ->
+            strategy(
+                profile = Profiles.EVENTS,
+                concern = "transport",
+                name = stream.transport,
+                pointer = Pointer.of(ContractKeys.STREAMS, name, ContractKeys.TRANSPORT),
+            )
+        }
+
+    /** Returns the strategy [name], chosen at [pointer] for the [concern] of [profile]. */
+    private fun strategy(
+        profile: String,
+        concern: String,
+        name: String,
+        pointer: Pointer,
+    ): Requirement =
+        Requirement(
+            profile = profile,
+            identifier = name,
+            pointer = pointer.text,
+            strategy = true,
+            concern = concern,
+        )
 }

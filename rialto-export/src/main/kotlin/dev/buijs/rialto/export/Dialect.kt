@@ -14,14 +14,16 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar
+import dev.buijs.rialto.export.constants.ConstantType
 import dev.buijs.rialto.export.jvmsource.SourceLanguage
 import dev.buijs.rialto.export.jvmsource.TypeRef
+import dev.buijs.rialto.export.names.JavaModules
 
 /**
- * What differs between the languages of the sources, one dialect per [SourceLanguage] of the same name.
+ * The differences between the languages of the sources, with one dialect per [SourceLanguage] of the same name.
  *
- * That is the names of their types, their default imports, and the forms a finding or hint names, such as the class
- * that holds properties.
+ * A dialect holds the names of the types and the default imports of its language. It also holds the wording for
+ * findings and hints, such as the kind of class that holds properties.
  */
 internal enum class Dialect {
     KOTLIN {
@@ -157,13 +159,13 @@ internal enum class Dialect {
     /** The name of the language, as a hint names it. */
     abstract val language: String
 
-    /** The contract scalar of each type that maps to one, by its qualified name; a Java primitive by its keyword. */
+    /** The contract scalar of each type that maps to one, by qualified name, or by keyword for a Java primitive. */
     abstract val scalars: Map<String, String>
 
-    /** The primitive types, which cannot be null, by their keywords; only Java has them. */
+    /** The keywords of the primitive types, which cannot be null. Only Java has them. */
     abstract val primitives: Set<String>
 
-    /** The classes of lists, by their qualified names; [sets] and [maps] hold those of sets and maps. */
+    /** The qualified names of the list classes. [sets] and [maps] hold those of the set and map classes. */
     abstract val lists: Set<String>
     abstract val sets: Set<String>
     abstract val maps: Set<String>
@@ -174,34 +176,34 @@ internal enum class Dialect {
     /**
      * The qualified name of the class of any value.
      *
-     * As the value type of a map with `String` keys it makes the map a JSON object (K2.10).
+     * A map with `String` keys and nullable values of this class is a JSON object (K2.10).
      */
     abstract val anything: String
 
-    /** The packages every file imports with `*` by default; where it matters, an earlier one goes first. */
+    /** The packages that every file imports with `*` by default. The order matters, because the first match wins. */
     abstract val defaultImports: List<String>
 
-    /** The names of the types outside the sources that have a contract type: scalars and collections. */
+    /** The names of the types outside the sources that have a contract type, which are scalars and collections. */
     val known: Set<String> by lazy { scalars.keys + collections }
 
-    /** The types of constants by their names: their qualified names, and in Java the keywords of primitive types. */
+    /** The types of constants by name. A name is a qualified name, or a keyword for a primitive type of Java. */
     val constantTypes: Map<String, ConstantType> by lazy {
         ConstantType.entries.associateBy { if (this == JAVA) it.java else it.kotlin }
     }
 
-    /** The classes of its lists, sets and maps. */
+    /** The qualified names of all collection classes, which are the lists, sets and maps. */
     val collections: Set<String> by lazy { lists + sets + maps }
 
-    /** How a property is made nullable, as a hint says it. */
+    /** How to make a property nullable, in the words of a hint. */
     abstract val nullable: String
 
-    /** What a class needs to have properties, as a hint says it after "needs". */
+    /** What a class needs to have properties, in the words a hint puts after "needs". */
     abstract val properties: String
 
     /** The forms an enum may take, as a hint names them. */
     abstract val enumForms: String
 
-    /** The keyword(s) the language declares an enum with. */
+    /** The keyword or keywords that declare an enum in the language. */
     abstract val enumClass: String
 
     /** The form of a member of an enum in the sealed form. */
@@ -216,7 +218,7 @@ internal enum class Dialect {
     /** The declaration of the [holder] of an unknown value. */
     abstract val other: String
 
-    /** The one property of [other], after "exactly one". */
+    /** The one property of [other], in the words a finding puts after "exactly one". */
     abstract val wire: String
 
     /** Returns [declaration] written as a subtype of [type]. */
@@ -229,18 +231,18 @@ internal enum class Dialect {
     abstract fun memberExample(enum: String): String
 
     /**
-     * Whether a class the language imports by default has the simple name [name].
+     * Returns whether [name] is the simple name of a default class that an import with `*` cannot replace.
      *
-     * Then no class of that name is found through an import with `*`: in Kotlin the built-in class goes before it, and
-     * in Java the class of `java.lang` makes it ambiguous.
+     * In Kotlin these are only the built-in classes, which are found before an import with `*`. In Java they are the
+     * classes of `java.lang`, because the same name from an import with `*` makes the name ambiguous.
      */
     abstract fun isDefault(name: String): Boolean
 
     /**
-     * Returns the list to declare in place of [array], as a hint writes it.
+     * Returns the list type that a hint suggests in place of [array], or null when [array] is not an array.
      *
-     * That is `List<String>` for an `Array<String>` or a `String[]`; for a Java array of primitives it names the list
-     * of the wrapper type. Null when [array] is no array, as far as its name tells.
+     * The suggestion is `List<String>` for both `Array<String>` and `String[]`. For a Java array of primitives the
+     * suggestion names a list of the wrapper type. Only the name of the type tells whether it is an array.
      */
     abstract fun listFor(array: TypeRef): String?
 
@@ -248,7 +250,9 @@ internal enum class Dialect {
         private const val ARRAY = "[]"
         private const val WRAPPER_LIST = "List of its wrapper type, such as List<Integer>"
 
-        /** A Kotlin array of primitives, such as `IntArray`; not `ByteArray`, which is a scalar. */
+        /**
+         * Matches a Kotlin array of primitives, such as `IntArray`. `ByteArray` does not match, because it is a scalar.
+         */
         private val PRIMITIVE_ARRAY = Regex("(Boolean|Char|Short|Int|Long|Float|Double)Array")
 
         fun of(language: SourceLanguage): Dialect = valueOf(language.name)
@@ -256,11 +260,13 @@ internal enum class Dialect {
 }
 
 /**
- * The simple names of the built-in classes of Kotlin, which a name finds before an import with `*`.
+ * The simple names of the built-in classes of Kotlin, which are found before an import with `*`.
  *
- * They are of the packages `kotlin`, `kotlin.collections`, `kotlin.ranges` and `kotlin.annotation`, as measured with
- * Kotlin 2.4.21. Every other class of a package Kotlin imports by default, such as `kotlin.Pair` or a type alias such
- * as `ArrayList`, comes after an import with `*`.
+ * The classes come from the packages `kotlin`, `kotlin.collections`, `kotlin.ranges` and `kotlin.annotation`. The list
+ * was measured with Kotlin 2.4.21.
+ *
+ * Other names that Kotlin imports by default come after an import with `*`. Examples are the class `kotlin.Pair` and
+ * the type alias `ArrayList`.
  */
 private val BUILT_IN =
     setOf(
@@ -361,7 +367,7 @@ private val SCALARS =
         "java.net.URI" to Scalar.STRING,
         "java.net.URL" to Scalar.STRING,
         "java.time.LocalDate" to Scalar.DATE,
-        "java.time.LocalTime" to Scalar.TIME,
+        "java.time.LocalTime" to Scalar.LOCAL_TIME,
         "java.time.LocalDateTime" to Scalar.LOCAL_DATE_TIME,
         "java.time.Instant" to Scalar.INSTANT,
         "java.time.OffsetDateTime" to Scalar.OFFSET_DATE_TIME,

@@ -28,7 +28,11 @@ import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Finds the auth capabilities: enforcement on servers, sign-in on clients and guards in views. */
+/**
+ * Finds the auth capabilities of servers, clients and views.
+ *
+ * Servers verify the caller, clients sign in, and views are guarded.
+ */
 internal fun authRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.AUTH, RequirementSide.SERVER) {
         val auth = contract.auth
@@ -49,7 +53,12 @@ internal fun authRequirements(contract: Contract): List<Requirement> =
         auth?.let { signIn(contract, it) }
     }
 
-/** Adds what the server verifies with: the auth section itself, an API key and token introspection. */
+/**
+ * Adds the capabilities a server needs to verify its callers.
+ *
+ * The auth section itself needs `auth.server`. A declared API key adds `auth.server.api-key`, and a provider that
+ * verifies by introspection adds `auth.server.introspection`.
+ */
 private fun RequirementCollector.enforcement(auth: Auth) {
     add(SERVER, Pointer.of(ContractKeys.AUTH))
     auth.apiKeys.keys
@@ -67,7 +76,7 @@ private fun RequirementCollector.enforcement(auth: Auth) {
 /**
  * Adds `auth.server` when the operation needs the verified principal (R1.8, S4.1).
  *
- * That is the case when it has principals, a policy, or a subject found by actor.
+ * That is the case when the operation declares principals or a policy, or when its subject is the signed-in actor.
  */
 private fun RequirementCollector.operation(
     at: Pointer,
@@ -79,7 +88,11 @@ private fun RequirementCollector.operation(
     }
 }
 
-/** Adds the shape properties that the verified actor fills: by role `actor`, or through `via`. */
+/**
+ * Adds the capabilities for shape properties that get their value from the verified actor.
+ *
+ * Such a property has the role `actor`, or takes its value through `via`.
+ */
 private fun RequirementCollector.actors(
     at: Pointer,
     shape: Shape,
@@ -95,7 +108,7 @@ private fun RequirementCollector.actors(
     }
 }
 
-/** Adds signing in: the flow of each client, and the guard of the views. */
+/** Adds the sign-in flow of each client, and the guard of the views when the contract has any. */
 private fun RequirementCollector.signIn(
     contract: Contract,
     auth: Auth,
@@ -115,5 +128,5 @@ private fun RequirementCollector.signIn(
     }
 }
 
-/** The capability of a server that verifies the principal: `auth.server`. */
+/** The capability `auth.server`, without the prefix of its profile. */
 private const val SERVER = "server"

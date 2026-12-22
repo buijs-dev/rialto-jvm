@@ -20,7 +20,7 @@ import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 
-/** Tests the type index: the class of each exported type and shape, and the constant of each enum member. */
+/** Tests that the type index holds the class of each exported type and shape, and each enum member's constant. */
 class TypeIndexTest : ExportTestBase() {
     @Test
     fun `each exported type and shape names the class that declares it, also a nested one`() {

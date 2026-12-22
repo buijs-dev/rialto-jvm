@@ -18,11 +18,13 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks that one mapping entry fills no property that does not admit null from one that does (M3.12, `RIALTO-P051`).
+ * Checks that a mapping entry never sends null to a property that does not admit it (M3.12, `RIALTO-P051`).
  *
- * The pairs are those of [MappingPair]. Each direction the entry declares is checked on its own, except one whose
- * converter is called with null (`nulls: pass`), which decides what null becomes.
- * A side whose nullability is unknown, such as a property a schema does not declare, is not checked.
+ * The pairs are those of [MappingPair], and each direction that the entry declares is checked separately. A direction
+ * is skipped when its converter receives null (`nulls: pass`), because the converter then decides what null becomes.
+ *
+ * A pair is not checked when it is unknown whether a side admits null. For example: a property that the schema does not
+ * declare.
  */
 internal class MappingNullChecks(
     private val context: CheckContext,
@@ -59,8 +61,10 @@ internal class MappingNullChecks(
     }
 
     /**
-     * Returns whether the input [end] can be null: the property, or one on its path, admits null (M2.8).
-     * False when unknown, so an undeclared property is not checked.
+     * Returns whether the input [end] can be null (M2.8).
+     *
+     * This is so when the property itself admits null, or a property on the path to it. The result is false for a
+     * property that is not declared, so that it is not checked.
      */
     private fun canBeNull(end: MappingEnd): Boolean =
         when (val side = end.side) {
@@ -76,8 +80,10 @@ internal class MappingNullChecks(
         }
 
     /**
-     * Returns whether the output [end] has room for null: the property admits null, or, in a schema, is not
-     * required, so a null can be left out. True when unknown, so an undeclared property is not checked.
+     * Returns whether the output [end] has room for null.
+     *
+     * This is so when the property admits null. An optional property of a schema also has room, because a null can be
+     * left out. The result is true for a property that is not declared, so that it is not checked.
      */
     private fun acceptsNull(end: MappingEnd): Boolean =
         when (val side = end.side) {

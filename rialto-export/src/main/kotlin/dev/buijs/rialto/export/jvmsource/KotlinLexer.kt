@@ -16,25 +16,35 @@ package dev.buijs.rialto.export.jvmsource
 /**
  * Splits Kotlin source into tokens by the lexical grammar of Kotlin.
  *
- * Comments and a leading shebang line are dropped; documentation comments are kept apart in [Lexed.docs]. A line break
- * is a token, as it can end a declaration. Invalid Kotlin, such as a string that is never closed, throws a
- * [SourceSyntaxException].
+ * **Line breaks.** A line break is a token, because it can end a declaration.
+ *
+ * **Comments.** Ordinary comments and a shebang line at the start are dropped. Documentation comments are kept in
+ * [Lexed.docs].
+ *
+ * **Literals.** A string or character literal holds its content with the escapes translated. The expression in a string
+ * template is split into tokens as well.
  */
 internal class KotlinLexer(
     text: String,
 ) {
     /**
-     * The source with `\n` as its only line break, as the Kotlin compiler reads it, and without the leading byte order
-     * mark that some Windows editors write.
+     * The source with `\n` as its only line break, which is how the Kotlin compiler reads it.
+     *
+     * The byte order mark that some Windows editors write at the start is removed.
      */
     private val source = text.removePrefix(BYTE_ORDER_MARK).replace("\r\n", "\n").replace('\r', '\n')
     private var index = 0
     private var line = 1
     private val docs = mutableMapOf<Int, String>()
 
-    /** The last documentation comment read, until the next token that is not a line break takes it. */
+    /** The last documentation comment that no token has received yet, or null without one. */
     private var doc: String? = null
 
+    /**
+     * Returns the tokens and documentation comments of the source.
+     *
+     * @throws SourceSyntaxException when the source is not valid Kotlin, for example because a string is not closed
+     */
     fun lex(): Lexed {
         if (source.startsWith("#!")) {
             skipLineComment()
@@ -44,9 +54,9 @@ internal class KotlinLexer(
     }
 
     /**
-     * Reads the tokens up to the end of the source.
+     * Reads all tokens up to the end of the source.
      *
-     * Each documentation comment is keyed in [docs] to the first token after it that is not a line break.
+     * Each documentation comment is stored in [docs] under the index of the next token that is not a line break.
      */
     private fun fileTokens(): List<Token> {
         val tokens = mutableListOf<Token>()
@@ -63,7 +73,7 @@ internal class KotlinLexer(
         return tokens
     }
 
-    /** Reads the tokens of a string template, `${…}`, up to its closing `}`, which it moves past. */
+    /** Reads the tokens of a string template, `${…}`, after its `{`, and moves past the `}` that closes it. */
     private fun templateTokens(): List<Token> {
         val start = line
         val tokens = mutableListOf<Token>()
@@ -82,7 +92,7 @@ internal class KotlinLexer(
         throw SourceSyntaxException(STRING_NOT_CLOSED, start)
     }
 
-    /** Reads the token at [index]; null for white space and comments, which it moves past. */
+    /** Reads what is at [index] and returns its token. Returns null for white space and comments, which are skipped. */
     private fun next(): Token? {
         val c = source[index]
         return when {
@@ -121,8 +131,9 @@ internal class KotlinLexer(
     }
 
     /**
-     * Skips a block comment, nested ones included; a documentation comment (not the empty `/**/`) is kept for the
-     * next token.
+     * Skips a block comment, together with any block comments nested in it.
+     *
+     * A documentation comment is kept for the next token. The empty comment `/**/` is not a documentation comment.
      */
     private fun blockComment(): Token? {
         val start = index
@@ -152,7 +163,7 @@ internal class KotlinLexer(
         return null
     }
 
-    /** Moves past one character of a comment or raw string, counting the line it ends. */
+    /** Moves past one character of a comment or string, and counts the line when the character is a line break. */
     private fun skipCharacter() {
         if (source[index] == '\n') {
             line++
@@ -161,17 +172,17 @@ internal class KotlinLexer(
         index++
     }
 
-    /** Reads a `$` outside a string: the prefix of a multi-dollar interpolated string, or else the symbol `$`. */
+    /** Reads a `$` outside a string. It is part of the prefix of a multi-dollar string, or else a symbol by itself. */
     private fun dollars(): Token {
         val run = run('$', index)
         return if (source.getOrNull(index + run) == '"') string(dollars = run) else symbol()
     }
 
     /**
-     * Reads a string literal at [index], plain or raw, after the [dollars] that prefix it.
+     * Reads the plain or raw string literal at [index], which starts with a prefix of [dollars] `$` signs.
      *
-     * With a prefix of n dollars, a template starts with n of them, so a shorter run is text (multi-dollar
-     * interpolation); without a prefix, a template starts with one.
+     * The prefix sets how many `$` signs start a template in the string. Fewer signs than that are plain text. Without
+     * a prefix, one `$` starts a template.
      */
     private fun string(dollars: Int): Token {
         val start = index
@@ -202,9 +213,10 @@ internal class KotlinLexer(
     }
 
     /**
-     * Whether the string ends at [index]; if so, moves past its closing quotes.
+     * Checks whether the string ends at [index], and moves past the closing quotes if so.
      *
-     * A raw string ends at the last three of a run of quotes; any quotes before those are text.
+     * A raw string can end in more than three quotes. The last three then close the string and the quotes before them
+     * are text.
      */
     private fun closesString(
         raw: Boolean,
@@ -232,7 +244,7 @@ internal class KotlinLexer(
         }
     }
 
-    /** The text and templates of a string being read. */
+    /** Collects the texts and templates of the string that is being read. */
     private class Parts {
         val text = StringBuilder()
         private val parts = mutableListOf<StringPart>()
@@ -256,10 +268,10 @@ internal class KotlinLexer(
     }
 
     /**
-     * Reads a run of `$` at [index] in a string whose templates start with [dollars] of them.
+     * Reads the `$` signs at [index] in a string where [dollars] signs start a template.
      *
-     * When a name or `{` follows and the run is long enough, its last [dollars] open a template, `$name` or `${…}`,
-     * and the dollars before them are text. Otherwise the whole run is text.
+     * The signs start a template when there are enough of them and a name or `{` follows. The template is then `$name`
+     * or `${…}`, and any extra signs before it are text. In all other cases, all signs are text.
      */
     private fun template(
         parts: Parts,
@@ -290,15 +302,19 @@ internal class KotlinLexer(
         }
     }
 
-    /** Whether a name starts at [at], whose character is [c]; a name in backticks only when it is closed. */
+    /**
+     * Checks whether a name starts at [at], where the character is [c]. A backtick only starts a name when it is
+     * closed.
+     */
     private fun startsName(
         c: Char,
         at: Int,
     ): Boolean = isNameStart(c) || closingBacktick(at) != null
 
     /**
-     * Returns the index of the backtick that closes the name in backticks at [from]; null when there is no name in
-     * backticks there or it is not closed on its line.
+     * Returns the index of the backtick that closes the name in backticks at [from].
+     *
+     * Returns null when there is no backtick at [from], or when no other backtick follows on the same line.
      */
     private fun closingBacktick(from: Int): Int? {
         if (source.getOrNull(from) != '`') {
@@ -311,8 +327,11 @@ internal class KotlinLexer(
     }
 
     /**
-     * Reads the escape at [index] and returns the character it stands for: a simple escape such as `\n` or `\$`, or
-     * a unicode escape `\uXXXX`. Any other throws a [SourceSyntaxException].
+     * Reads the escape at [index] and returns the character that it stands for.
+     *
+     * A valid escape is a simple one, such as `\n` or `\$`, or a unicode escape `\uXXXX`.
+     *
+     * @throws SourceSyntaxException when the escape is not valid
      */
     private fun escape(): Char {
         val c = source.getOrNull(index + 1)
@@ -373,7 +392,7 @@ internal class KotlinLexer(
         return token
     }
 
-    /** Reads a number literal as written: `80`, `1_000L`, `0xFF`, `0b101`, `1.5e-3`, `2f`. */
+    /** Reads a number literal and keeps it as written, such as `80`, `1_000L`, `0xFF`, `0b101`, `1.5e-3` or `2f`. */
     private fun number(): Token {
         val start = index
         val prefixed = PREFIXES.any { source.startsWith(it, index, ignoreCase = true) }
@@ -386,10 +405,11 @@ internal class KotlinLexer(
     }
 
     /**
-     * Whether the character at [index] continues the number [read] so far.
+     * Checks whether the character at [index] continues the number [read] so far.
      *
-     * Letters, digits and `_` always do. A number without a radix prefix (not [prefixed]) may also hold one `.` before
-     * a digit, and a sign right after `e`.
+     * - A letter, a digit or `_` always does.
+     * - The first `.` does when a digit follows, but not in a [prefixed] number such as `0xFF`.
+     * - A sign does right after an `e`, but not in a [prefixed] number.
      */
     private fun isNumberPart(
         prefixed: Boolean,
@@ -413,14 +433,17 @@ internal class KotlinLexer(
         return Token(TokenType.IDENTIFIER, source.substring(start, index), line)
     }
 
-    /** Reads the longest symbol at [index]: an operator such as `->` or `?.`, or else one code point. */
+    /**
+     * Reads the longest symbol at [index], such as `->` or `?.`. A character that starts no known symbol is a symbol by
+     * itself.
+     */
     private fun symbol(): Token {
         val symbol = SYMBOLS.firstOrNull { source.startsWith(it, index) } ?: codePoint(source, index)
         index += symbol.length
         return Token(TokenType.SYMBOL, symbol, line)
     }
 
-    /** Returns how many [c] there are in a row from [from]. */
+    /** Returns the number of times that [c] occurs in a row from index [from]. */
     private fun run(
         c: Char,
         from: Int,
@@ -445,7 +468,7 @@ internal class KotlinLexer(
         const val HEX = 16
         const val UNICODE_DIGITS = 4
 
-        /** The length of a unicode escape: a backslash, `u` and four hexadecimal digits. */
+        /** The length of a unicode escape, which is a backslash, a `u` and four hexadecimal digits. */
         const val UNICODE_ESCAPE = 6
 
         private val ESCAPES =
@@ -464,7 +487,7 @@ internal class KotlinLexer(
         val COMMENT_DEPTH = mapOf("/*" to 1, "*/" to -1)
         val PREFIXES = listOf("0x", "0b")
 
-        /** The symbols of more than one character, the longest first. */
+        /** The symbols of more than one character, with the longest first. */
         private val SYMBOLS =
             listOf(
                 "===",

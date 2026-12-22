@@ -21,16 +21,19 @@ import dev.buijs.rialto.core.api.sources.Schema
 import dev.buijs.rialto.core.api.sources.SchemaDialect
 import dev.buijs.rialto.core.api.sources.SourceContent
 import dev.buijs.rialto.core.api.sources.Sources
+import dev.buijs.rialto.core.sources.SchemaVariants
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
- * One side of a mapping entry, `source` or `target`: a contract type or shape, or a schema in a source.
+ * The `source` or `target` of a mapping entry.
+ *
+ * A side is a type or shape of the contract, or a schema in a document.
  *
  * @property reference the side as the entry names it
  * @property names the names of its properties
- * @property required the properties it requires (M2.8): for an external schema those in `required`, for a contract
- *   entity, value or projection those that are not nullable and have no default; null for a shape, a union or an
- *   enum, whose coverage the generators check
+ * @property required the names of the properties it requires (M2.8). An external schema lists them in `required`. In an
+ *   entity, value object or projection, they are the properties that are not nullable and have no default. The value is
+ *   null for a shape, union or enum, whose coverage the generators check.
  */
 internal sealed class MappingSide {
     abstract val reference: String
@@ -40,7 +43,7 @@ internal sealed class MappingSide {
     /**
      * Whether the side tells an absent property apart from null (M3.11).
      *
-     * True for an external schema, and for a shape that is partial or updates by merge patch.
+     * This is true for an external schema, and for a shape that is partial or updates by merge patch.
      */
     abstract val keepsPresence: Boolean
 
@@ -48,10 +51,15 @@ internal sealed class MappingSide {
     class External(
         override val reference: String,
         val schema: Schema,
+        /** The discriminators of the union schemas in the document that this side is a variant of (M3.10). */
+        val variantOf: Set<String>,
     ) : MappingSide() {
         override val names: Set<String> = schema.properties.keys
         override val required: Set<String> = schema.required
         override val keepsPresence: Boolean = true
+
+        /** The discriminators that the side itself declares, which are empty when it is not a union. */
+        val discriminators: Set<String> = schema.discriminators
 
         /** Returns the schema at the dotted [path] of property names, or null when one of them is missing. */
         fun at(path: String): Schema? = schema.at(path)
@@ -61,18 +69,23 @@ internal sealed class MappingSide {
     class Internal(
         override val reference: String,
         override val names: Set<String>,
-        /** The declaration of each property; for a shape or projection, the one resolved on its source. */
+        /**
+         * The declaration of each property by name.
+         *
+         * For a shape or projection, this is the declaration that its source gives. For a union, only the identity
+         * properties that all entity variants share are included.
+         */
         val properties: Map<String, Property>,
         override val required: Set<String>? = null,
         override val keepsPresence: Boolean = false,
-        /** The entity behind the side: the entity itself or the one a shape or projection reads from; else null. */
+        /** The entity that the side is, or that its shape or projection reads from. Null when there is none. */
         val entity: String? = null,
-        /** The union the side is, or null. */
+        /** The union that the side is, or null when it is not a union. */
         val union: TypeDecl.Union? = null,
     ) : MappingSide()
 
     companion object {
-        /** Returns the side [reference] of a contract whose references all resolve. */
+        /** Returns the side that [reference] names, in a contract whose references all resolve. */
         fun of(
             reference: String,
             contract: Contract,
@@ -92,8 +105,12 @@ internal sealed class MappingSide {
             val name = reference.substringBefore('#')
             val source = sources.loaded.getValue(name) as SourceContent.Document
             val dialect = SchemaDialect.of(contract.sources.getValue(name).kind, source.document.root)
-            val schema = Schema(source.document, dialect, listOf(sources.element(reference)!!))
-            return External(reference, schema)
+            val node = sources.element(reference)!!
+            return External(
+                reference = reference,
+                schema = Schema(source.document, dialect, listOf(node)),
+                variantOf = SchemaVariants(source.document, dialect).discriminatorsOf(node),
+            )
         }
 
         private fun internal(
@@ -111,7 +128,9 @@ internal sealed class MappingSide {
             )
         }
 
-        /** Returns the side that is the type [reference], with the [properties] [ContractTypes] resolves for it. */
+        /**
+         * Returns the side for the contract type [reference], with its [properties] as [ContractTypes] resolves them.
+         */
         private fun type(
             reference: String,
             contract: Contract,
@@ -158,7 +177,7 @@ internal sealed class MappingSide {
                 }
             }
 
-        /** Returns the names of the properties of all variants of [union] together. */
+        /** Returns the names of the properties of all variants of [union]. */
         private fun variantNames(
             union: TypeDecl.Union,
             contract: Contract,
@@ -169,11 +188,11 @@ internal sealed class MappingSide {
                 .toSet()
         }
 
-        /** Returns the required [properties] of a contract type: not nullable and without a default (M2.8). */
+        /** Returns the names of the [properties] that are not nullable and have no default (M2.8). */
         private fun required(properties: Map<String, Property>): Set<String> =
             properties.filterValues { !it.nullable && it.default == null }.keys
 
-        /** Returns the entity [name] is, or the one a projection [name] reads from, or null for other types. */
+        /** Returns the entity [name], or the entity that the projection [name] reads from. Other types give null. */
         private fun entityOf(
             name: String,
             contract: Contract,

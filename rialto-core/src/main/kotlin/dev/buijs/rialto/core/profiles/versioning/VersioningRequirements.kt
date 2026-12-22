@@ -25,7 +25,7 @@ import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Finds the versioning capabilities: several OpenAPI sources, and deprecation. */
+/** Finds the versioning capabilities, which cover multiple OpenAPI sources and deprecation. */
 internal fun versioningRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.VERSIONING) { versions(contract) }
 

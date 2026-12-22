@@ -22,7 +22,7 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** The type index of an exported contract: where it is, how it is written and how it is read. */
+/** Tests where the type index of an exported contract is, how it is written and how it is read. */
 class TypeIndexTest {
     @TempDir
     lateinit var directory: Path

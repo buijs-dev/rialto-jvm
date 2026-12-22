@@ -24,7 +24,11 @@ import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
-/** Tests that a YAML contract or fragment may use only what JSON can express (K1.11), and a source may use more. */
+/**
+ * Tests that a YAML contract or fragment can only use what JSON can express (K1.11).
+ *
+ * A source document can use more, such as anchors and aliases.
+ */
 class JsonYamlTest {
     @TempDir
     lateinit var work: Path

@@ -31,9 +31,9 @@ import kotlin.io.path.readText
 /**
  * The result of running the command for one test contract.
  *
- * @property name the test contract, relative to `examples/contracts`, such as `invalid/unknown-type.yaml`
- * @property failure why it failed, or null when it passed
- * @property output what the command printed for it, stdout and stderr together
+ * @property name the path of the test contract relative to `examples/contracts`, such as `invalid/unknown-type.yaml`
+ * @property failure why the test contract failed, or null when it passed
+ * @property output what the command printed, with stdout and stderr together
  */
 internal data class ConformanceResult(
     val name: String,
@@ -44,29 +44,49 @@ internal data class ConformanceResult(
 }
 
 /**
- * Runs a command once per test contract of the specification and judges whether it conforms.
+ * The settings of a conformance run.
  *
- * The test contracts are the referee of the specification. Each is a small contract that is valid, or invalid with
- * the codes it must be rejected with in its leading `# expect: RIALTO-…` lines. A tool conforms when it accepts every
- * valid one and rejects every invalid one with its codes. The command can be any program in any language: this
- * tooling itself (`rialto validate`), or someone else's tool.
+ * @property jobs how many test contracts run at the same time. Use more than one only for a command whose runs share
+ *   nothing, such as `validate`.
+ * @property timeout how long the command gets for one test contract. A run that takes longer is stopped and fails.
+ * @property processes the running commands, which are stopped when the JVM ends before the run does
+ */
+internal class ConformanceOptions(
+    val jobs: Int = 1,
+    val timeout: Duration = Conformance.TIMEOUT,
+    val processes: ConformanceProcesses = ConformanceProcesses(),
+) {
+    init {
+        require(jobs > 0) { "jobs must be at least 1, but is $jobs" }
+
+        require(timeout.isPositive) { "timeout must be positive, but is $timeout" }
+    }
+}
+
+/**
+ * Runs a command for every test contract of the specification and judges whether the command conforms.
+ *
+ * **Test contracts.** Each test contract is a small contract that is valid or invalid. An invalid one starts with
+ * `# expect: RIALTO-…` lines, which name the codes it must be rejected with.
+ *
+ * **Command.** The command can be any program in any language, such as `rialto validate` or a tool of someone else. It
+ * conforms when every test contract passes:
  *
  * - A valid test contract passes when the command exits with 0.
- * - An invalid test contract passes when the command exits with another status and its output names every
- *   expected code. One that names no expected code always fails.
+ * - An invalid test contract passes when the command exits with another status and its output names every expected
+ *   code.
+ *
+ * An invalid test contract that names no expected code always fails.
  */
 internal object Conformance {
     /** Where the test contracts are, in a checkout of rialto-spec or in its unpacked artifact. */
     const val CONTRACTS = "examples/contracts"
 
-    /** The root of a test contract over several files, in a directory of its own. */
+    /** The file name of the root of a test contract over several files, which has a directory of its own. */
     private const val ROOT_FILE = "contract.rialto.yaml"
 
     /** How long the command gets for one test contract. */
     val TIMEOUT: Duration = Duration.ofSeconds(60)
-
-    /** How many seconds a stopped command gets to end, and the pool gets for its runs to stop their commands. */
-    private const val STOP_SECONDS = 10L
 
     /** The placeholder in a command that is replaced by the path of the test contract. */
     private const val PLACEHOLDER = "{contract}"
@@ -75,38 +95,43 @@ internal object Conformance {
     private val EXPECT = Regex("""^# expect: (RIALTO-[A-Z]\d{3})""")
 
     /**
-     * Runs [command] for every test contract below [spec] and returns the result of each.
+     * Runs [command] for every test contract below [spec] and returns the results.
      *
-     * The results list the valid test contracts first, then the invalid ones, each kind sorted by path. The command
-     * runs in the directory of the test contract. Each `{contract}` in it is replaced by the absolute path of the test
-     * contract; without a `{contract}` the path is added as the last argument. A run that takes longer than
-     * [timeout] is stopped and fails.
+     * **Order.** The valid test contracts come first and the invalid ones second. Both groups are sorted by path.
      *
-     * @param spec a checkout of rialto-spec, or its unpacked artifact: the directory that holds [CONTRACTS]
-     * @param jobs how many test contracts run at a time; more than one only for a command whose runs share
-     *   nothing, such as `validate`
-     * @return one result per test contract; empty when [spec] has no test contracts
+     * **Directory.** The command runs in the directory of the test contract.
+     *
+     * **Arguments.** Each `{contract}` in the command is replaced by the absolute path of the test contract. Without a
+     * `{contract}`, that path is added as the last argument.
+     *
+     * @param spec the directory that holds [CONTRACTS], which is a checkout of rialto-spec or its unpacked artifact
+     * @return one result per test contract, or an empty list when [spec] has no test contracts
+     * @throws InterruptedException when the run is interrupted or stopped, which also stops its commands
      */
     fun run(
         spec: Path,
         command: List<String>,
-        jobs: Int = 1,
-        timeout: Duration = TIMEOUT,
+        options: ConformanceOptions = ConformanceOptions(),
     ): List<ConformanceResult> {
         require(command.isNotEmpty()) { "The command is empty" }
-
-        require(jobs > 0) { "jobs must be at least 1, but is $jobs" }
-
-        require(timeout.isPositive) { "timeout must be positive, but is $timeout" }
 
         val contracts = spec.resolve(CONTRACTS)
         val testContracts =
             testContracts(contracts, Kind.VALID) + testContracts(contracts, Kind.INVALID)
         val runnable = withAbsoluteProgram(command)
 
-        val pool = Executors.newFixedThreadPool(jobs)
+        return options.processes.use { results(testContracts, runnable, options) }
+    }
+
+    /** Returns the result of each of [testContracts]. The jobs of [options] say how many run at the same time. */
+    private fun results(
+        testContracts: List<TestContract>,
+        command: List<String>,
+        options: ConformanceOptions,
+    ): List<ConformanceResult> {
+        val pool = Executors.newFixedThreadPool(options.jobs)
         try {
-            val tasks = testContracts.map { Callable { result(it, runnable, timeout) } }
+            val tasks = testContracts.map { Callable { result(it, command, options) } }
 
             return pool.invokeAll(tasks).map { it.get() }
         } finally {
@@ -114,11 +139,15 @@ internal object Conformance {
             // wait until they have. Not shutdownNow: a second interrupt would cut short the wait of a run for its
             // stopped command, which then outlives the run.
             pool.shutdown()
-            pool.awaitTermination(STOP_SECONDS, TimeUnit.SECONDS)
+            pool.awaitTermination(ConformanceProcesses.STOP_SECONDS, TimeUnit.SECONDS)
         }
     }
 
-    /** Whether a test contract must be accepted or rejected; [directory] is where its kind is kept. */
+    /**
+     * Whether a test contract must be accepted or rejected.
+     *
+     * @property directory the name of the directory that holds the test contracts of this kind
+     */
     private enum class Kind(
         val directory: String,
     ) {
@@ -140,7 +169,7 @@ internal object Conformance {
             val output: String,
         ) : Execution()
 
-        /** The command did not start, or did not end in time; [reason] says which. */
+        /** The command did not start or did not end in time, and [reason] says which. */
         data class Unfinished(
             val reason: String,
         ) : Execution()
@@ -149,8 +178,8 @@ internal object Conformance {
     /**
      * Returns the test contracts of [kind] below [contracts], sorted by path.
      *
-     * A test contract is a `.yaml` file in the directory of its kind or, for a contract over several files, the root
-     * `contract.rialto.yaml` in a subdirectory of its own.
+     * A test contract is a `.yaml` file in the directory of its kind. A test contract over several files has a
+     * subdirectory there, and its root is `contract.rialto.yaml`.
      */
     private fun testContracts(
         contracts: Path,
@@ -178,10 +207,10 @@ internal object Conformance {
     }
 
     /**
-     * Returns [command] with its program made absolute when it is a path to an existing file.
+     * Returns [command] with an absolute path to its program when the program is a path to an existing file.
      *
-     * Every run has its own working directory, so a relative path would no longer resolve. A program without a
-     * directory, such as `rialto`, is left as it is and looked up on the `PATH`.
+     * Every run has its own working directory, so a relative path would no longer lead to the program. A program
+     * without a directory, such as `rialto`, is not changed and is looked up on the `PATH`.
      */
     private fun withAbsoluteProgram(command: List<String>): List<String> {
         val program = Path.of(command.first())
@@ -195,9 +224,9 @@ internal object Conformance {
     private fun result(
         contract: TestContract,
         command: List<String>,
-        timeout: Duration,
+        options: ConformanceOptions,
     ): ConformanceResult =
-        when (val execution = execute(command, contract.file, timeout)) {
+        when (val execution = execute(command, contract.file, options)) {
             is Execution.Unfinished -> {
                 ConformanceResult(contract.name, execution.reason, "")
             }
@@ -206,21 +235,28 @@ internal object Conformance {
             }
         }
 
-    /** Runs [command] for the test contract [file], in its directory, with its output in a temporary file. */
+    /**
+     * Runs [command] for the test contract [file] in the directory of that file.
+     *
+     * The output of the command goes to a temporary file, which is deleted afterward.
+     */
     private fun execute(
         command: List<String>,
         file: Path,
-        timeout: Duration,
+        options: ConformanceOptions,
     ): Execution {
+        val timeout = options.timeout
+        val processes = options.processes
         val output = Files.createTempFile("rialto-conformance", ".txt")
         try {
             val process =
                 try {
-                    ProcessBuilder(arguments(command, file))
-                        .directory(file.parent.toFile())
-                        .redirectErrorStream(true)
-                        .redirectOutput(output.toFile())
-                        .start()
+                    processes.start(
+                        ProcessBuilder(arguments(command, file))
+                            .directory(file.parent.toFile())
+                            .redirectErrorStream(true)
+                            .redirectOutput(output.toFile()),
+                    ) ?: return Execution.Unfinished("the run was stopped")
                 } catch (e: IOException) {
                     return Execution.Unfinished("cannot start the command: ${e.message}")
                 }
@@ -229,12 +265,14 @@ internal object Conformance {
                 try {
                     process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)
                 } catch (e: InterruptedException) {
-                    stop(process)
+                    processes.stop(process)
                     throw e
+                } finally {
+                    processes.ended(process)
                 }
 
             if (!ended) {
-                stop(process)
+                processes.stop(process)
                 return Execution.Unfinished("timed out after ${timeout.toSeconds()} s")
             }
 
@@ -245,18 +283,10 @@ internal object Conformance {
     }
 
     /**
-     * Stops [process] and every process it started, then waits for it to end.
+     * Returns [command] with each `{contract}` replaced by the absolute path of [file].
      *
-     * A command that starts another program, such as a start script, must not leave that running. Waiting lets the
-     * caller remove the output file afterward.
+     * Without a `{contract}`, the path is added as the last argument.
      */
-    private fun stop(process: Process) {
-        process.descendants().use { children -> children.forEach { it.destroyForcibly() } }
-        process.destroyForcibly()
-        process.waitFor(STOP_SECONDS, TimeUnit.SECONDS)
-    }
-
-    /** Returns [command] for [file]: each `{contract}` replaced by its absolute path, or that path as last argument. */
     private fun arguments(
         command: List<String>,
         file: Path,
@@ -307,7 +337,7 @@ internal object Conformance {
         }
     }
 
-    /** Returns the codes named by the `# expect:` lines among the leading comment lines of [file]. */
+    /** Returns the codes that the `# expect:` lines name, among the leading comment lines of [file]. */
     private fun expectedCodes(file: Path): List<String> =
         file
             .readLines()

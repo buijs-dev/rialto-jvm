@@ -20,7 +20,7 @@ import dev.buijs.rialto.core.api.model.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests the report of a name that is exported twice, or exported and also declared in the base (`RIALTO-E002`). */
+/** Tests the findings for a name that is exported twice, or that is also declared in the base (`RIALTO-E002`). */
 class ExportConflictTest : ExportTestBase() {
     @Test
     fun `a type in both the code and the base is reported at its class`() {
@@ -106,7 +106,11 @@ class ExportConflictTest : ExportTestBase() {
             data class NewThing(val id: UUID)
             """
 
-        /** Classes of the same names in two packages: a type, a shape, and an enum that two properties refer to. */
+        /**
+         * A type, a shape and an enum that each exist under the same name in two packages.
+         *
+         * In each package, two properties refer to the enum.
+         */
         val TWO_PACKAGES =
             mapOf(
                 "Billing.kt" to

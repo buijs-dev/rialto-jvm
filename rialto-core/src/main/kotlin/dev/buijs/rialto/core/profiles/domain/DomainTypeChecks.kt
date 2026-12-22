@@ -21,15 +21,16 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks the rules of the kinds of type.
+ * Checks the rules for entities and unions.
  *
- * It reports:
- * - an identity property of an entity that is not one of its properties or leads back to the entity (D2.2,
- *   `RIALTO-P001`);
- * - a union whose variants are not all entities or all value objects, or whose entity variants do not share one
- *   identity type, and a variant that wraps a scalar (D2.6, `RIALTO-P002`);
- * - a union variant that has more than one discriminator value, or that declares the discriminator as anything other
- *   than a string (K2.8, `RIALTO-P012`).
+ * **Identity.** Each identity property must be a property of the entity, and must not lead back to the entity (D2.2,
+ * `RIALTO-P001`).
+ *
+ * **Variants.** The variants of a union must all be entities or all be value objects. Entity variants must share one
+ * identity type, and no variant may wrap a scalar (D2.6, `RIALTO-P002`).
+ *
+ * **Discriminator.** Each variant must have only one discriminator value. A variant that declares the discriminator
+ * must declare it as a string (K2.8, `RIALTO-P012`).
  */
 internal class DomainTypeChecks(
     private val context: CheckContext,
@@ -95,7 +96,11 @@ internal class DomainTypeChecks(
         variantTwice(name, union, at)
     }
 
-    /** Checks that no variant wraps a scalar: a variant is an object, which holds the discriminator (K2.8). */
+    /**
+     * Checks that no variant wraps a scalar.
+     *
+     * A variant must be an object, because it holds the discriminator (K2.8).
+     */
     private fun wrappers(
         name: String,
         union: TypeDecl.Union,
@@ -115,7 +120,11 @@ internal class DomainTypeChecks(
             }
     }
 
-    /** Checks that the entity variants of a union share one identity type: the same types of identity properties. */
+    /**
+     * Checks that the entity variants of a union share one identity type.
+     *
+     * That is the case when their identity properties have the same types in the same order. The names may differ.
+     */
     private fun identityTypes(
         name: String,
         variants: List<TypeDecl.Entity>,
@@ -132,7 +141,11 @@ internal class DomainTypeChecks(
         }
     }
 
-    /** Checks that a variant that declares the discriminator declares it as a `string`; it need not declare it. */
+    /**
+     * Checks that a variant does not declare the discriminator as anything other than a `string`.
+     *
+     * A variant need not declare the discriminator at all.
+     */
     private fun discriminator(union: TypeDecl.Union) {
         union.variants.values.distinct().forEach { variant ->
             // The format checks found each variant declared.
@@ -158,7 +171,7 @@ internal class DomainTypeChecks(
         }
     }
 
-    /** Checks that no type is the variant of two discriminator values. */
+    /** Checks that no type is the variant of more than one discriminator value. */
     private fun variantTwice(
         name: String,
         union: TypeDecl.Union,

@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Path
 
-/** Tests [Schema]: the schemas that apply to a value are read together, per dialect, in no order. */
+/** Tests that [Schema] combines all schemas that apply to a value, per dialect and in any order. */
 class SchemaTest {
     @Test
     fun `the keywords next to a ref count from 2019-09 on, and not in draft-07`() {

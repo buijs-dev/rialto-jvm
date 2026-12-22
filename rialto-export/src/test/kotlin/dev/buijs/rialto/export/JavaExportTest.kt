@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test
 /**
  * Tests the export of Java records, enums and sealed interfaces annotated as docs/annotations.md describes.
  *
- * They export the contract the same Kotlin would, and a finding about them is worded in the forms of Java.
+ * Java code exports the same contract as equivalent Kotlin code. A finding about Java code uses the words of Java.
  */
 class JavaExportTest : ExportTestBase() {
     @Test

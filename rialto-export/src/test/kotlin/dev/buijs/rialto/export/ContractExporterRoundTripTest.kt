@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** Tests that code mirroring a test contract of the specification exports that contract again (C8.2). */
+/** Tests that code written after a test contract of the specification exports that same contract (C8.2). */
 class ContractExporterRoundTripTest {
     @TempDir
     lateinit var work: Path

@@ -27,6 +27,7 @@ import dev.buijs.rialto.core.schema.ContractSchema
 import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.codePointOrder
+import dev.buijs.rialto.io.api.followLinks
 import dev.buijs.rialto.io.api.localPath
 import dev.buijs.rialto.io.api.relativePath
 import dev.buijs.rialto.io.api.relocatedPath
@@ -40,17 +41,18 @@ import kotlin.io.path.exists
 import kotlin.io.path.isSameFileAs
 
 /**
- * Reads a contract over several files (K5) and merges the root and its fragments into the bundled form.
+ * Reads a contract over several files and merges them into one document, the bundled form (K5).
  *
- * The fragments are the files the root's `include` lists; a contract without `include` is read as it is. Every
- * element keeps the file and line it was read from, so diagnostics name the fragment (K5.5).
+ * The `include` of the root lists the other files, which are called fragments. A contract without `include` is read as
+ * it is.
  *
- * A large contract can be split over files for its authors, but everything after reading works on one document: the
- * JSON Schema, the model and the checks never know there were several files. Splitting is a matter of authoring, not
- * of meaning. [bundle] writes that one document, for publishing or for tools that read one file.
+ * Only the authors of a contract see separate files. The JSON Schema, the model and the checks all work on the bundled
+ * form. Every element keeps the file and line it was read from, so a diagnostic names the fragment (K5.5).
+ *
+ * [bundle] writes the bundled form to a file, for publishing or for tools that read one file.
  */
 public object ContractFiles {
-    /** The sections merged per name; each name is declared in one file only. */
+    /** The sections that are merged by name. Each name may be declared in only one file. */
     private val keyed =
         setOf(
             ContractKeys.TYPES,
@@ -74,8 +76,9 @@ public object ContractFiles {
     /**
      * Reads the contract at [root] and returns its bundled form.
      *
-     * It is [Outcome.Nok] when the root cannot be read, and on any other error, such as an invalid `include`, an
-     * include without a match, or a name declared twice. The JSON Schema of the whole contract is not checked here.
+     * The result is [Outcome.Nok] on any error. Examples are a root that cannot be read, an invalid `include`, an
+     * include without a match, and a name that is declared twice. The whole contract is not checked against the JSON
+     * Schema here.
      */
     public fun read(root: Path): Outcome<LocatedDocument> {
         val document =
@@ -108,12 +111,21 @@ public object ContractFiles {
     }
 
     /**
-     * Returns every file a run over the contract at [root] depends on, for build tools that track their inputs.
+     * Returns every file that a run over the contract at [root] depends on.
      *
-     * These are the root, its lock ([RialtoLock], K4.6), its fragments and its local sources, with a migrations glob
-     * (K1.9) given as each file it matches. A remote source is tracked through its hash in the lock (K4). A root that
-     * does not exist yields only itself; one that cannot be read yields itself and its lock, so a build still notices
-     * when either changes. A local source that cannot be read is left out.
+     * Build tools use this to track their inputs. The result holds:
+     * - the root
+     * - its lock ([RialtoLock], K4.6)
+     * - its fragments
+     * - its local sources, with each migration that a path with `*` matches as a separate file (K1.9)
+     *
+     * A remote source is not in the result, because its hash is in the lock (K4).
+     *
+     * A root that does not exist gives only the root itself. A root that cannot be read gives the root and its lock, so
+     * a build still notices when either changes.
+     *
+     * A local source is left out when its path is invalid or its migrations cannot be listed. A source file that does
+     * not exist is still in the result.
      */
     public fun inputs(root: Path): List<Path> {
         if (!root.exists()) {
@@ -143,7 +155,12 @@ public object ContractFiles {
         }
     }
 
-    /** Returns the files of the local source at [path]; none when it cannot be read, which the validation reports. */
+    /**
+     * Returns the files of the local source at [path].
+     *
+     * The result is empty when [path] is invalid or its migrations cannot be listed, which the validation reports. A
+     * single file is returned without checking that it exists.
+     */
     private fun localSource(
         base: Path,
         path: String,
@@ -158,14 +175,14 @@ public object ContractFiles {
             emptyList()
         }
 
-    /** Returns the fragments of the contract at [root]; empty without `include` or when the root cannot be read. */
+    /** Returns the fragments of the contract at [root], or none when it has no `include` or cannot be read. */
     internal fun fragments(root: Path): List<Path> =
         when (val read = LocatedDocument.readMapping(root)) {
             is Outcome.Nok -> emptyList()
             is Outcome.Ok -> fragmentsOf(root, read.value)
         }
 
-    /** Returns the fragments the `include` of [document] matches, in reading order; empty without `include`. */
+    /** Returns the fragments that the `include` of [document] matches, in reading order, or none without `include`. */
     private fun fragmentsOf(
         root: Path,
         document: LocatedDocument,
@@ -175,19 +192,24 @@ public object ContractFiles {
     }
 
     /**
-     * Writes the bundled form of the contract at [root] to [output] (`rialto bundle --no-validate`).
+     * Writes the bundled form of the contract at [root] to [output], without validating the whole contract.
      *
-     * The output is JSON when its name ends in `.json`, otherwise YAML, and local source paths are rewritten relative
-     * to it. The result is [Outcome.Ok] with [output] when the file was written, and [Outcome.Nok] when the files
-     * cannot be read and merged, or the bundled form has an unsupported version or is not valid against the JSON
-     * Schema (K5.6); then nothing is written.
+     * This is `rialto bundle --no-validate`.
      *
-     * Sources are not loaded: a remote source keeps its URL, so bundling needs neither the network nor the cache, and
-     * the contract may have errors that the JSON Schema does not see.
-     * [ContractValidator.bundle][dev.buijs.rialto.core.api.ContractValidator.bundle] validates it first.
+     * **Format.** The output is JSON when its name ends in `.json`, otherwise YAML. Local source paths are rewritten
+     * relative to the output.
      *
-     * @throws java.io.IOException when [output] or its directory cannot be written, or [output] is one of the [inputs]
-     *   of the contract. That is not a finding about the contract, so it is not part of the outcome.
+     * **Checks.** Only the format version and the JSON Schema are checked (K5.6), so the contract may still have other
+     * errors. [ContractValidator.bundle][dev.buijs.rialto.core.api.ContractValidator.bundle] validates the contract
+     * first.
+     *
+     * **Sources.** Sources are not loaded, and a remote source keeps its URL. Bundling therefore needs neither the
+     * network nor the cache.
+     *
+     * @return [Outcome.Ok] with [output] when the file was written. The result is [Outcome.Nok], and nothing is
+     *   written, when the files cannot be read and merged or when a check fails.
+     * @throws java.io.IOException when [output] or its directory cannot be written, or when [refuseInput] refuses
+     *   [output]. This is not a finding about the contract, so it is not part of the outcome.
      */
     public fun bundle(
         root: Path,
@@ -205,6 +227,22 @@ public object ContractFiles {
             return Outcome.Nok(read.diagnostics + invalid)
         }
 
+        write(root, document, output)
+        return Outcome.Ok(output, read.diagnostics)
+    }
+
+    /**
+     * Writes [document] to [output], with its local source paths rewritten relative to [output].
+     *
+     * [document] is the bundled form of the contract at [root], and has passed the JSON Schema.
+     *
+     * @throws java.io.IOException in the same cases as [bundle]
+     */
+    internal fun write(
+        root: Path,
+        document: LocatedDocument,
+        output: Path,
+    ) {
         refuseInput(root, output)
         val target = output.toAbsolutePath().normalize().parent
         // Local source paths are relative to the contract, so they follow it to its new place. The schema passed, so
@@ -219,27 +257,35 @@ public object ContractFiles {
         }
 
         ContractWriter.write(bundled, output)
-        return Outcome.Ok(output, read.diagnostics)
     }
 
     /**
-     * Throws when [output] is one of the [inputs] of the contract at [root], under any name.
+     * Checks that [output] is not one of the [inputs] of the contract at [root].
      *
-     * Writing there would replace what the author wrote, its comments and `include` too.
+     * Writing to an input would replace the work of the author, including the comments and `include`. The check also
+     * recognizes an input under another name, such as a symbolic link to it.
      *
-     * @throws FileSystemException when it is
+     * The links of [output] are followed in the same way as when writing. The file system itself may refuse a long
+     * chain of links that the write still accepts.
+     *
+     * @throws FileSystemException when [output] is an input, or when it has too many links to find out
      */
     public fun refuseInput(
         root: Path,
         output: Path,
     ) {
         val read = inputs(root).filter { it.exists() }
-        if (output.exists() && read.any { it.isSameFileAs(output) }) {
+        val target = output.followLinks()
+        if (target.exists() && read.any { it.isSameFileAs(target) }) {
             throw FileSystemException("$output", null, "it is read for this contract; write to another file")
         }
     }
 
-    /** Returns what each pattern of [include] matches, in the order of the patterns; a non-text pattern is skipped. */
+    /**
+     * Returns the files that each pattern of [include] matches, in the order of the patterns.
+     *
+     * A pattern that is not text is skipped.
+     */
     private fun matches(
         root: Path,
         include: JsonNode,
@@ -259,9 +305,10 @@ public object ContractFiles {
     }
 
     /**
-     * The [files] that one pattern of `include` matches, relative to the directory of the root.
+     * The files that one pattern of `include` matches.
      *
-     * [problem] says why a pattern has no files; it is only used when [files] is empty.
+     * @property files the paths of the files, relative to the directory of the root
+     * @property problem why the pattern has no files, only used when [files] is empty
      */
     private class Match(
         val files: List<String>,
@@ -287,7 +334,7 @@ public object ContractFiles {
             }
         }
 
-    /** Returns the fragments of [matches] in reading order: sorted by relative path, each file once. */
+    /** Returns each fragment of [matches] once, sorted by relative path. This is the reading order. */
     private fun inReadingOrder(
         root: Path,
         matches: List<Match>,
@@ -303,9 +350,14 @@ public object ContractFiles {
     /**
      * The root with the fragments merged into it, in the order they are added.
      *
-     * Each fragment is checked on its own first (version, root-only keys, fragment schema). Then its named elements
-     * join their section, its `mappings` are appended, and any other section may come from one file only. [owner]
-     * remembers who declared what, so a name declared twice is reported with the file of its first declaration.
+     * Each fragment is first checked on its own, for its version, root-only keys and the fragment schema. Then it is
+     * merged:
+     * - The elements of a section with names, such as `types`, join that section.
+     * - The `mappings` are appended.
+     * - Any other section may come from only one file.
+     *
+     * [owner] remembers which file declared what. A name that is declared twice is reported with the file of its first
+     * declaration.
      */
     private class Bundle(
         private val root: LocatedDocument,
@@ -338,10 +390,12 @@ public object ContractFiles {
         }
 
         /**
-         * Merges the fragment [file] into the bundle.
+         * Merges the fragment [file] into the bundle and collects its errors.
          *
-         * A fragment that cannot be read, or has another version than the root, a root-only key or a schema error,
-         * adds nothing. An element whose name was declared before is left out, and the rest is merged.
+         * The whole fragment is left out when it cannot be read or breaks the fragment schema. The same goes for a
+         * fragment with a root-only key or another version than the root.
+         *
+         * When only a name or a section was declared before, that element is left out and the rest is merged.
          */
         fun add(file: Path) {
             val fragment =
@@ -431,7 +485,7 @@ public object ContractFiles {
 
                 owner["$key/$name"] = fragment.file
                 section.set(name, element)
-                copy(fragment, pointer, pointer)
+                copy(fragment, element, pointer, pointer)
             }
         }
 
@@ -448,7 +502,8 @@ public object ContractFiles {
                 }
 
             value.forEachIndexed { index, mapping ->
-                copy(fragment, "/${ContractKeys.MAPPINGS}/$index", "/${ContractKeys.MAPPINGS}/${mappings.size()}")
+                val section = "/${ContractKeys.MAPPINGS}"
+                copy(fragment, mapping, "$section/$index", "$section/${mappings.size()}")
                 mappings.add(mapping)
             }
         }
@@ -471,22 +526,32 @@ public object ContractFiles {
 
             owner[key] = fragment.file
             merged.set(key, value)
-            copy(fragment, pointer, pointer)
+            copy(fragment, value, pointer, pointer)
         }
 
         /** Returns [file] relative to the root's directory, as a contract author reads it. */
         private fun relative(file: Path): String = relativePath(root.file.toAbsolutePath().parent, file)
 
-        /** Copies the positions of [from] and everything below it in [fragment] to [to] in the bundle. */
+        /**
+         * Copies the positions of [element] and everything in it from [fragment] to the bundle.
+         *
+         * The element is at the pointer [from] in the fragment and at [to] in the bundle. Only the element itself is
+         * walked, not all positions of the fragment, because each of the many elements is copied separately.
+         */
         private fun copy(
             fragment: LocatedDocument,
+            element: JsonNode,
             from: String,
             to: String,
         ) {
-            fragment.positions.forEach { (pointer, position) ->
-                if (pointer == from || pointer.startsWith("$from/")) {
-                    positions[to + pointer.removePrefix(from)] = position
-                }
+            positions[to] = fragment.positions.getValue(from)
+            element.properties().forEach { (name, value) ->
+                val segment = JsonPointer.segment(name)
+                copy(fragment, value, "$from/$segment", "$to/$segment")
+            }
+
+            if (element is ArrayNode) {
+                element.forEachIndexed { index, value -> copy(fragment, value, "$from/$index", "$to/$index") }
             }
         }
     }

@@ -214,6 +214,116 @@ class SqlSchemaTest {
     }
 
     @Test
+    fun `a comma in an array or a subscript separates no columns`() {
+        // when
+        val columns =
+            columns(
+                """
+                CREATE TABLE t (
+                    tags text[] DEFAULT ARRAY['a'::text, 'b'::text] NOT NULL,
+                    grid INT [3][3] DEFAULT ARRAY[ARRAY[1, 2], ARRAY[length('(x'), 4]],
+                    id UUID PRIMARY KEY
+                );
+                ALTER TABLE t ADD COLUMN more text[] NOT NULL DEFAULT ARRAY['c', 'd'], ADD n INT;
+                """.trimIndent(),
+            )
+
+        // then
+        assertThat(columns.keys).containsExactly("tags", "grid", "id", "more", "n")
+        assertThat(columns.getValue("tags")).isEqualTo(SqlColumn("tags", "text[]", notNull = true, hasDefault = true))
+        assertThat(columns.getValue("grid").type).isEqualTo("int[3][3]")
+        assertThat(columns.getValue("more")).matches { it.notNull && it.hasDefault }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '`',
+        value = [
+            "CREATE TABLE t (id INT, 'b'::text NOT NULL) | ''b'::text' is not the name of a column",
+            "CREATE TABLE t (id INT, 5)                  | '5' is not the name of a column",
+            "CREATE TABLE t (id NOT NULL)                | The column 'id' has no type",
+        ],
+    )
+    fun `a definition that is no column is refused, not read as one`(
+        sql: String,
+        message: String,
+    ) {
+        // expect
+        assertThatThrownBy { SqlSchema.read(sql) }.isInstanceOf(SqlUnreadable::class.java).hasMessage(message)
+    }
+
+    @Test
+    fun `the action of a foreign key gives a column no default`() {
+        // when
+        val columns =
+            columns(
+                """
+                CREATE TABLE t (
+                    a UUID REFERENCES x (id) ON DELETE SET DEFAULT ON UPDATE SET NULL,
+                    b UUID DEFAULT gen_random_uuid() REFERENCES x (id) ON DELETE SET DEFAULT
+                );
+                """.trimIndent(),
+            )
+
+        // then
+        assertThat(columns.getValue("a").hasDefault).isFalse()
+        assertThat(columns.getValue("b").hasDefault).isTrue()
+    }
+
+    @Test
+    fun `exclude is the name of a column, unless an exclusion constraint follows it`() {
+        // when
+        val columns =
+            columns(
+                """
+                CREATE TABLE t (
+                    exclude BOOLEAN,
+                    room INT,
+                    EXCLUDE USING gist (room WITH =),
+                    EXCLUDE (room WITH =)
+                );
+                """.trimIndent(),
+            )
+
+        // then
+        assertThat(columns.keys).containsExactly("exclude", "room")
+    }
+
+    @Test
+    fun `a new primary key takes the place of the one before`() {
+        // when
+        val tables =
+            SqlSchema.read(
+                """
+                CREATE TABLE t (id UUID PRIMARY KEY, code TEXT);
+                ALTER TABLE t DROP CONSTRAINT t_pkey;
+                ALTER TABLE t ADD PRIMARY KEY (code);
+                CREATE TABLE u (id UUID PRIMARY KEY);
+                ALTER TABLE u DROP CONSTRAINT u_pkey, ADD COLUMN key INT PRIMARY KEY;
+                """.trimIndent(),
+            )
+
+        // then
+        val keys =
+            tables.mapValues { (_, table) ->
+                table.columns.values
+                    .filter { it.primaryKey }
+                    .map { it.name }
+            }
+
+        assertThat(keys).isEqualTo(mapOf("t" to listOf("code"), "u" to listOf("key")))
+        // PostgreSQL keeps the not null of a column whose primary key is dropped.
+        assertThat(
+            tables
+                .getValue("t")
+                .columns
+                .getValue("id")
+                .notNull,
+        ).isTrue()
+    }
+
+    @Test
     fun `skips alter table actions it cannot apply`() {
         // given
         val sql =
@@ -295,6 +405,15 @@ class SqlSchemaTest {
     }
 
     @Test
+    fun `a parenthesis or bracket that closes nothing is read past`() {
+        // when
+        val tables = SqlSchema.read("CREATE TABLE t (id INT);\nSELECT 1);\nSELECT 2];\nCREATE TABLE u (id INT);")
+
+        // then
+        assertThat(tables.keys).containsExactly("t", "u")
+    }
+
+    @Test
     fun `data that COPY reads may run to the end of the script`() {
         // when
         val tables = SqlSchema.read("CREATE TABLE t (id INT);\nCOPY t FROM stdin;\n1\tit's (")
@@ -312,6 +431,8 @@ class SqlSchemaTest {
             "CREATE TABLE t (id INT                  | The parenthesis that opens at line 2 does not end",
             "ALTER TABLE t ADD PRIMARY KEY (         | The parenthesis that opens at line 2 does not end",
             "CREATE TABLE t (a NUMERIC(3, b INT);    | The parenthesis that opens at line 2 does not end",
+            "CREATE TABLE t (a INT DEFAULT ARRAY[1); | The bracket that opens at line 2 does not end",
+            "SELECT ARRAY[1, 2                       | The bracket that opens at line 2 does not end",
             "SELECT 'never closed; at all            | The text that opens at line 2 does not end",
             "SELECT E'never closed\\'                 | The text that opens at line 2 does not end",
             "SELECT E'never closed\\                  | The text that opens at line 2 does not end",

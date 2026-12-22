@@ -24,9 +24,9 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Finds the events capabilities: publishing, consuming, content modes and streams.
+ * Finds the events capabilities for publishing, consuming, content modes and streams.
  *
- * A content mode counts only for events that are published or consumed.
+ * The content mode of an event only counts when the event is published or consumed.
  */
 internal fun eventsRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.EVENTS, RequirementSide.SERVER) {
@@ -51,9 +51,9 @@ internal fun eventsRequirements(contract: Contract): List<Requirement> =
     }
 
 /**
- * Adds publishing where operations and transition rules emit events.
+ * Adds publishing for each operation and transition rule that emits events.
  *
- * @return the events they emit, in the order found
+ * @return the emitted events, in the order found
  */
 private fun RequirementCollector.published(contract: Contract): Set<String> {
     val events = mutableSetOf<String>()
@@ -85,9 +85,9 @@ private fun RequirementCollector.published(contract: Contract): Set<String> {
 }
 
 /**
- * Adds consuming at each subscription.
+ * Adds consuming for each subscription.
  *
- * @return the events the subscriptions consume, in their order
+ * @return the consumed events, in the order of the subscriptions
  */
 private fun RequirementCollector.consumed(contract: Contract): Set<String> {
     contract.subscriptions.keys.forEach { add("consume", Pointer.of(ContractKeys.SUBSCRIPTIONS, it)) }

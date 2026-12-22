@@ -22,11 +22,14 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks the discriminator values of a union mapping (M3.10, `RIALTO-P050`).
  *
- * `variants` maps discriminator values of the source onto those of the target; equal values do not correspond by
- * themselves. In each direction the mapping declares, each value of the side the values come from has a counterpart,
- * and toward the source that counterpart is unique. Each key and value of `variants` must be a discriminator value of
- * its side, when that side declares them. Each pair of variants that `variants` relates has a mapping of its own in
- * each direction the mapping declares (M4.1), also a variant without properties.
+ * The `variants` of the entry map each discriminator value of the source onto one of the target. Equal values do not
+ * correspond by themselves.
+ *
+ * The following rules apply, in each direction that the mapping declares:
+ * - Each discriminator value of the input has a counterpart in `variants`.
+ * - Toward the source, no two source values share the same target value.
+ * - Each key and value of `variants` is a discriminator value of its side, if that side declares its values.
+ * - Each pair of variants has a mapping of its own, even when a variant has no properties (M4.1).
  */
 internal class MappingUnionChecks(
     private val context: CheckContext,
@@ -69,9 +72,10 @@ internal class MappingUnionChecks(
     }
 
     /**
-     * Returns whether the mapping needs `variants`: one side is a union of the contract, or both are union schemas.
+     * Returns whether the mapping needs `variants`.
      *
-     * One union schema alone is not enough: its other side may be a type that holds what the variants have in common.
+     * It does when one side is a union of the contract, or when both sides are union schemas. A single union schema is
+     * not enough, because the other side may be a type with only the shared properties of the variants.
      */
     private fun betweenUnions(): Boolean {
         val sides = listOf(source, target)
@@ -80,7 +84,7 @@ internal class MappingUnionChecks(
             schemas.count { it.schema.union } == sides.size
     }
 
-    /** Checks that each of the [values] of [side], the side the values come from, is among the [mapped] ones. */
+    /** Checks that each of the [values] of the input [side] occurs in [mapped]. */
     private fun counterparts(
         side: MappingSide,
         values: Set<String>?,
@@ -92,7 +96,11 @@ internal class MappingUnionChecks(
         )
     }
 
-    /** Checks that, toward the source, each value of the target maps back to a single value of the source. */
+    /**
+     * Checks that no two source values map onto the same target value.
+     *
+     * Toward the source, a target value must lead back to a single source value.
+     */
     private fun oneToOne() {
         val seen = mutableMapOf<String, String>()
         mapping.variants.forEach { (from, to) ->
@@ -111,7 +119,11 @@ internal class MappingUnionChecks(
         pointer: Pointer,
     ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.10")
 
-    /** Checks that each key and value of `variants` is a discriminator value of its side, if the side declares them. */
+    /**
+     * Checks that each key and value of `variants` is a discriminator value of its side.
+     *
+     * A side whose values are null does not declare them and is not checked.
+     */
     private fun declared(
         sourceValues: Set<String>?,
         targetValues: Set<String>?,
@@ -133,7 +145,7 @@ internal class MappingUnionChecks(
         }
     }
 
-    /** Checks that each pair of variants in `variants` has a mapping of its own in each direction declared (M4.1). */
+    /** Checks that each pair of variants has a mapping of its own in each declared direction (M4.1). */
     private fun ownMappings(
         sourceValues: Set<String>?,
         targetValues: Set<String>?,
@@ -147,7 +159,11 @@ internal class MappingUnionChecks(
         }
     }
 
-    /** Checks that the [variant] of the value [from] and its [counterpart] map, in each direction declared (M4.1). */
+    /**
+     * Checks that entries map [variant] and [counterpart] onto each other in each declared direction (M4.1).
+     *
+     * @param from the discriminator value of [variant], where a finding is reported
+     */
     private fun ownMapping(
         from: String,
         variant: MappingOwnEntries.End,
@@ -172,11 +188,12 @@ internal class MappingUnionChecks(
     )
 
     /**
-     * Returns the variant of the discriminator [value] of [side], whose discriminator values are [values]; null when it
-     * has none.
+     * Returns the variant that the discriminator [value] stands for on [side], or null when there is none.
      *
-     * A value that [side] does not have is reported by [declared]; one that names no schema is reported here. A side
-     * that is no union, of the contract, has no variants.
+     * A contract side that is not a union has no variants. In a schema, a value that names no schema is reported here.
+     * A value that is missing from [values] is not, because [declared] reports it.
+     *
+     * @param values the discriminator values of [side], or null when it does not declare them
      */
     private fun variant(
         side: MappingSide,
@@ -206,7 +223,7 @@ internal class MappingUnionChecks(
             }
         }
 
-    /** Returns the discriminator values of a union side, or null when the side does not declare them. */
+    /** Returns the discriminator values of [side], or null when it does not declare them. */
     private fun discriminatorValues(side: MappingSide): Set<String>? =
         when (side) {
             is MappingSide.Internal -> side.union?.variants?.keys

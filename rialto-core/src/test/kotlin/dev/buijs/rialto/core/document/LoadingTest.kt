@@ -19,6 +19,7 @@ import dev.buijs.rialto.core.api.diagnostics.Diagnostic
 import dev.buijs.rialto.core.api.diagnostics.Location
 import dev.buijs.rialto.core.api.diagnostics.Outcome
 import dev.buijs.rialto.core.api.diagnostics.Severity
+import dev.buijs.rialto.core.api.diagnostics.valueOrFail
 import dev.buijs.rialto.core.api.document.LocatedDocument
 import dev.buijs.rialto.core.api.document.Position
 import dev.buijs.rialto.core.diagnostics.Diagnostics
@@ -32,14 +33,16 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
- * Tests loading a document with positions, and the steps before the checks: `RIALTO-K001`, `K003` and `K002`.
+ * Tests loading a document with positions, and the steps before the checks.
  *
- * It also covers how diagnostics, locations and outcomes behave and print.
+ * Those steps report `RIALTO-K001`, `RIALTO-K002` and `RIALTO-K003`. This class also tests how diagnostics, locations
+ * and outcomes behave and print.
  */
 class LoadingTest {
     @TempDir
@@ -180,17 +183,43 @@ class LoadingTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("unreadableDocuments")
-    fun `a document that cannot be parsed or is no mapping is RIALTO-K001`(
+    fun `a document that cannot be parsed or is no mapping is RIALTO-K001, where the parser stops`(
+        name: String,
         text: String,
         found: String,
     ) {
         // when
-        val diagnostic = validate("c.yaml", text).diagnostics.single()
+        val diagnostic = validate(name, text).diagnostics.single()
 
         // then
         assertThat(diagnostic.code).isEqualTo(Code.UNREADABLE)
-        assertThat(diagnostic.location.file).hasFileName("c.yaml")
-        assertThat(diagnostic.message).contains(found)
+        assertThat("${diagnostic.location} ${diagnostic.message}").isEqualTo(found)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["c.yaml", "c.json"])
+    fun `a byte order mark at the start is no part of the document`(name: String) {
+        // when
+        val document = LocatedDocument.readMapping(write(name, "\uFEFF{\"a\": {\"b\": 1}}")).valueOrFail()
+
+        // then
+        assertThat(document.at("/a/b")?.intValue()).isEqualTo(1)
+        assertThat(document.locate("/a")).isEqualTo(Location(work.resolve(name), 1, 2, "/a"))
+    }
+
+    @Test
+    fun `the copy of a remote source is JSON when its text starts with a brace, else YAML`() {
+        // given: YAML does not read a tab before a key on a line of its own
+        val json = "{\n\t\"a\": [\n\t\t1\n\t]\n}"
+
+        // expect
+        listOf(json, " $json", "\uFEFF$json", "{a: [1]}", "a: [1]", "a:\n- 1\n").forEach {
+            assertThat(LocatedDocument.readRemote(write("source", it)).at("/a/0")?.intValue()).isEqualTo(1)
+        }
+
+        assertThat(LocatedDocument.readRemote(write("source.json", json)).at("/a/0")?.intValue()).isEqualTo(1)
+        assertThatThrownBy { LocatedDocument.readRemote(write("source", "{\"a\": 1, \"a\": 2}")) }
+            .hasMessageStartingWith("Duplicate key 'a'")
     }
 
     @Test
@@ -285,10 +314,13 @@ class LoadingTest {
         assertThat(outcome).isInstanceOf(Outcome.Nok::class.java)
         val diagnostic = outcome.diagnostics.single()
         assertThat(diagnostic.code).isEqualTo(Code.SCHEMA)
-        assertThat(diagnostic.location).isEqualTo(Location(file, 4, 3, "/types/T"))
+        assertThat(diagnostic.location).isEqualTo(Location(file, 7, 25, "/types/T/properties/a/maxLength"))
         assertThat(diagnostic.message)
-            .startsWith("the contract passes the JSON Schema but does not fit the contract model at /types/T: ")
-            .contains("maxLength")
+            .isEqualTo(
+                "the contract passes the JSON Schema but does not fit the contract model at " +
+                    "/types/T/properties/a/maxLength: Numeric value (99999999999999) out of range of `int` " +
+                    "(-2147483648 - 2147483647)",
+            )
     }
 
     @Test
@@ -418,10 +450,26 @@ class LoadingTest {
         @JvmStatic
         fun unreadableDocuments() =
             listOf(
-                Arguments.of("rialto: [\n", ""),
-                Arguments.of("- a\n- b\n", "a list"),
-                Arguments.of("just text\n", "a single value"),
-                Arguments.of("~\n", "null"),
+                Arguments.of(
+                    "c.yaml",
+                    "rialto: [\n",
+                    "c.yaml:2:1 while parsing a flow node: expected the node content, but found '<stream end>'",
+                ),
+                Arguments.of("c.yaml", "a: b: c\n", "c.yaml:1:5 mapping values are not allowed here"),
+                Arguments.of(
+                    "c.json",
+                    "{\n  \"a\": 1,\n}",
+                    "c.json:3:1 Unexpected character ('}' (code 125)): " +
+                        "was expecting double-quote to start property name",
+                ),
+                Arguments.of(
+                    "c.json",
+                    "{\"a\": 1",
+                    "c.json:1:8 Unexpected end-of-input: expected close marker for Object",
+                ),
+                Arguments.of("c.yaml", "- a\n- b\n", "c.yaml The document is not a mapping but a list"),
+                Arguments.of("c.yaml", "just text\n", "c.yaml The document is not a mapping but a single value"),
+                Arguments.of("c.yaml", "~\n", "c.yaml The document is not a mapping but null"),
             )
     }
 }

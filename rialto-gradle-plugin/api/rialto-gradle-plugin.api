@@ -21,13 +21,7 @@ public abstract class dev/buijs/rialto/gradle/api/task/AbstractContractTask : de
 
 public abstract class dev/buijs/rialto/gradle/api/task/AbstractRialtoTask : org/gradle/api/DefaultTask {
 	public fun <init> ()V
-	protected final fun cacheWhenPinned (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun getOffline ()Lorg/gradle/api/provider/Property;
-	protected final fun pathsFrom (Lorg/gradle/api/file/RegularFileProperty;Lorg/gradle/api/file/ConfigurableFileCollection;)Lorg/gradle/api/provider/Provider;
-	protected final fun remoteMode ()Ldev/buijs/rialto/core/api/sources/RemoteMode;
-	protected final fun report (Ldev/buijs/rialto/core/api/diagnostics/Outcome;Ljava/nio/file/Path;)Ljava/lang/Object;
-	public static synthetic fun report$default (Ldev/buijs/rialto/gradle/api/task/AbstractRialtoTask;Ldev/buijs/rialto/core/api/diagnostics/Outcome;Ljava/nio/file/Path;ILjava/lang/Object;)Ljava/lang/Object;
-	protected final fun rootOf (Lorg/gradle/api/file/RegularFileProperty;)Ljava/nio/file/Path;
 }
 
 public abstract class dev/buijs/rialto/gradle/api/task/BundleTask : dev/buijs/rialto/gradle/api/task/AbstractContractTask {

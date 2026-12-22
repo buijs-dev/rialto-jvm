@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 
 /**
- * Checks [ContractKeys] against the JSON Schema of the specification: a key the code spells out is a key the format has.
+ * Tests that the JSON Schema of the specification declares every key in [ContractKeys].
  *
- * The compiler cannot tell a contract key from any other text, so a misspelled constant would read nothing and
- * point findings at the wrong line without a single error. The schema is the list of keys that exist.
+ * The compiler does not notice a misspelled key. The code would read nothing and report findings on the wrong line,
+ * without a single error.
  */
 class ContractKeysTest {
     /** The JSON Schema of the validator, which `ContractValidatorTest` keeps equal to the one of the specification. */
@@ -32,7 +32,11 @@ class ContractKeysTest {
             .getResourceAsStream("contract-1.0.0.schema.json")!!
             .use(ContractMapper.json::readTree)
 
-    /** Each constant of [ContractKeys] by name, read from the class so a new constant is checked without listing it here. */
+    /**
+     * The value of each constant in [ContractKeys], by the name of the constant.
+     *
+     * The constants are read from the class, so that a new constant is checked without listing it here.
+     */
     private val keys: Map<String, String> =
         ContractKeys::class.java.declaredFields
             .filter { it.type == String::class.java }

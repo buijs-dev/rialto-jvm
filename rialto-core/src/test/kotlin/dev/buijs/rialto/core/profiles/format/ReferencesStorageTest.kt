@@ -19,7 +19,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The references of storage: the stored type, its table and every column it names. */
+/** Tests the references of storage to types, tables and columns. */
 class ReferencesStorageTest {
     @TempDir
     lateinit var work: Path
@@ -279,7 +279,7 @@ class ReferencesStorageTest {
                 ),
             )
 
-        /** Returns the joined storage of a union, with [table] of its own for [variant]. */
+        /** Returns the joined storage of a union in which [variant] has its own [table]. */
         private fun joined(
             variant: String,
             table: String,
@@ -289,7 +289,12 @@ class ReferencesStorageTest {
             "variants" to mapOf(variant to mapOf("table" to table)),
         )
 
-        /** Returns a join over two steps to the warehouse table, with the second step's [column] and the [key]. */
+        /**
+         * Returns a join of two steps to the warehouse table.
+         *
+         * @param column the column of the second step
+         * @param key the key of the joined table
+         */
         private fun joinPath(
             column: String,
             key: String,

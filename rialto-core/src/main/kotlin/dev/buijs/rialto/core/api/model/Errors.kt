@@ -16,24 +16,28 @@ package dev.buijs.rialto.core.api.model
 /**
  * The `errors` section (errors profile, E).
  *
- * It says how errors look on the wire, how a client tells one from another ([identify]), and which error [codes]
- * the application has of its own next to the [ErrorStandardCodes].
+ * It describes how errors look on the wire, and how a client tells them apart ([identify]). The application can declare
+ * its own [codes] next to the [ErrorStandardCodes].
  */
 public data class Errors(
     val format: String,
     val validationStatus: Int,
     val types: Map<String, String> = emptyMap(),
     val identify: String,
-    /** With `identify: type`, the URI template with one `{code}` for every code without its own `type` (E2.2). */
+    /**
+     * The URI template for the `type` of every code that has no `type` of its own (E2.2).
+     *
+     * It contains `{code}` exactly once, and is only used with `identify: type`.
+     */
     val codeTypes: String? = null,
     val wire: ErrorWire,
     val codes: Map<String, ErrorCode> = emptyMap(),
 ) {
     /**
-     * Returns the problem `type` of [code] with `identify: type`.
+     * Returns the problem `type` of [code] when a client identifies errors by their `type`.
      *
-     * That is the code's own `type`, else [codeTypes] with the code filled in. Returns null when [identify] is not
-     * `type`, or when the code has no `type` and there are no [codeTypes].
+     * This is the `type` of the code itself, or else [codeTypes] with the code filled in. Returns null when [identify]
+     * is not `type`, or when neither the code nor [codeTypes] gives a `type`.
      */
     internal fun typeOf(code: String): String? =
         if (identify != "type") {

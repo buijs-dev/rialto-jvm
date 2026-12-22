@@ -39,7 +39,11 @@ public enum class ShapeRole {
     ACTOR,
 }
 
-/** How a command carries a property (L1.2): one form, or the list `[identity, command]`. */
+/**
+ * How a command carries a property (L1.2).
+ *
+ * The contract writes one form, or the list `[identity, command]`.
+ */
 public enum class ShapeAs(
     /** The form as written in the contract and in diagnostics. */
     public val label: String,
@@ -48,7 +52,7 @@ public enum class ShapeAs(
     IDENTITY(ContractValues.IDENTITY),
     COMMAND(ContractValues.COMMAND),
 
-    /** `[identity, command]`: a reference a create command links or creates (L1.7). */
+    /** The list `[identity, command]`, for a reference that a create command either links or creates (L1.7). */
     IDENTITY_OR_COMMAND("[identity, command]"),
     ;
 
@@ -74,13 +78,20 @@ public enum class ShapeAs(
     }
 }
 
-/** A property of a shape; its constraints narrow those of the source property, in this shape only (D3.5). */
+/**
+ * A property of a shape, with constraints that narrow those of the source property (D3.5).
+ *
+ * The constraints apply in this shape only.
+ */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public data class ShapeProperty(
     val role: ShapeRole,
     val provider: String? = null,
 
-    /** For role actor: the authored seam that derives the value from the verified principal (S4.6). */
+    /**
+     * For the role `actor`, a reference to the hand-written code that turns the verified principal into the value
+     * (S4.6).
+     */
     val via: String? = null,
 
     @JsonProperty(ContractKeys.AS)
@@ -97,7 +108,10 @@ public data class ShapeProperty(
     override val minItems: Int? = null,
     override val maxItems: Int? = null,
 
-    /** For a `list<T>`: no two equal elements in this shape (D3.8); null unless true. */
+    /**
+     * Whether a `list<T>` must have no two equal elements in this shape (D3.8). Null when the shape does not declare
+     * it.
+     */
     val uniqueItems: Boolean? = null,
 
     val pattern: String? = null,
@@ -121,11 +135,12 @@ public enum class ShapeUpdateStrategy {
 }
 
 /**
- * A shape under `shapes`: the form a type takes for one use, such as the input of a create command.
+ * The form a type takes for one use, such as the input of a create command.
  *
- * It names its [source] type and, per property, its [ShapeProperty.role] (who provides the value) and narrower
- * constraints. This way one entity can have a 'create', an 'update' and a 'read' form without declaring its
- * properties again.
+ * A shape is declared under `shapes` and names its [source] type. Each of its [properties] says who provides the value
+ * ([ShapeProperty.role]), and can narrow the constraints.
+ *
+ * This way, one entity can have a create, an update and a read form without declaring its properties again.
  */
 public data class Shape(
     val source: String,

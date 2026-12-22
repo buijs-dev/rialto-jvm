@@ -17,6 +17,7 @@ import dev.buijs.rialto.core.api.diagnostics.Outcome
 import dev.buijs.rialto.core.api.diagnostics.Severity
 import dev.buijs.rialto.core.api.sources.RemoteMode
 import dev.buijs.rialto.core.api.sources.RemoteSources
+import dev.buijs.rialto.gradle.ContractInputs
 import dev.buijs.rialto.io.api.relativePath
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -27,10 +28,14 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Internal
 import org.gradle.work.DisableCachingByDefault
+import java.io.File
 import java.nio.file.Path
 
 /**
- * A Rialto task: in the `rialto` group, aware of Gradle's `--offline`, and failing the build on an error it finds.
+ * The base of every Rialto task.
+ *
+ * A Rialto task belongs to the `rialto` group, respects Gradle's `--offline` and fails the build when it finds an
+ * error.
  */
 @DisableCachingByDefault(because = "A base type: each task says whether its result is cached.")
 public abstract class AbstractRialtoTask : DefaultTask() {
@@ -38,12 +43,19 @@ public abstract class AbstractRialtoTask : DefaultTask() {
         group = "rialto"
     }
 
-    /** Whether Gradle runs with `--offline`: remote sources come from the cache only (K4.3). */
+    /**
+     * The directory of the project.
+     *
+     * It is read when the task is created, because a task that runs from the configuration cache has no project.
+     */
+    private val projectDirectory: File = project.layout.projectDirectory.asFile
+
+    /** Whether Gradle runs with `--offline`. Remote sources then only come from the cache (K4.3). */
     @get:Internal
     public abstract val offline: Property<Boolean>
 
     /** Returns [RemoteMode.OFFLINE] (remote sources from the cache only) with [offline], else [RemoteMode.LOCKED]. */
-    protected fun remoteMode(): RemoteMode =
+    internal fun remoteMode(): RemoteMode =
         if (offline.getOrElse(false)) {
             RemoteMode.OFFLINE
         } else {
@@ -51,16 +63,20 @@ public abstract class AbstractRialtoTask : DefaultTask() {
         }
 
     /**
-     * Caches a result only once the lock of [contract] pins all its remote sources ([isPinned]).
+     * Caches the result of this task only when the lock of [contract] pins all its remote sources ([isPinned]).
      *
-     * [contract] is read when Gradle asks, as the properties of a task are not set while it is constructed.
+     * [contract] is a function, because the properties of a task are not set yet while the task is constructed.
      */
-    protected fun cacheWhenPinned(contract: () -> RegularFileProperty) {
+    internal fun cacheWhenPinned(contract: () -> RegularFileProperty) {
         outputs.cacheIf(PINNED) { isPinned(contract()) }
     }
 
-    /** Returns the file of [contract], or fails the build when no contract is set. */
-    protected fun rootOf(contract: RegularFileProperty): Path {
+    /**
+     * Returns the file of [contract].
+     *
+     * @throws GradleException when no contract is set
+     */
+    internal fun rootOf(contract: RegularFileProperty): Path {
         return if (contract.isPresent) {
             contract.get().asFile.toPath()
         } else {
@@ -71,12 +87,21 @@ public abstract class AbstractRialtoTask : DefaultTask() {
     }
 
     /**
-     * Returns the path of each of [inputs] relative to the directory of [contract], in order.
+     * Returns every file that a run over [contract] depends on.
      *
-     * Gradle tells the input files apart by their names only, while a pattern of the contract also matches their
-     * directories and reads the files in the order of their paths; so the paths belong in the cache key.
+     * The provider obtains the files when this task needs them ([ContractInputs]).
      */
-    protected fun pathsFrom(
+    internal fun inputsOf(contract: RegularFileProperty): Provider<List<File>> =
+        project.providers.of(ContractInputs::class.java) { it.parameters.contract.set(contract) }
+
+    /**
+     * Returns the path of each of [inputs] relative to the directory of [contract], in the order of [inputs].
+     *
+     * These paths belong in the cache key, because Gradle tells the input files apart by their names only. For
+     * a pattern in the contract, the directories matter too. They decide which files match and in which order the files
+     * are read.
+     */
+    internal fun pathsFrom(
         contract: RegularFileProperty,
         inputs: ConfigurableFileCollection,
     ): Provider<List<String>> =
@@ -85,19 +110,22 @@ public abstract class AbstractRialtoTask : DefaultTask() {
         }
 
     /**
-     * Logs the diagnostics of [outcome], each at the log level of its severity, and returns its value.
+     * Logs the diagnostics of [outcome] and returns its value.
      *
-     * Each names its file relative to the directory of [contract], the root, so two fragments with one name are told
-     * apart (K5.5); without [contract], by its file name only. With an error it fails the build, counting the errors.
+     * Each diagnostic is logged at the log level of its severity. It names its file relative to the directory of
+     * [contract], the root. Two fragments with the same file name can therefore be told apart (K5.5).
+     *
+     * Without [contract], the files are relative to the directory of the project, because two sources can have the same
+     * file name too.
+     *
+     * @throws GradleException when [outcome] has errors, with the number of errors in the message
      */
-    protected fun <T> report(
+    internal fun <T> report(
         outcome: Outcome<T>,
         contract: Path? = null,
     ): T {
-        outcome.diagnostics.forEach {
-            val text = contract?.let { root -> it.toString(root.toAbsolutePath().parent) } ?: it.toString()
-            logger.log(it.severity.toLogLevel(), text)
-        }
+        val base = contract?.toAbsolutePath()?.parent ?: projectDirectory.toPath()
+        outcome.diagnostics.forEach { logger.log(it.severity.toLogLevel(), it.toString(base)) }
 
         return when (outcome) {
             is Outcome.Ok -> {
@@ -111,13 +139,14 @@ public abstract class AbstractRialtoTask : DefaultTask() {
     }
 
     internal companion object {
-        /** The reason Gradle shows for caching a task only when [isPinned]. */
+        /** The reason Gradle shows for caching a task only when [isPinned] returns true. */
         private const val PINNED = "the lock pins every remote source"
 
         /**
-         * Returns whether the lock of [contract] pins all its remote sources; true without a contract.
+         * Returns whether the lock of [contract] pins all its remote sources, or true without a contract.
          *
-         * Until then a run writes that lock next to the contract, which a result from the build cache would leave out.
+         * As long as a pin is missing, a run writes the lock next to the contract. A result from the build cache would
+         * leave out that lock.
          */
         fun isPinned(contract: RegularFileProperty): Boolean =
             !contract.isPresent || RemoteSources.isPinned(contract.get().asFile.toPath())

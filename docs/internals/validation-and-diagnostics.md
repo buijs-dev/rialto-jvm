@@ -11,31 +11,31 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 
 | Class | Role |
 |---|---|
-| `validation.ContractValidator` | The entry point: `validate(file, remote, access)` runs the steps in order; `SUPPORTED_VERSION`, `checks`, `model` |
-| `validation.ValidContract` | A contract that passed: the model, its `LocatedDocument` and its loaded `Sources`; only inside an `Outcome.Ok` |
+| `api.ContractValidator` | The entry point: `validate(file, remote, access)` runs the steps in order; `SUPPORTED_VERSION`, `checks`, `model` |
+| `api.ValidContract` | A contract that passed: the model, its `LocatedDocument` and its loaded `Sources`; only inside an `Outcome.Ok` |
 | `validation.ContractChecks`, `CheckContext` | One set of checks over the model, and what it reads and reports into; `needsSources` says whether a set reads the sources |
 | `validation.Pointer` | A JSON Pointer built one segment at a time: the place of a finding |
 | `validation.ContractTypes` | The properties of a type or shape, also through a projection, and where a property path ends |
-| `validation.FormatChecks` | The checks of the format: references (K1.2), names (K1.3), sources (K1.12 to K1.14) and type expressions (K2.12), section by section |
-| `validation.format.*References` | Per section, the references it holds, as `Reference` values; read the model only |
-| `validation.format.ReferenceChecks` | Reports a `Reference` that does not resolve (`RIALTO-K004`, `RIALTO-S002`), that points into a source of a kind its key does not accept or, for a mapping side, at no schema (`RIALTO-S007`), or that reaches a `$ref` a tool does not follow (`RIALTO-S006`) |
-| `validation.format.DialectChecks` | A `jsonschema` source of a dialect the tool does not read: `RIALTO-S008` |
-| `validation.format.TypeExpressionChecks` | `FormatTypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
-| `validation.format.PropertyPathChecks`, `FormatNameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
-| `validation.domain.DomainChecks` | The domain profile: `DomainTypeChecks` (`P001`, `P002`, `P012`), `DomainContradictionChecks` with `DomainDefaultChecks` (`P047`), `DomainPropertyRuleChecks` (`P038`), `DomainRelationChecks` (`P048`, `P049`), `DomainShapeChecks` (`P014`, `P046`) |
-| `validation.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks` and `MappingCoverageChecks` (`P025`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
-| `capabilities.Requirements` | The capabilities and strategies a contract uses, per profile |
+| `profiles.format.FormatChecks` | The checks of the format: references (K1.2), names (K1.3), sources (K1.12 to K1.14) and type expressions (K2.12), section by section |
+| `profiles.format.References*` | Per section, the references it holds, as `Reference` values; read the model only |
+| `profiles.format.FormatReferenceChecks` | Reports a `Reference` that does not resolve (`RIALTO-K004`, `RIALTO-S002`), that points into a source of a kind its key does not accept or, for a mapping side, at no schema (`RIALTO-S007`), or that reaches a `$ref` a tool does not follow (`RIALTO-S006`) |
+| `profiles.format.FormatDialectChecks` | A `jsonschema` source of a dialect the tool does not read: `RIALTO-S008` |
+| `profiles.format.FormatTypeExpressionChecks` | `FormatTypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
+| `profiles.format.FormatPropertyPathChecks`, `FormatNameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
+| `profiles.domain.DomainChecks` | The domain profile: `DomainTypeChecks` (`P001`, `P002`, `P012`), `DomainContradictionChecks` with `DomainDefaults` (`P047`), `DomainPropertyRuleChecks` (`P038`), `DomainRelationChecks` (`P048`, `P049`), `DomainShapeChecks` (`P014`, `P046`) |
+| `profiles.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks` and `MappingCoverageChecks` (`P025`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
+| `api.capabilities.Requirements` | The capabilities and strategies a contract uses, per profile |
 | `schema.ContractSchema` | The JSON Schema of the format, and `check`, which turns each violation into a `RIALTO-K002` |
 | `schema.Ecma262` | ECMA-262 regular expressions (joni): the one engine for `pattern`, in the JSON Schema and for defaults |
-| `document.LocatedDocument`, `Position` | A document as a tree, with the file, line and column of every element by JSON Pointer |
+| `api.document.LocatedDocument`, `Position` | A document as a tree, with the file, line and column of every element by JSON Pointer |
 | `document.ContractMapper` | The Jackson factories and mappers: strict JSON, YAML 1.2 |
 | `document.JsonYaml` | K1.11: a YAML contract or fragment uses only what JSON can express |
-| `files.ContractFiles` | Step 1: the file, or the bundled form of a contract over several files (K5) |
-| `sources.Sources` | Step 5: the OpenAPI, AsyncAPI, JSON Schema and SQL sources, local or remote |
-| `diagnostics.Diagnostic`, `Location`, `Severity` | One finding: what, where, how to fix it, and whether it fails the run |
+| `api.ContractFiles` | Step 1: the file, or the bundled form of a contract over several files (K5) |
+| `api.sources.Sources` | Step 5: the OpenAPI, AsyncAPI, JSON Schema and SQL sources, local or remote |
+| `api.diagnostics.Diagnostic`, `Location`, `Severity` | One finding: what, where, how to fix it, and whether it fails the run |
 | `diagnostics.Diagnostics` | Collects the findings inside one step |
-| `diagnostics.Outcome` | `Ok` with a value and warnings, or `Nok` with at least one error |
-| `diagnostics.Code` | The standard diagnostic codes, each with its first requirement and a summary |
+| `api.diagnostics.Outcome` | `Ok` with a value and warnings, or `Nok` with at least one error |
+| `api.diagnostics.Code` | The standard diagnostic codes, each with its first requirement and a summary |
 | `rialto-cli`: `Commands.kt` | `rialto validate`, as text or `--format json`, and the exit code |
 | `rialto-cli`: `Options.kt` | The arguments of a command in one pass: flags, options with a value, and operands, with `--` ending the options; `null` on wrong usage |
 | `rialto-gradle-plugin`: `ValidateTask` | `rialtoValidate`: logs the findings and fails the build on an error |
@@ -50,10 +50,11 @@ rialto validate / rialtoValidate
        ├─ 2. rialto == SUPPORTED_VERSION ("1.0.0")?       no → K003 at /rialto, stop
        ├─ 3. ContractSchema.check(contract, root)         any finding → K002 each, stop
        ├─ 4. model(document)                              JacksonException → one K002, stop
-       ├─ 5. Sources.load(contract, document, remote, access)   findings kept, go on
+       ├─ 5. Sources.open(contract, document, remote, access)   findings kept, go on
        ├─ 6. FormatChecks.run(context)                    findings collected in CheckContext
-       └─ 7. checks.forEach { it.run(context) }           only when step 6 found no error; a set with
-                                                          needsSources also waits for step 5 to find none
+       ├─ 7. checks.forEach { it.run(context) }           only when step 6 found no error; a set with
+       │                                                  needsSources also waits for step 5 to find none
+       └─ 8. opened.finish(failed)                        writes the lock, only when no step found an error
        → Outcome.of(ValidContract(contract, document, sources), findings)
 ```
 
@@ -128,8 +129,10 @@ empty contract gets `RIALTO-K003` for its missing `rialto`. Integers are read as
 `BigDecimal`, so a value such as `99999999999999` keeps its value and the JSON Schema reports it at its pointer.
 
 `LocatedDocument.readMapping(file)` is how every contract and fragment is read. It catches any exception and returns
-`Outcome.Nok` with one `RIALTO-K001` at `Location(file)`, with the exception's message, or `cannot be read` when it
-has none. That covers a missing file, a parse error, and each case of the table above.
+`Outcome.Nok` with one `RIALTO-K001`, made from the exception by `Unreadable`: a parse error is at the line and column
+where the parser stopped, with its message on one line; a file that cannot be read has the reason of the system; any
+other has the exception's message, or `cannot be read` when it has none. A byte order mark at the start of a document is
+left out, in YAML and in JSON.
 
 For a contract or fragment in YAML, `readMapping` then runs `JsonYaml.check` over the text (K1.11). It reads the
 events of snakeyaml-engine, the parser under Jackson, because Jackson's tokens no longer say how a key was written:
@@ -169,10 +172,11 @@ unknown-type.yaml:11:15 #/types/Thing/properties/owner/type
 `Location.toString(base)` and `Diagnostic.toString(base)` name the file relative to `base` instead, the directory of
 the root, so two fragments with one name are told apart (K5.5): `x/types.yaml:3:7`. A file outside `base`, such as a
 source in `../support` or a cached remote source, gets its absolute path. The command line and the Gradle plugin print
-findings this way; `rialtoExport` has no root and prints the file name.
+findings this way; `rialtoExport` has no root and names a file from the directory
+of the project.
 
-A `RIALTO-K001` of a file that cannot be read has no line: the reader failed, so it has no tree to point into. Its
-message holds the line and column when the reader knows them. One for an element the reader did read, such as a
+A `RIALTO-K001` of a file that cannot be read has no line, and one of a document that does not parse has the line and
+column where the parser stopped. One for an element the reader did read, such as a
 YAML form that JSON cannot express (K1.11), has the line and column of that element.
 
 ## Diagnostics and outcomes
@@ -203,14 +207,12 @@ YAML form that JSON cannot express (K1.11), has the line and column of that elem
 | An error, as `Diagnostic.toString()` | stderr |
 | A warning, as `Diagnostic.toString()` | stdout |
 | `<file>: valid`, for each valid contract, after its warnings | stdout |
-| `error: <file> not found`, for a file that does not exist; the validator is not called | stderr |
 | With `--format json`: one JSON document for all contracts, nothing else ([diagnostics](../diagnostics.md#json-output)) | stdout |
 
-In the JSON form, `valid` comes first, then `contracts`, as in the form of the specification. `file` of a contract and
-of a diagnostic is a path, not only the file name as in the text form; `pointer` is `""` at the root; `line`,
+In the JSON form, `valid` comes first, then `contracts`, as in the form of the specification. `file` of a contract
+is the path as given, and that of a diagnostic is relative to the directory of the root, as in text; `pointer` is `""` at the root; `line`,
 `column` and `hint` are null when unknown. A file that does not exist is an entry with `valid: false` and one
-diagnostic with every field: `code` and `requirement` null, because it is no finding of a contract, and the message
-`<file> not found`.
+`RIALTO-K001`, as in text. The document is UTF-8, whatever the encoding of the terminal.
 
 | Exit code | When |
 |---|---|
@@ -228,7 +230,7 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 
 | Failure | Result |
 |---|---|
-| The contract or a fragment cannot be read, is no single document, has a duplicate key or is no mapping | One `K001` for that file at `Location(file)`; the run stops after step 1 |
+| The contract or a fragment cannot be read, is no single document, has a duplicate key or is no mapping | One `K001` for that file, at the line where a parse error is; the run stops after step 1 |
 | An error in step 1 to 4 | `Outcome.Nok` with the findings so far; the next steps do not run |
 | The model rejects a document the schema accepted | One `K002` at the rejected element, not a crash |
 | A source cannot be loaded | Its finding is kept; the format checks and the domain profile still run, the mapping profile does not |
@@ -246,8 +248,8 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 | `JsonYamlTest` | K1.11: each kind of tag, anchor, alias and key that is not a string, at its line and column; the core tags and quoted keys pass; a source document and a JSON contract are not checked |
 | `ContractMapperTest` | Strict JSON; YAML 1.2 with the core schema, without octal numbers; how the mappers write YAML |
 | `FormatChecksTest` | The Shipment example gives nothing; the findings of all rules follow the order of the document |
-| `format.*Test` | Per file of `validation.format`, on the Shipment example (`ShipmentExample`): each reference or type that points at nothing gives its code at its pointer, and changes that stay valid give nothing; `ReferencesTest`, `ReferencesTypesTest` and `ReferencesStorageTest` also check the references a section lists, without validating |
-| `domain.DomainChecksTest`, `DomainDefaultChecksTest` | The rules of the domain profile on small contracts (`InlineContract`): bounds and defaults, kinds and identities, relations and ownership, shape constraints, create coverage; each default against its type and constraints |
+| `format.*Test` | Per file of `profiles.format`, on the Shipment example (`ShipmentExample`): each reference or type that points at nothing gives its code at its pointer, and changes that stay valid give nothing; `ReferencesTest`, `ReferencesTypesTest` and `ReferencesStorageTest` also check the references a section lists, without validating |
+| `domain.DomainChecksTest`, `DomainDefaultsTest` | The rules of the domain profile on small contracts (`InlineContract`): bounds and defaults, kinds and identities, relations and ownership, shape constraints, create coverage; each default against its type and constraints |
 | `mapping.MappingChecksTest`, `SchemaTest` | The rules of the mapping profile on small contracts with an OpenAPI document: sides, coverage, paths, `version: stored`, presence flags, enum members and union variants; what a property schema stands for per dialect |
 | `capabilities.RequirementsTest` | The `# capabilities:` line of every test contract equals what is detected; the capability tables of the profiles |
 | `SpecSnippetsTest` | Every contract snippet in the Markdown of the specification is valid against the JSON Schema |

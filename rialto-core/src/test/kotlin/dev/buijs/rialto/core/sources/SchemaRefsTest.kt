@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Path
 
-/** What a reference into a schema document reaches that a tool does not follow (K1.12), and the dialect (K1.14). */
+/** Tests which references in a schema document a tool rejects (K1.12), and how a dialect is recognized (K1.14). */
 class SchemaRefsTest {
     @Test
     fun `a ref within the document is followed once, one to nothing is dangling, and any other form is reported`() {

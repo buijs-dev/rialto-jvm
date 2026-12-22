@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.URI
 import java.nio.file.FileSystemException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.FutureTask
 import kotlin.io.path.appendText
@@ -44,7 +45,11 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
-/** Tests the steps around the scan: reading the base, writing the output with its lock, and validating it (C8.1). */
+/**
+ * Tests the steps around the scan of the sources (C8.1).
+ *
+ * These steps read the base, write the output with its lock, and validate it.
+ */
 class ContractExporterTest {
     @TempDir
     lateinit var work: Path
@@ -116,6 +121,23 @@ class ContractExporterTest {
     }
 
     @Test
+    fun `an output that is the base through more links than the system follows is refused`() {
+        // given: macOS follows 32 links, a write 40
+        val base = base("base.rialto.yaml")
+        val before = base.readText()
+        val output =
+            (1..40).fold(base) { next, number ->
+                Files.createSymbolicLink(work.resolve("link$number.yaml"), next)
+            }
+
+        // expect
+        assertThatThrownBy { ContractExporter.export(listOf(sources(THING)), base, output) }
+            .isInstanceOf(FileSystemException::class.java)
+            .hasMessageContaining("is read for this contract")
+        assertThat(base.readText()).isEqualTo(before)
+    }
+
+    @Test
     fun `a contract the validation rejects is reported in a file of its own, and leaves an earlier output as it is`() {
         // given: an earlier export, and then a union of an entity and a value (P002)
         val output = work.resolve("thing.rialto.yaml")
@@ -126,11 +148,12 @@ class ContractExporterTest {
         // when
         val outcome = ContractExporter.export(listOf(sources(MIXED)), null, output)
 
-        // then: the finding is in the file that shows it
+        // then: the finding is at the class that exports the union, and the result is in a file of its own
         val finding = outcome.diagnostics.single()
+        val location = finding.location
         assertThat(finding.id).isEqualTo("RIALTO-P002")
-        assertThat(finding.location.file).isEqualTo(rejected)
-        assertThat(rejected.readLines()[finding.location.line!! - 1]).contains("variants:")
+        assertThat(location.file.readLines()[location.line!! - 1]).isEqualTo("sealed interface Mix")
+        assertThat(rejected.readText()).contains("Mix:")
         assertThat(output.readText()).isEqualTo(before)
         assertThat(ContractExporter.typeIndexOf(output).readText()).doesNotContain("Mix")
 
@@ -140,6 +163,79 @@ class ContractExporterTest {
         // then
         assertThat(work.listDirectoryEntries("thing*"))
             .containsExactlyInAnyOrder(output, ContractExporter.typeIndexOf(output))
+    }
+
+    @Test
+    fun `a finding of the validation is at the property that exports it, and at the rejected file for the base`() {
+        // given: bounds that no value fits, on a property of its own, an inherited one, one of a shape and one of the base
+        val base = work.resolve("base.rialto.yaml")
+        base.writeText(
+            """
+            rialto: '1.0.0'
+            info: {name: base, version: 1.0.0}
+            types:
+              Old:
+                kind: value
+                properties: {code: {type: string, minLength: 5, maxLength: 2}}
+            """.trimIndent(),
+        )
+        val sources =
+            sources(
+                """
+                abstract class Base(
+                    @Length(minLength = 5, maxLength = 2) val inherited: String,
+                )
+
+                @ValueObject
+                data class Bounds(
+                    @Length(minLength = 5, maxLength = 2) val own: String,
+                ) : Base("")
+
+                @Shape(source = Bounds::class)
+                data class Input(
+                    @Length(minLength = 5, maxLength = 2)
+                    val own: String,
+                )
+                """.trimIndent(),
+            )
+
+        // when
+        val diagnostics = ContractExporter.export(listOf(sources), base, work.resolve("out.rialto.yaml")).diagnostics
+
+        // then
+        val lines =
+            diagnostics.map {
+                val location = it.location
+                "${location.file.fileName} ${location.file.readLines()[location.line!! - 1].trim()}"
+            }
+
+        assertThat(diagnostics).allMatch { it.id.startsWith("RIALTO-P") }
+        assertThat(lines).contains(
+            "Types.kt @Length(minLength = 5, maxLength = 2) val inherited: String,",
+            "Types.kt @Length(minLength = 5, maxLength = 2) val own: String,",
+            "Types.kt val own: String,",
+        )
+        assertThat(lines.filter { it.startsWith("out.rejected.rialto.yaml") }).hasSize(1)
+    }
+
+    @Test
+    fun `a finding of the validation about another section of the base is at the rejected file`() {
+        // given
+        val base = work.resolve("base.rialto.yaml")
+        base.writeText(
+            """
+            rialto: '1.0.0'
+            info: {name: base, version: 1.0.0}
+            sources: {api: {kind: openapi, path: missing.yaml, version: 1.0.0, status: current}}
+            """.trimIndent(),
+        )
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base, work.resolve("out.rialto.yaml"))
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.location.file.fileName}" }.distinct())
+            .containsExactly("RIALTO-S001 out.rejected.rialto.yaml")
     }
 
     @Test
@@ -362,7 +458,7 @@ class ContractExporterTest {
     fun `the pins of the base go into the lock of the output, which names the output (K4)`() {
         // given
         val base = base("base/base.rialto.yaml")
-        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        RialtoLock.of(base).replace(RialtoLock.Content(mapOf(URL to HASH)))
         val output = work.resolve("out/shipment.rialto.yaml")
 
         // when: offline, so the validation leaves the lock as the export wrote it
@@ -377,7 +473,7 @@ class ContractExporterTest {
         // given: the names of the output and the base differ in their extension only, so both have one lock
         val base = base("base.rialto.yaml")
         val output = work.resolve("base.rialto.json")
-        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        RialtoLock.of(base).replace(RialtoLock.Content(mapOf(URL to HASH)))
 
         // when
         val outcome = ContractExporter.export(listOf(sources(THING)), base, output, RemoteReads(RemoteMode.OFFLINE))
@@ -387,6 +483,24 @@ class ContractExporterTest {
             "RIALTO-K010 The lock of the output cannot be written: it is the lock of the base",
         )
         assertThat(RialtoLock.of(base).read().sources).containsEntry(URL, HASH)
+        assertThat(output.exists()).isFalse()
+    }
+
+    @Test
+    fun `the lock of another contract next to the output is left alone (K4_7)`() {
+        // given: shipment.yaml and shipment.rialto.yaml both have the lock shipment.rialto.lock
+        val neighbour = work.resolve("shipment.rialto.yaml")
+        RialtoLock.of(neighbour).replace(RialtoLock.Content(mapOf(URL to HASH)))
+        val output = work.resolve("shipment.yaml")
+
+        // when
+        val outcome = ContractExporter.export(listOf(sources(THING)), base = null, output)
+
+        // then
+        assertThat(outcome.diagnostics.map { "${it.id} ${it.message}" }).containsExactly(
+            "RIALTO-K010 The lock of the output cannot be written: it belongs to shipment.rialto.yaml",
+        )
+        assertThat(RialtoLock.of(neighbour).read().sources).containsEntry(URL, HASH)
         assertThat(output.exists()).isFalse()
     }
 
@@ -424,7 +538,7 @@ class ContractExporterTest {
     fun `a lock next to the output that cannot be read is replaced by the pins of the base`() {
         // given
         val base = base("base/base.rialto.yaml")
-        RialtoLock.of(base).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        RialtoLock.of(base).replace(RialtoLock.Content(mapOf(URL to HASH)))
         val output = work.resolve("out/shipment.rialto.yaml")
         output.parent.createDirectories()
         RialtoLock.of(output).file.writeText("- not a mapping\n")
@@ -442,7 +556,7 @@ class ContractExporterTest {
         // given
         val output = work.resolve("out/shipment.rialto.yaml")
         output.parent.createDirectories()
-        RialtoLock.of(output).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        RialtoLock.of(output).replace(RialtoLock.Content(mapOf(URL to HASH)))
 
         // when: offline, so the validation does not rewrite the lock itself
         ContractExporter.export(
@@ -528,7 +642,7 @@ class ContractExporterTest {
         val output = work.resolve("out/shipment.rialto.yaml")
         output.parent.createDirectories()
         output.writeText("earlier")
-        RialtoLock.of(output).update { RialtoLock.Content(mapOf(URL to HASH)) }
+        RialtoLock.of(output).replace(RialtoLock.Content(mapOf(URL to HASH)))
 
         // when
         val offline =
@@ -674,10 +788,10 @@ class ContractExporterTest {
         private const val OPENAPI_INFO = """{"title": "api", "version": "1.0.0"}"""
         private const val OPENAPI = """{"openapi": "3.0.3", "info": $OPENAPI_INFO, "paths": {}}"""
 
-        /** A nesting depth that no JVM thread's stack holds, at a few frames a level. */
+        /** A nesting depth that overflows the stack of any JVM thread, at a few frames per level. */
         private const val DEEP = 200_000
 
-        /** More operands than a stack of [SMALL_STACK] bytes holds, at a few frames each. */
+        /** A number of operands that overflows a stack of [SMALL_STACK] bytes, at a few frames per operand. */
         private const val OPERANDS = 4_000
         private const val SMALL_STACK = 256L * 1024
     }

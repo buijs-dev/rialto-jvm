@@ -91,7 +91,7 @@ class CommandsTest {
         assertThat(out).contains("$contract: valid")
         // A single dash is no option either: it is the name of a contract, here one that does not exist.
         assertThat(dash.first).isEqualTo(1)
-        assertThat(dash.third).contains("error: - not found")
+        assertThat(dash.third).contains("error[RIALTO-K001] -: No such file or directory (K1.7)")
     }
 
     @Test
@@ -273,7 +273,7 @@ class CommandsTest {
     @TempDir
     lateinit var cache: Path
 
-    /** Serves a remote source; fails, as if offline, unless a test sets it. */
+    /** Serves a remote source. It fails as if there is no network, unless a test replaces it. */
     private var fetch: (URI) -> ByteArray = { error("offline") }
     private val url = "https://x.example/api.json"
     private val api = """{"openapi": "3.1.0", "paths": {}}"""
@@ -309,7 +309,7 @@ class CommandsTest {
         // then
         assertThat(code).isEqualTo(1)
         assertThat(out).contains("$valid: valid")
-        assertThat(err).contains("error: $missing not found")
+        assertThat(err).contains("error[RIALTO-K001] missing.yaml: No such file or directory (K1.7)")
         assertThat(run("validate", "--format", "text", valid).first).isZero()
     }
 
@@ -524,7 +524,7 @@ class CommandsTest {
         assertThat(out.toString()).isEqualTo("warning[RIALTO-K002] a.yaml: careful (K1.7)$end")
     }
 
-    /** The SHA-256 of [bytes] in lower-case hex, as the lock pins a document. */
+    /** Returns the SHA-256 of [bytes] in lower-case hex, the form in which the lock pins a document. */
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

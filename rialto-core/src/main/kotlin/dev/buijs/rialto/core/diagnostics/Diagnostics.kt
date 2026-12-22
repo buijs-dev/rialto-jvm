@@ -23,10 +23,10 @@ import dev.buijs.rialto.core.api.diagnostics.hasErrors
 /**
  * Collects the findings of one step.
  *
- * A step that makes many findings in a deep call tree, such as a set of checks, reports here instead of handing lists
- * up; one run then shows the author all mistakes it can find at once.
+ * A set of checks, for example, makes many findings in a deep call tree. Such a step reports them here instead of
+ * passing lists up. One run can then show the author every mistake it finds.
  *
- * Whoever creates a collector also reads it, and hands the findings on in an [Outcome] or as a list.
+ * The code that creates a collector also reads it, and passes the findings on in an [Outcome] or as a list.
  */
 internal class Diagnostics {
     private val items = mutableListOf<Diagnostic>()

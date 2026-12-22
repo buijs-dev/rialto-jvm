@@ -16,18 +16,28 @@ package dev.buijs.rialto.export.jvmsource
 /**
  * Splits Java source into tokens by the lexical grammar of Java (JLS 3).
  *
- * Like the compiler, it translates unicode escapes first and counts `\r`, `\n` and `\r\n` as line breaks; no
- * line break becomes a token. Comments are dropped, and documentation comments are kept apart in [Lexed.docs]. A
- * string, text block or character literal holds its value with its escapes translated; a text block also without its
- * incidental white space. Every `>` is a token of its own, so `List<List<String>>` closes twice; the exporter reads no
- * constant with a right shift. Invalid Java, such as a string that is never closed, throws a [SourceSyntaxException].
+ * **Preparation.** Like the compiler, the lexer first translates unicode escapes. It reads `\r`, `\n` and `\r\n` as
+ * line breaks, but a line break does not become a token.
+ *
+ * **Comments.** Ordinary comments are dropped. Documentation comments are kept in [Lexed.docs].
+ *
+ * **Literals.** A string, text block or character literal holds its value with the escapes translated. A text block
+ * also loses its incidental white space.
+ *
+ * **Angle brackets.** Every `>` is a separate token, so that `List<List<String>>` closes two lists. A right shift is
+ * therefore not one symbol, but the exporter does not read constants with a right shift.
+ *
+ * @throws SourceSyntaxException when the source holds an invalid unicode escape
  */
 internal class JavaLexer(
     text: String,
 ) {
     /**
-     * The source with its unicode escapes translated (JLS 3.3), without a Control-Z at its end (JLS 3.5), and with `\n`
-     * as its only line break (JLS 3.4).
+     * The source as the lexer reads it, after three preparations:
+     *
+     * - Unicode escapes are translated (JLS 3.3).
+     * - A Control-Z at the end is removed (JLS 3.5).
+     * - Every line break is `\n` (JLS 3.4).
      */
     private val source =
         UnicodeEscapes(text)
@@ -40,9 +50,14 @@ internal class JavaLexer(
     private val tokens = mutableListOf<Token>()
     private val docs = mutableMapOf<Int, String>()
 
-    /** The line number of the last Markdown documentation comment line (`///`) read so far. */
+    /** The line number of the last `///` line read, or 0 before the first one. */
     private var markdownLine = 0
 
+    /**
+     * Returns the tokens and documentation comments of the source.
+     *
+     * @throws SourceSyntaxException when the source is not valid Java, for example because a string is not closed
+     */
     fun lex(): Lexed {
         while (index < source.length) {
             next()?.let { tokens += it }
@@ -51,7 +66,7 @@ internal class JavaLexer(
         return Lexed(tokens, docs)
     }
 
-    /** Reads the token at [index]; null for white space and comments, which it moves past. */
+    /** Reads what is at [index] and returns its token. Returns null for white space and comments, which are skipped. */
     private fun next(): Token? {
         val c = source[index]
         return when {
@@ -79,7 +94,10 @@ internal class JavaLexer(
         return null
     }
 
-    /** Skips a line comment; a Markdown documentation comment line, `///`, is kept for the next token. */
+    /**
+     * Skips a line comment. A line that starts with `///` is a Markdown documentation comment and is kept for the next
+     * token.
+     */
     private fun skipLineComment(): Token? {
         val start = index
         while (index < source.length && source[index] != '\n') {
@@ -95,10 +113,10 @@ internal class JavaLexer(
     }
 
     /**
-     * Keeps a line of a Markdown documentation comment (JEP 467) for the next token.
+     * Keeps a line of a Markdown documentation comment for the next token (JEP 467).
      *
-     * When the line right before it was also `///` and still awaits that token, the line joins that comment. Otherwise
-     * it starts a new comment that replaces any comment already kept for the token, so the last comment wins.
+     * The line is added to the comment on the line right before it, if that is a Markdown comment for the same token.
+     * Otherwise the line starts a new comment, which replaces any earlier comment for that token.
      */
     private fun markdown(text: String) {
         val before = docs[tokens.size]?.takeIf { markdownLine == line - 1 && it.startsWith(MARKDOWN) }
@@ -107,8 +125,10 @@ internal class JavaLexer(
     }
 
     /**
-     * Skips a block comment, which does not nest; a documentation comment (not the empty `/**/`) is kept for the next
-     * token, replacing any comment kept before it.
+     * Skips a block comment, which cannot contain another block comment in Java.
+     *
+     * A documentation comment is kept for the next token and replaces any earlier comment for that token. The empty
+     * comment `/**/` is not a documentation comment.
      */
     private fun blockComment(): Token? {
         val end = source.indexOf("*/", index + 2)
@@ -144,10 +164,10 @@ internal class JavaLexer(
     }
 
     /**
-     * Reads a text block, `"""…"""` (JLS 3.10.6), as the compiler does.
+     * Reads a text block, `"""…"""`, as the compiler does (JLS 3.10.6).
      *
-     * Its content starts on the line after the opening quotes. The incidental white space is stripped first, and the
-     * escapes are translated after that. The token's line is that of the opening quotes.
+     * The content starts on the line after the opening quotes. The incidental white space is removed before the escapes
+     * are translated. The token gets the line of the opening quotes.
      */
     private fun textBlock(): Token {
         val start = index
@@ -177,10 +197,15 @@ internal class JavaLexer(
     }
 
     /**
-     * Returns the escape at [index] as written, for [translateEscapes] to translate later.
+     * Reads the escape at [index] and returns it as written. The caller translates it later with [translateEscapes].
      *
-     * A valid escape is a backslash and one of `btnfrs"'\`, an octal escape (JLS 3.10.7), or, only in a [textBlock], a
-     * line break, which joins two lines. Any other throws a [SourceSyntaxException].
+     * These escapes are valid (JLS 3.10.7):
+     *
+     * - A backslash and one of `btnfrs"'\`.
+     * - A backslash and an octal number.
+     * - A backslash at the end of a line, which joins two lines. This is only valid in a [textBlock].
+     *
+     * @throws SourceSyntaxException when the escape is not valid
      */
     private fun escape(textBlock: Boolean): String {
         val start = index
@@ -206,7 +231,11 @@ internal class JavaLexer(
         return source.substring(start, index)
     }
 
-    /** Moves past the digits of an octal escape after its [first]: at most two more after `0` to `3`, else one. */
+    /**
+     * Moves past the digits that follow the [first] digit of an octal escape.
+     *
+     * At most two digits follow when [first] is `0` to `3`, and at most one otherwise.
+     */
     private fun octalDigits(first: Char) {
         val most = if (first <= MAX_THREE_DIGIT_START) 2 else 1
         var read = 0
@@ -216,7 +245,7 @@ internal class JavaLexer(
         }
     }
 
-    /** Reads a character literal, `'…'`: one character or one escape. */
+    /** Reads a character literal, `'…'`, which holds one character or one escape. */
     private fun character(): Token {
         val start = index
         index++
@@ -243,14 +272,14 @@ internal class JavaLexer(
         value: String,
     ): Token = Token(type, source.substring(start, index), line, parts = listOf(StringPart.Text(value)))
 
-    /** Whether a number starts at [index]: a digit, or a `.` before one. */
+    /** Checks whether a number starts at [index], with a digit or with a `.` before a digit. */
     private fun isNumberStart(): Boolean {
         val c = source[index]
         val fraction = c == '.' && source.getOrNull(index + 1) in DIGITS
         return c in DIGITS || fraction
     }
 
-    /** Reads a number literal as written: `80`, `1_000L`, `0x1F`, `017`, `0b101`, `1.5e-3`, `.5`, `2f`, `0x1.8p1`. */
+    /** Reads a number literal and keeps it as written, such as `1_000L`, `0x1F`, `017`, `1.5e-3`, `.5` or `0x1.8p1`. */
     private fun number(): Token {
         val start = index
         val hex = source.startsWith("0x", index, ignoreCase = true)
@@ -263,10 +292,11 @@ internal class JavaLexer(
     }
 
     /**
-     * Whether the character at [index] continues the number [read] so far.
+     * Checks whether the character at [index] continues the number [read] so far.
      *
-     * It does when it is a digit, letter or `_`; the number's only `.`, before any exponent; or a sign right after the
-     * exponent letter, `e`, or `p` for a [hex] number.
+     * - A digit, a letter or `_` always does.
+     * - A `.` does when it is the first one and no exponent has started.
+     * - A sign does right after the exponent letter, which is `p` in a [hex] number and `e` in any other.
      */
     private fun isNumberPart(
         hex: Boolean,
@@ -290,7 +320,10 @@ internal class JavaLexer(
         return Token(TokenType.IDENTIFIER, source.substring(start, index), line)
     }
 
-    /** Reads the longest symbol at [index]: an operator such as `...` or `->`, or else one code point. */
+    /**
+     * Reads the longest symbol at [index], such as `...` or `->`. A character that starts no known symbol is a symbol
+     * by itself.
+     */
     private fun symbol(): Token {
         val symbol = SYMBOLS.firstOrNull { source.startsWith(it, index) } ?: codePoint(source, index)
         index += symbol.length
@@ -300,10 +333,10 @@ internal class JavaLexer(
     private companion object {
         const val TEXT_BLOCK = "\"\"\""
 
-        /** The prefix of each line of a Markdown documentation comment. */
+        /** The start of each line of a Markdown documentation comment. */
         const val MARKDOWN = "///"
 
-        /** The ASCII SUB character, which an old DOS and Windows convention writes at the end of a text file. */
+        /** The ASCII SUB character, which old DOS and Windows programs write at the end of a text file. */
         const val CONTROL_Z = "\u001A"
         const val STRING_NOT_CLOSED = "A string literal is not closed"
         const val CHARACTER_NOT_CLOSED = "A character literal is not closed"
@@ -317,8 +350,9 @@ internal class JavaLexer(
         val DIGITS = '0'..'9'
 
         /**
-         * The multi-character symbols the lexer recognizes, the longest first. None starts with `>`, so that type
-         * arguments always close one `>` at a time.
+         * The symbols of more than one character, with the longest first.
+         *
+         * No symbol starts with `>`, so that type arguments always close one `>` at a time.
          */
         private val SYMBOLS =
             listOf(

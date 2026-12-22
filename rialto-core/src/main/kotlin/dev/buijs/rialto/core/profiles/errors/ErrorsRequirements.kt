@@ -23,9 +23,9 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Finds the errors capabilities: how servers, clients and views handle problems.
+ * Finds the errors capabilities, which say how servers, clients and views handle problems.
  *
- * Nothing is found without an `errors` section. A batch operation adds `errors.batch`, and views add `errors.view`.
+ * A contract without an `errors` section has none. A batch operation adds `errors.batch`, and views add `errors.view`.
  */
 internal fun errorsRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.ERRORS) { problems(contract) }

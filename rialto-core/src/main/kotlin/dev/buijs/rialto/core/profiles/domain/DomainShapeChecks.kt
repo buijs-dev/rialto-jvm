@@ -29,13 +29,15 @@ import java.math.BigDecimal
 /**
  * Checks the rules of shapes.
  *
- * It reports:
- * - a constraint of a shape property that does not apply to the type of its source property, or that weakens the
- *   constraint of the source property (C5.4, D3.5, D3.8, `RIALTO-P014`); a `pattern` or `format` applies on top of
- *   the source's, so it never weakens it;
- * - bounds that, together with those of the source property, admit no value ([DomainContradictionChecks], `RIALTO-P047`);
- * - a required property of the source that a `command: create` shape leaves out and storage does not supply (D4.2,
- *   `RIALTO-P046`).
+ * **Constraints.** A constraint of a shape property must apply to the type of its source property. It must not weaken
+ * the constraint of that property (C5.4, D3.5, D3.8, `RIALTO-P014`). A `pattern` or `format` applies on top of that of
+ * the source, so it never weakens it.
+ *
+ * **Bounds.** The bounds of a shape property and its source property must together admit a value (`RIALTO-P047`).
+ * [DomainContradictionChecks] checks this.
+ *
+ * **Coverage.** A `command: create` shape must cover each required property of its source, unless storage supplies the
+ * property (D4.2, `RIALTO-P046`).
  */
 internal class DomainShapeChecks(
     private val context: CheckContext,
@@ -63,7 +65,7 @@ internal class DomainShapeChecks(
     /**
      * Checks that each constraint of [shape] applies to the type of [source] and is at least as strict (D3.5, D3.8).
      *
-     * Every problem, `uniqueItems` included, is reported with requirement D3.5.
+     * Every problem is reported with requirement D3.5, also a problem with `uniqueItems`.
      */
     private fun constraints(
         source: Property,
@@ -102,7 +104,15 @@ internal class DomainShapeChecks(
         weakens(source, shape, at)
     }
 
-    /** Checks that no lower bound of the shape is below the source's and no upper bound above it (D3.5). */
+    /**
+     * Checks that no constraint of the shape is weaker than that of the source (D3.5).
+     *
+     * A lower bound must not be below that of the source, and an upper bound must not be above it. An inclusive bound
+     * must also differ from an exclusive bound of the source, because it would admit the value that the source
+     * excludes.
+     *
+     * A `multipleOf` must be a multiple of that of the source.
+     */
     private fun weakens(
         source: Property,
         shape: ShapeProperty,
@@ -170,8 +180,8 @@ internal class DomainShapeChecks(
     /**
      * Checks that a create shape covers each required property of its source (D4.2).
      *
-     * A property is required when it is not nullable and has no default. It is covered when the shape declares it or
-     * storage supplies it, see [suppliedByStorage].
+     * A property is required when it is not nullable and has no default. The shape covers it by declaring it. A
+     * property that storage supplies need not be declared, see [suppliedByStorage].
      */
     private fun coverage(
         name: String,
@@ -195,7 +205,11 @@ internal class DomainShapeChecks(
             }
     }
 
-    /** Whether storage supplies [property] of [type]: as a count, a read-only link or a scope column (persistence). */
+    /**
+     * Checks whether storage supplies [property] of [type].
+     *
+     * Storage supplies a count, a read-only link and a property in a scope column.
+     */
     private fun suppliedByStorage(
         type: String,
         property: String,

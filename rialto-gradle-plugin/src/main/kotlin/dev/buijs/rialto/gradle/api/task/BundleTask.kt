@@ -25,16 +25,21 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Writes the bundled form of the contract as one document (`rialtoBundle`), also for one over several files (K5).
+ * Writes the contract as one document, also when it consists of several files (`rialtoBundle`, K5).
  *
- * It validates the contract first, as `rialto bundle` does: with an error it writes nothing and fails.
+ * The task validates the contract first, as `rialto bundle` does. If the contract has an error, the task writes nothing
+ * and fails.
  */
 @CacheableTask
 public abstract class BundleTask : AbstractContractTask() {
     @get:OutputFile
     public abstract val output: RegularFileProperty
 
-    /** Whether [output] is written as JSON, as its name says; an input because Gradle ignores an output's name. */
+    /**
+     * Whether [output] is written as JSON, which depends on its file name.
+     *
+     * This is a separate input, because Gradle ignores the name of an output file.
+     */
     @get:Input
     public val json: Provider<Boolean>
         get() = output.locationOnly.map { LocatedDocument.isJson(it.asFile.toPath()) }
@@ -42,7 +47,7 @@ public abstract class BundleTask : AbstractContractTask() {
     /**
      * The path of [contract] relative to the directory of [output].
      *
-     * The bundle rewrites the local source paths relative to [output], so this layout belongs in the cache key;
+     * The bundle rewrites local source paths relative to [output]. The cache key therefore needs this path, because
      * [contractInputs] only covers the names of the files.
      */
     @get:Input

@@ -21,9 +21,10 @@ import dev.buijs.rialto.core.api.diagnostics.Severity
 import dev.buijs.rialto.core.api.document.LocatedDocument.Companion.parse
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.JsonYaml
+import dev.buijs.rialto.core.document.Unreadable
 import dev.buijs.rialto.core.document.YamlAliases
 import dev.buijs.rialto.core.utilities.JsonPointer
-import dev.buijs.rialto.io.api.osMessage
+import tools.jackson.core.JacksonException
 import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
 import tools.jackson.core.ObjectReadContext
@@ -32,14 +33,17 @@ import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.JsonNodeFactory
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.dataformat.yaml.YAMLParser
-import java.io.IOException
 import java.math.BigDecimal
 import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.readText
 
-/** Where an element of a document was read: the file, which differs per fragment (K5.5), and its line and column. */
-public data class Position(
+/**
+ * The place where an element of a document was read.
+ *
+ * @property file the file that holds the element, which can be a fragment of the contract (K5.5)
+ */
+internal data class Position(
     val file: Path,
     val line: Int,
     val column: Int,
@@ -48,11 +52,15 @@ public data class Position(
 /**
  * A YAML or JSON document as a tree, with the file, line and column of every element.
  *
- * Jackson's own trees forget where an element was read, and the JSON Schema and the checks report their findings as
- * JSON Pointers. This class keeps both together, so a finding such as `#/types/Order/properties/id` reaches the
- * author as `orders.rialto.yaml:12:7`. Contracts, fragments and OpenAPI, AsyncAPI and JSON Schema sources are all read
- * through it. For a contract over several files ([ContractFiles][dev.buijs.rialto.core.api.ContractFiles]) [file]
- * is the root and every position keeps the fragment it came from.
+ * **Purpose.** The JSON Schema and the checks report their findings as JSON Pointers. The trees of Jackson do not
+ * remember where an element was read, so this class keeps the position next to each pointer. For example: a finding at
+ * `#/types/Order/properties/id` is shown to the author as `orders.rialto.yaml:12:7`.
+ *
+ * **Documents.** This class reads contracts and fragments, and also OpenAPI, AsyncAPI and JSON Schema sources.
+ *
+ * **Several files.** A contract can consist of several files
+ * ([ContractFiles][dev.buijs.rialto.core.api.ContractFiles]). In that case [file] is the root file, and every position
+ * names the fragment it came from.
  */
 public class LocatedDocument internal constructor(
     public val file: Path,
@@ -62,7 +70,7 @@ public class LocatedDocument internal constructor(
     /**
      * Returns the location of [pointer], or of its nearest ancestor with a known position.
      *
-     * This way a missing property is reported at the element that should have it. Without any known position the
+     * A missing property is therefore reported at the element that should have it. When no position is known, the
      * location is [file] without line and column.
      */
     public fun locate(pointer: String): Location {
@@ -83,7 +91,8 @@ public class LocatedDocument internal constructor(
     /**
      * Returns the element at [pointer], or null when there is none.
      *
-     * It is also null when [pointer] is no JSON Pointer: not empty and without a leading `/`.
+     * The result is also null when [pointer] is not empty and does not start with `/`, because it is then not a JSON
+     * Pointer.
      */
     public fun at(pointer: String): JsonNode? =
         if (pointer.isNotEmpty() && !pointer.startsWith("/")) {
@@ -93,42 +102,90 @@ public class LocatedDocument internal constructor(
         }
 
     public companion object {
+        private const val BYTE_ORDER_MARK = "\uFEFF"
+
         private val nodes = JsonNodeFactory.instance
 
-        /** Whether [file] holds JSON, because its name ends in `.json` (any case); any other file holds YAML. */
+        /**
+         * Checks whether [file] holds JSON, which is when its name ends in `.json`, in upper or lower case.
+         *
+         * Any other file holds YAML.
+         */
         public fun isJson(file: Path): Boolean = file.extension.equals("json", ignoreCase = true)
 
-        /** Reads [file] as JSON when its name ends in `.json`, otherwise as YAML; see [parse]. */
+        /**
+         * Reads [file] as JSON when its name ends in `.json`, and as YAML otherwise.
+         *
+         * [parse] describes how the content is read, and which exceptions invalid content gives.
+         *
+         * @throws java.io.IOException when the file cannot be read
+         */
         public fun read(file: Path): LocatedDocument = parse(file, file.readText())
 
         /**
-         * Parses [text] as the content of [file], for a document that is not read from a file.
+         * Parses [text] as the content of [file], without reading the file itself.
          *
-         * [file] itself is not read; it decides the format (JSON when its name ends in `.json`, otherwise YAML) and is
-         * the file of every position. The text holds one document, and a mapping holds each key once. A second
-         * document, other content after the first, and a key that is used twice all throw: reading on would silently
-         * drop what the author wrote. The document is a mapping at the top, as every contract, fragment and source is:
-         * a list or a single value throws too. An empty text is an empty mapping.
+         * **Format.** The text is JSON when the name of [file] ends in `.json`, and YAML otherwise. [file] is also the
+         * file of every position.
          *
-         * An alias in YAML is read as the node of its anchor, at the place of the alias. A number that JSON does not
-         * have, `.inf` or `.nan`, throws. YAML is read up to 64 Mi code points.
+         * **Content.** The text holds one document, with a mapping at the top. An empty text is an empty mapping, and a
+         * byte order mark at the start is ignored.
+         *
+         * **Refused content.** Duplicate keys and a second document are refused, because reading on would silently drop
+         * what the author wrote.
+         *
+         * **YAML.** An alias is read as the node of its anchor, at the place of the alias. The text can have at most 64
+         * Mi code points.
+         *
+         * @throws IllegalArgumentException when the document is not a mapping, when a key is used twice, or when more
+         *   content follows the document. Also when an alias cannot be followed, or a number has no JSON form (`.inf`
+         *   or `.nan`).
+         * @throws JacksonException when [text] is not valid JSON or YAML, or is too long
+         * @throws org.snakeyaml.engine.v2.exceptions.YamlEngineException instead of [JacksonException], when the
+         *   mistake in the YAML is found while its anchors are collected
          */
         public fun parse(
             file: Path,
             text: String,
-        ): LocatedDocument = parse(file, text, contract = false)
+        ): LocatedDocument = parse(file, text, json = isJson(file), contract = false)
 
         /**
-         * Parses like the public [parse]; for a [contract] in YAML it also refuses YAML that JSON cannot express
-         * ([JsonYaml], K1.11), aliases included.
+         * Reads [file], the local copy of a remote source, as JSON or as YAML.
+         *
+         * The text is read as JSON when the name of [file] ends in `.json`, or when the text starts with `{`. The
+         * second rule exists because a URL often does not say that it serves JSON. YAML cannot read all JSON, such as
+         * JSON with tabs.
+         *
+         * Text that starts with `{` but is not valid JSON, such as `{a: 1}`, is read as YAML.
+         */
+        internal fun readRemote(file: Path): LocatedDocument {
+            val text = file.readText()
+            if (isJson(file) || !text.removePrefix(BYTE_ORDER_MARK).trimStart().startsWith("{")) {
+                return parse(file, text)
+            }
+
+            return try {
+                parse(file, text, json = true, contract = false)
+            } catch (_: JacksonException) {
+                parse(file, text)
+            }
+        }
+
+        /**
+         * Parses [content] as JSON when [json] is true, and as YAML otherwise.
+         *
+         * A [contract] in YAML can only use what JSON can express, so aliases are refused as well (K1.11). [JsonYaml]
+         * checks this.
          */
         private fun parse(
             file: Path,
-            text: String,
+            content: String,
+            json: Boolean,
             contract: Boolean,
         ): LocatedDocument {
+            val text = content.removePrefix(BYTE_ORDER_MARK)
             val factory =
-                if (isJson(file)) {
+                if (json) {
                     ContractMapper.jsonFactory
                 } else {
                     ContractMapper.yamlFactory
@@ -139,7 +196,7 @@ public class LocatedDocument internal constructor(
                     ?: return LocatedDocument(file, nodes.objectNode(), emptyMap())
 
                 // An alias in a contract is refused below, where JsonYaml names it.
-                val aliases = if (contract || isJson(file)) null else YamlAliases.of(file, text)
+                val aliases = if (contract || json) null else YamlAliases.of(file, text)
                 val reader = TreeReader(file, parser, aliases)
                 val root = reader.readValue("")
                 require(root is ObjectNode) {
@@ -160,7 +217,7 @@ public class LocatedDocument internal constructor(
                         "column ${location.columnNr}"
                 }
 
-                if (contract && !isJson(file)) {
+                if (contract && !json) {
                     JsonYaml.check(text)
                 }
 
@@ -169,35 +226,37 @@ public class LocatedDocument internal constructor(
         }
 
         /**
-         * Reads a contract or fragment [file] like [read], and reports a failure instead of throwing.
+         * Reads the contract or fragment [file] like [read], but reports a failure instead of throwing.
          *
-         * A file that cannot be read or parsed, anything other than a mapping, such as a list or a single value, and
-         * YAML that JSON cannot express (K1.11) give [Outcome.Nok] with one `RIALTO-K001`.
+         * The result is an [Outcome.Nok] with one `RIALTO-K001` in these cases:
+         *
+         * - The file cannot be read or parsed.
+         * - The document is not a mapping, but for example a list or a single value.
+         * - The document is YAML that JSON cannot express (K1.11).
          */
         internal fun readMapping(file: Path): Outcome<LocatedDocument> =
             try {
-                Outcome.Ok(parse(file, file.readText(), contract = true))
-            } catch (e: JsonYaml.NotJson) {
-                val location = Location(file, e.line, e.column)
-                Outcome.Nok(listOf(Diagnostic(Severity.ERROR, Code.UNREADABLE, e.reason, location, null, "K1.11")))
-            } catch (e: IOException) {
-                // The system's reason: the message of the exception is often only the path, which the finding names.
-                unreadable(file, osMessage(e))
+                Outcome.Ok(parse(file, file.readText(), json = isJson(file), contract = true))
             } catch (e: Exception) {
-                unreadable(file, e.message ?: "cannot be read")
+                val found = Unreadable.of(e)
+                val finding =
+                    Diagnostic(
+                        severity = Severity.ERROR,
+                        code = Code.UNREADABLE,
+                        message = found.reason,
+                        location = Location(file, found.line, found.column),
+                        requirementOverride = if (e is JsonYaml.NotJson) "K1.11" else null,
+                    )
+                Outcome.Nok(listOf(finding))
             }
-
-        private fun unreadable(
-            file: Path,
-            message: String,
-        ): Outcome.Nok = Outcome.Nok(listOf(Diagnostic(Severity.ERROR, Code.UNREADABLE, message, Location(file))))
     }
 }
 
 /**
- * Reads the tree of one document from [parser], and remembers per JSON Pointer where its element was read in [file].
+ * Reads the tree of one document from [parser], and remembers where each element was read in [file].
  *
- * It follows an alias through [aliases]; without them, an alias is read as a string holding its name.
+ * Aliases in the document are followed through [aliases]. When that is null, an alias is read as a string that holds
+ * its name.
  */
 private class TreeReader(
     private val file: Path,
@@ -212,13 +271,13 @@ private class TreeReader(
     /** Where each element was read, by its JSON Pointer. */
     val positions = mutableMapOf<String, Position>()
 
-    /** The position of the token the parser is at. */
+    /** Returns the position of the current token of the parser. */
     private fun position(): Position {
         val location = parser.currentTokenLocation()
         return Position(file, location.lineNr, location.columnNr)
     }
 
-    /** Reads the value the parser is at; [pointer] is its place in the document. */
+    /** Reads the value at the current token of the parser. [pointer] is the place of that value in the document. */
     fun readValue(pointer: String): JsonNode {
         // The position of a property is that of its name, which readObject has set already.
         val place = position()
@@ -238,9 +297,9 @@ private class TreeReader(
     }
 
     /**
-     * Reads the string the parser is at, or the node of an alias.
+     * Reads the string at the current token of the parser, or the node of an alias.
      *
-     * Jackson gives an alias as a string too, holding its name.
+     * Jackson also gives an alias as a string, which holds the name of the alias.
      */
     private fun readString(place: Position): JsonNode {
         // Only YAML has aliases to follow.

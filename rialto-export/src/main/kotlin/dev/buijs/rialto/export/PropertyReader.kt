@@ -22,14 +22,23 @@ import dev.buijs.rialto.core.api.model.PropertyRelation
 import dev.buijs.rialto.core.api.model.ShapeProperty
 import dev.buijs.rialto.core.api.model.ShapeRole
 import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.export.annotations.AnnotationArguments
+import dev.buijs.rialto.export.annotations.AnnotationNames
+import dev.buijs.rialto.export.annotations.RialtoAnnotation
+import dev.buijs.rialto.export.constants.SourceConstants
 import dev.buijs.rialto.export.jvmsource.Argument
 import dev.buijs.rialto.export.jvmsource.Parameter
 import dev.buijs.rialto.export.jvmsource.TypeRef
+import dev.buijs.rialto.export.names.JvmTypeMeaning
+import dev.buijs.rialto.export.names.JvmTypes
+import dev.buijs.rialto.export.names.SourceScope
 import tools.jackson.core.JacksonException
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
-/** The constraints a property and a shape property share (D3.5), as the annotations of one parameter declare them. */
+/** The constraints that a property and a shape property share, read from the annotations of one parameter (D3.5). */
 internal data class Constraints(
     val minLength: Int?,
     val maxLength: Int?,
@@ -48,20 +57,21 @@ internal data class Constraints(
 /**
  * Reads the constructor parameters or record components of an exported class as properties.
  *
- * The contract type comes from the Kotlin or Java type, the rest from the annotations of Rialto. A mistake in an
- * argument is reported as `RIALTO-E003`, and a type without a contract type as `RIALTO-E001`, both at the line of the
- * property.
+ * The contract type comes from the Kotlin or Java type. Everything else comes from the annotations of Rialto.
  *
- * @param meet tells what the name of a type written in a scope stands for; an enum it meets is exported
+ * A mistake in an argument is reported as `RIALTO-E003`. A type without a contract type is reported as `RIALTO-E001`.
+ * Both findings point at the line of the property.
+ *
+ * @param meet returns what a type written in a scope stands for, and exports the type when it is an enum class
  */
 internal class PropertyReader(
-    private val constants: Constants,
+    private val constants: SourceConstants,
     private val diagnostics: ExportDiagnostics,
-    private val meet: (TypeRef, Scope) -> Met,
+    private val meet: (TypeRef, SourceScope) -> JvmTypeMeaning,
 ) {
     /** Reads [param] of the class [owner], with its [annotations], as a property of a type. */
     fun property(
-        owner: Declared,
+        owner: ExportClass,
         param: Parameter,
         annotations: Map<String, RialtoAnnotation>,
     ): Property {
@@ -92,24 +102,24 @@ internal class PropertyReader(
     }
 
     /**
-     * Returns the contract type that [param] of [owner], a shape or projection, declares; null, and reported, without
-     * one.
+     * Returns the contract type that [param] declares in [owner], which is a shape or projection.
      *
-     * The contract takes the type from the source, so this type is only held against it, see [Derived].
+     * The result is null when the type has no contract type, which is also reported. The contract takes the type from
+     * the source, so this type is only compared with it, see [ExportDerived].
      */
     fun typeOf(
-        owner: Declared,
+        owner: ExportClass,
         param: Parameter,
         annotations: Map<String, RialtoAnnotation>,
     ): String? = type(Site(owner, param, annotations))
 
     /**
-     * Reads [param] of the shape class [owner] as a shape property: its role and its narrower constraints (D3.5).
+     * Reads [param] of the shape class [owner] as a shape property, with its role and its narrower constraints (D3.5).
      *
-     * Without `@Role` the role is `CALLER`.
+     * The role is `CALLER` when there is no `@Role`.
      */
     fun shapeProperty(
-        owner: Declared,
+        owner: ExportClass,
         param: Parameter,
         annotations: Map<String, RialtoAnnotation>,
     ): ShapeProperty {
@@ -138,14 +148,16 @@ internal class PropertyReader(
     }
 
     /**
-     * Returns the scalar that the wrapper [owner] wraps through its one property [param]; null when it is no scalar.
+     * Returns the scalar that the wrapper [owner] wraps through its property [param], or null when it is no scalar.
      *
-     * That is a scalar such as `string`, or `decimal(p,s)` with `@Decimal`; a vararg is no scalar. A wrapper of a
-     * scalar that may be null is `RIALTO-E001`: the contract has no such wrapper, only a property of the wrapper that
-     * may be absent.
+     * The result is a scalar such as `string`, or `decimal(p,s)` for a property with `@Decimal`. A vararg is an array,
+     * so it is not a scalar.
+     *
+     * A wrapper of a nullable scalar is reported as `RIALTO-E001`. The contract has no such wrapper, but a property
+     * that holds the wrapper may be nullable.
      */
     fun wraps(
-        owner: Declared,
+        owner: ExportClass,
         param: Parameter,
         annotations: Map<String, RialtoAnnotation>,
     ): String? {
@@ -165,9 +177,9 @@ internal class PropertyReader(
         return scalar
     }
 
-    /** The parameter being read as a property, with its class, which a finding about it points at. */
+    /** The parameter that is being read as a property, together with its class. Findings point at this parameter. */
     private inner class Site(
-        val owner: Declared,
+        val owner: ExportClass,
         val param: Parameter,
         val annotations: Map<String, RialtoAnnotation>,
     ) {
@@ -177,18 +189,21 @@ internal class PropertyReader(
         val location: Location
             get() = owner.location(param.name)
 
-        val arguments = Arguments(constants, owner.inside) { invalid(at = this, message = it) }
+        val arguments = AnnotationArguments(constants, owner.inside) { invalid(at = this, message = it) }
 
         fun annotation(name: String): RialtoAnnotation? = annotations[name]
 
-        /** Returns what [type] stands for, written in the body of the class, which sees its nested classes. */
-        fun meet(type: TypeRef): Met = meet(type, owner.inside)
+        /**
+         * Returns what [type] stands for in the body of the class, where the nested classes of the class are visible.
+         */
+        fun meet(type: TypeRef): JvmTypeMeaning = meet(type, owner.inside)
     }
 
     /**
-     * Returns the contract type of the property at [at]; null, and reported as `RIALTO-E001`, when it has none.
+     * Returns the contract type of the property at [at], or null when it has none.
      *
-     * A vararg has none. A nullable primitive is reported too, but keeps its type.
+     * A type without a contract type is reported as `RIALTO-E001`. That includes every vararg. A nullable primitive is
+     * reported too, but the result is still its contract type.
      */
     private fun type(at: Site): String? {
         val decimal = at.annotation(AnnotationNames.DECIMAL)?.let { decimal(at, it) }
@@ -233,9 +248,9 @@ internal class PropertyReader(
         type: TypeRef,
     ): String {
         val met = JvmTypes.all(type, at::meet)
-        val alias = met.filterIsInstance<Met.Alias>().firstOrNull()
-        val parameter = met.filterIsInstance<Met.TypeParameter>().firstOrNull()
-        val unexported = met.filterIsInstance<Met.Unexported>().firstOrNull()
+        val alias = met.filterIsInstance<JvmTypeMeaning.Alias>().firstOrNull()
+        val parameter = met.filterIsInstance<JvmTypeMeaning.TypeParameter>().firstOrNull()
+        val unexported = met.filterIsInstance<JvmTypeMeaning.Unexported>().firstOrNull()
         val collection = JvmTypes.collectionHint(type, at.owner.dialect, at::meet)
         val list = at.owner.dialect.listFor(type)
         return when {
@@ -266,27 +281,27 @@ internal class PropertyReader(
         }
     }
 
-    /** Returns the hint for the class [unexported], which is named as a type and exports none. */
-    private fun hint(unexported: Met.Unexported): String =
+    /** Returns the hint for the class [unexported], which a property names as a type although it exports none. */
+    private fun hint(unexported: JvmTypeMeaning.Unexported): String =
         if (unexported.shape) {
             "${unexported.name} is a shape, which is no type: name its source, or another class annotated as a type"
         } else {
             "Annotate ${unexported.name} for export, such as with @ValueObject"
         }
 
-    private fun hint(alias: Met.Alias): String =
+    private fun hint(alias: JvmTypeMeaning.Alias): String =
         "${alias.name} is a typealias, which the export does not read: write the type it stands for"
 
-    /** Returns the hint for the type parameter [parameter], which is named as a type and stands for any. */
-    private fun hint(parameter: Met.TypeParameter): String =
+    /** Returns the hint for the type parameter [parameter], which a property names as a type. */
+    private fun hint(parameter: JvmTypeMeaning.TypeParameter): String =
         "${parameter.name} is a type parameter, which stands for no type of the contract: " +
             "write the type the property holds, in a class of its own for each"
 
     /**
-     * Reads `@Decimal(precision, scale)` as the arguments of `decimal(p,s)`; null when they are missing or invalid.
+     * Reads `@Decimal(precision, scale)` as the arguments of `decimal(p,s)`, or null when they are missing or invalid.
      *
-     * The precision is 1 to 38 and the scale 0 to the precision (K2.12); any other is reported here. A missing one is
-     * reported with the other mistakes in the arguments of the annotation.
+     * The precision must be 1 to 38, and the scale 0 to the precision (K2.12). Other values are reported here. A
+     * missing argument is reported by the check of the annotation's arguments, see [ExportAnnotationChecks].
      */
     private fun decimal(
         at: Site,
@@ -330,9 +345,9 @@ internal class PropertyReader(
     }
 
     /**
-     * Reads a bound of `@Range`, such as `minimum = "0.5"`; null when absent or invalid.
+     * Reads a bound of `@Range`, such as `minimum = "0.5"`, or null when it is absent or invalid.
      *
-     * The bound is written as text so integers and decimals both fit; text that is no number is reported.
+     * The bound is written as text, so that both integers and decimals fit. Text that is not a number is reported.
      */
     private fun bound(
         at: Site,
@@ -349,9 +364,10 @@ internal class PropertyReader(
     }
 
     /**
-     * Reads `@Owned` or `@Reference` as the relation of the property.
+     * Reads `@Owned` or `@Reference` as the relation of the property, or null when it has neither.
      *
-     * A property with both is reported and has none, as it is either owned or referred to (D3.9).
+     * A property is either owned or referred to (D3.9). When both annotations are present, that is reported and the
+     * result is null.
      */
     private fun relation(at: Site): PropertyRelation? {
         val owned = at.annotation(AnnotationNames.OWNED) != null
@@ -374,8 +390,8 @@ internal class PropertyReader(
     /**
      * Reads `@Default(value = "<json>", phase = Phase.DECODE)` as `default: {value, phase}`.
      *
-     * Null when an argument is missing, which is reported with the other mistakes in the arguments, or invalid, which
-     * is reported here.
+     * The result is null when an argument is missing or invalid. A missing argument is reported by
+     * [ExportAnnotationChecks], and an invalid one while it is read.
      */
     private fun default(
         at: Site,
@@ -403,7 +419,12 @@ internal class PropertyReader(
         return PropertyDefault(value = value, phase = phase)
     }
 
-    /** Parses [text] as JSON; null when it is no JSON, or holds no value at all, as blank text does. */
+    /**
+     * Parses [text] as JSON, or returns null when that fails.
+     *
+     * This is the case for invalid JSON, for an object that has the same key twice, and for blank text, which holds no
+     * value.
+     */
     private fun json(text: String) =
         try {
             JSON.readTree(text).takeUnless { it.isMissingNode }
@@ -414,7 +435,8 @@ internal class PropertyReader(
     /**
      * Reads the role of `@Role(RoleKind.APPLICATION, provider = "…")` on a shape property (D4).
      *
-     * Only the roles of the domain profile are taken; any other value is reported.
+     * Only the roles of the domain profile are allowed. Any other value is reported, and the result is null. The result
+     * is also null when the argument is missing, which [ExportAnnotationChecks] reports.
      */
     private fun role(
         at: Site,
@@ -434,7 +456,7 @@ internal class PropertyReader(
         return role
     }
 
-    /** Reports a [provider] that [role] does not fit: `APPLICATION` needs one, and no other role has one (D4). */
+    /** Reports a missing [provider] for the role `APPLICATION`, and a superfluous one for any other [role] (D4). */
     private fun checkProvider(
         at: Site,
         role: ShapeRole,
@@ -452,12 +474,17 @@ internal class PropertyReader(
     }
 
     /**
-     * Reads `@RequiredWhen` or `@AbsentWhen` ([name]), such as `@RequiredWhen("winCondition", "score")`, as
-     * `{winCondition: [score]}` (D3.6).
+     * Reads the annotation [name], which is `@RequiredWhen` or `@AbsentWhen`, as a property with its members (D3.6).
      *
-     * The property is passed by name or first. The members are an array passed by name, or else the arguments by
-     * position, where `*` spreads an array. A rule without members is reported, never dropped. A rule without a
-     * property is reported with the other mistakes in the arguments. Anything that does not read gives no rule.
+     * For example: `@RequiredWhen("winCondition", "score")` becomes `{winCondition: [score]}`.
+     *
+     * **Property.** The property is passed by name, or else as the first argument. [ExportAnnotationChecks] reports a
+     * missing property.
+     *
+     * **Members.** The members are an array passed by name, or else the other arguments by position. There, `*` spreads
+     * an array. A rule without members is reported, so it is never dropped silently.
+     *
+     * **Result.** The map is empty when the annotation is absent or has a mistake.
      */
     private fun condition(
         at: Site,
@@ -479,10 +506,10 @@ internal class PropertyReader(
     }
 
     /**
-     * Returns the members of [usage]: the array passed by name, or else the arguments by position after the first
-     * [skipped].
+     * Returns the members that [usage] lists, or null when one of them cannot be read, which is reported.
      *
-     * Null when one does not read, which is reported.
+     * The members are the array passed by name. Without that array, they are the arguments by position after the first
+     * [skipped].
      */
     private fun members(
         at: Site,
@@ -498,7 +525,11 @@ internal class PropertyReader(
         return if (null in read) null else read.filterNotNull().flatten()
     }
 
-    /** Reads a member passed by position: a string, or with `*` an array of them; null, and reported, otherwise. */
+    /**
+     * Reads a member passed by position, which is a string, or an array of strings with `*`.
+     *
+     * Anything else is reported, and the result is null.
+     */
     private fun member(
         at: Site,
         usage: RialtoAnnotation,
@@ -526,10 +557,12 @@ internal class PropertyReader(
     }
 
     private companion object {
-        /** Reads the value of a default: plain JSON, as the specification defines it. */
-        val JSON: JsonMapper = JsonMapper()
+        /** Reads the value of a default as plain JSON, as the specification defines it. */
+        val JSON: JsonMapper = exactJson()
 
-        /** The roles of the domain profile; `ACTOR` comes with the auth profile (S4.6). */
+        /**
+         * The roles of the domain profile. `ACTOR` is not among them, because it comes with the auth profile (S4.6).
+         */
         val DOMAIN_ROLES = listOf(ShapeRole.CALLER, ShapeRole.APPLICATION, ShapeRole.STORAGE, ShapeRole.DERIVED)
 
         /** The entries of `Phase` and of `RoleKind`, as a finding names them. */
@@ -539,10 +572,25 @@ internal class PropertyReader(
         const val TYPE_HINT = "Use a supported scalar, a collection of them, an enum, or a class annotated for export"
 
         /**
-         * The type of a property that has none: its finding stops the export, this only keeps the other findings
-         * coming.
+         * The type given to a property that has no contract type.
+         *
+         * The finding about that property stops the export. The placeholder only lets the export continue to look for
+         * other mistakes.
          */
         const val PLACEHOLDER = "string"
         const val PRIMITIVE_HINT = "Use its wrapper type, such as Integer for int, for a property that may be absent"
     }
 }
+
+/**
+ * Returns a mapper that reads numbers with all their digits.
+ *
+ * A `Double` holds only about 16 digits, so the mapper uses `BigDecimal`. It refuses an object that has the same key
+ * twice, because neither value is the right one to choose.
+ */
+private fun exactJson(): JsonMapper =
+    JsonMapper
+        .builder()
+        .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+        .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+        .build()

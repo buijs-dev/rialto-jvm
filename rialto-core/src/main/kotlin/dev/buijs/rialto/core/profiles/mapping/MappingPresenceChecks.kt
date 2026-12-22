@@ -23,9 +23,13 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks the presence flags of one mapping entry (M3.11, `RIALTO-P039`).
  *
- * A flag is made toward the target, so the entry may not be `toSource`. Each flag is a non-nullable `boolean`
- * property of the target and reads a property of the source, and that source keeps presence: an external schema or
- * a partial shape.
+ * A presence flag tells whether a property was present in the input. For example: `scoreSet: {presence: score}`.
+ *
+ * The following rules apply:
+ * - The mapping goes toward the target, so its direction is not `toSource`.
+ * - The flag is a non-nullable `boolean` property of the target.
+ * - The flag reads a property of the source.
+ * - The source tells an absent property apart from null ([MappingSide.keepsPresence]).
  */
 internal class MappingPresenceChecks(
     private val context: CheckContext,
@@ -92,8 +96,8 @@ internal class MappingPresenceChecks(
     /**
      * Returns whether the target property [name] is a non-nullable `boolean`.
      *
-     * A union only has the properties its variants share as its own, so a property of one variant, or the
-     * discriminator, is not a flag of the union.
+     * For a union, only an identity property that all entity variants share can be a flag. The discriminator, or a
+     * property of a single variant, cannot.
      */
     private fun flag(name: String): Boolean =
         when (target) {

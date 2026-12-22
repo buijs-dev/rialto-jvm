@@ -21,11 +21,12 @@ import dev.buijs.rialto.core.api.diagnostics.Severity
 /**
  * Collects the findings of one export.
  *
- * The scan and the readers report here instead of handing lists up, so one run shows the author all mistakes it can
- * find at once. The export reads it at the end and hands the findings on in its outcome.
+ * The scan and the readers report their findings here and then continue, so one run shows the author as many mistakes
+ * as possible. At the end, the export returns the findings in its outcome.
  */
 internal class ExportDiagnostics {
-    private val items = mutableListOf<Diagnostic>()
+    /** The findings without duplicates. A mistake in a superclass is found once per subclass, but is reported once. */
+    private val items = linkedSetOf<Diagnostic>()
 
     val all: List<Diagnostic> get() = items.toList()
 
@@ -34,10 +35,26 @@ internal class ExportDiagnostics {
         message: String,
         location: Location,
         hint: String? = null,
-        requirement: String? = null,
     ) {
-        items += Diagnostic(Severity.ERROR, code, message, location, hint, requirement)
+        items += Diagnostic(Severity.ERROR, code, message, location, hint)
     }
+
+    /**
+     * Reports [message] about [declared] as `RIALTO-E003`.
+     *
+     * The finding points at the line of [parameter], or at the class when [parameter] is null.
+     */
+    fun invalid(
+        declared: ExportClass,
+        message: String,
+        hint: String? = null,
+        parameter: String? = null,
+    ) = error(
+        code = Code.ANNOTATION_ARGUMENT,
+        message = message,
+        location = declared.location(parameter),
+        hint = hint,
+    )
 
     fun warning(
         code: Code,

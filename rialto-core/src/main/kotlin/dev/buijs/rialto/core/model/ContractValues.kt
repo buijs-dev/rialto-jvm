@@ -14,17 +14,19 @@
 package dev.buijs.rialto.core.model
 
 /**
- * The fixed words a contract document can hold as values, one constant per spelling.
+ * The fixed words that a contract document can hold as values, with one constant per spelling.
  *
- * They are the words the JSON Schema of the specification names in an `enum` or `const`. Where [ContractKeys] are the names of
- * the document, these are the words written after them: the `kind` of a type, the `role` of a shape property, the
- * members of each enum of the model. The model spells them out to bind an enum constant to its word, or to tell a
- * variant written as a word from one written as a mapping. A value that is misspelled there is not a compile error: the
- * contract fails to read, or reads as the wrong variant. Keeping them in one place, and testing each against the
- * schema, turns that into a failing test.
+ * **Which words.** The JSON Schema of the specification names these words in an `enum` or `const`. Examples are the
+ * `kind` of a type and the `role` of a shape property. The keys before the values are in [ContractKeys].
  *
- * A value has one constant however often the format uses the word: [ACTOR] is a role, the `by` of a subject, a
- * value a transition sets and the source of a scope.
+ * **Use.** The model binds the constants of its enums to these words. It also uses them to tell a variant written as a
+ * word from a variant written as a mapping.
+ *
+ * **Why constants.** The compiler does not notice a misspelled value. The contract would fail to read, or be read as
+ * the wrong variant. A test therefore compares each constant with the JSON Schema.
+ *
+ * **Reuse.** A value has one constant, even when the format uses the word in several places. For example: [ACTOR] is a
+ * role, the `by` of a subject, a value that a transition sets and the source of a scope.
  */
 internal object ContractValues {
     // The kind of a type ------------------------------------------------------------------------

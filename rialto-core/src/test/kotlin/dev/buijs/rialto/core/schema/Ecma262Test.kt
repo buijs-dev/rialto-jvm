@@ -17,7 +17,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-/** Tests that the patterns of a contract are ECMA-262, also where the engine under it reads more. */
+/** Tests that only ECMA-262 patterns are accepted, even though the underlying engine accepts more. */
 class Ecma262Test {
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(

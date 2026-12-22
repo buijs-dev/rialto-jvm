@@ -21,23 +21,20 @@ import dev.buijs.rialto.core.validation.ContractTypes
 import tools.jackson.databind.JsonNode
 
 /**
- * Resolves what identifies each entity of a contract (D2.2).
+ * Resolves which properties identify each entity of a contract (D2.2).
  *
- * The type checks, the check of a reference's default and the `uniqueItems` check all ask this class, so they agree
- * on one answer. An identity counts as resolved only when every identity property exists on the entity and none of
- * them leads back to the entity itself; any other identity is reported as `RIALTO-P001` by [DomainTypeChecks] and is
- * treated here as having no properties.
+ * Several checks need the identity of an entity. They all use this class, so they agree on the answer.
+ *
+ * An identity is resolved when every identity property exists on the entity and none of them leads back to the entity.
+ * [DomainTypeChecks] reports any other identity as `RIALTO-P001`. This class treats such an identity as having no
+ * properties.
  */
 internal class DomainIdentities(
     private val contract: Contract,
 ) {
     private val types = ContractTypes(contract)
 
-    /**
-     * The entities whose identity is resolved, by name.
-     *
-     * An identity is resolved when it names properties of the entity and none of them leads back to the entity.
-     */
+    /** The entities whose identity is resolved, by name. */
     private val resolved: Map<String, TypeDecl.Entity> by lazy {
         contract.types
             .mapNotNull { (name, type) -> (type as? TypeDecl.Entity)?.let { name to it } }
@@ -47,11 +44,14 @@ internal class DomainIdentities(
     }
 
     /**
-     * Returns the identity properties a reference to the type [name] can hold, one map per possible target.
+     * Returns the identity properties that a reference to the type [name] can hold.
      *
-     * An entity gives one map; a union gives one per variant, since the variants share an identity type but not always
-     * its property names (D2.6). An unresolved identity, or a variant that is not an entity, gives an empty map. The
-     * result is null for a type that has no identity at all (neither an entity nor a union).
+     * An entity gives one map of properties by name. A union gives one map per variant, because variants share an
+     * identity type but may name the properties differently (D2.6).
+     *
+     * The map is empty for an unresolved identity and for a variant that is not an entity.
+     *
+     * @return the maps, or null when the type is not an entity or a union
      */
     fun of(name: String): List<Map<String, Property>>? =
         when (val type = contract.types.getValue(name)) {
@@ -61,10 +61,13 @@ internal class DomainIdentities(
         }
 
     /**
-     * Returns the values of the identity properties of [item], a value of [type], in the order of the identity.
+     * Returns the values of the identity properties of [item], in the order of the identity.
      *
-     * For a union, the variant named by the discriminator of [item] is used. The result is null when [type] is not an
-     * entity or union, the discriminator names no variant, or the identity is not resolved.
+     * For a union, the discriminator of [item] tells which variant to use.
+     *
+     * @param type the type of [item]
+     * @return the values, or null when [type] is not an entity or union, the discriminator names no variant, or the
+     *   identity is not resolved
      */
     fun valuesOf(
         item: JsonNode,
@@ -79,8 +82,8 @@ internal class DomainIdentities(
     /**
      * Checks whether the identity [property] of the entity [name] leads back to that entity.
      *
-     * It does so through its own type, or through what that type is identified by or made of. The identity would then
-     * contain itself and never end in a scalar.
+     * The type of the property can be the entity itself, or can contain it through its own identity or properties. The
+     * identity would then contain itself and never end in a scalar.
      */
     fun leadsBack(
         name: String,
@@ -100,9 +103,10 @@ internal class DomainIdentities(
     }
 
     /**
-     * Returns the types the identity of the type [name] is made of.
+     * Returns the types that make up the identity of the type [name].
      *
-     * For a union these are its variants; for a type without identity, the types of its properties.
+     * For an entity these are the types of its identity properties, and for a union its variants. Any other type has no
+     * identity, so the types of all its properties count.
      */
     private fun identifiedBy(name: String): List<String> {
         val properties =
@@ -121,7 +125,7 @@ internal class DomainIdentities(
     }
 }
 
-/** The variant the discriminator of [value] names, or null when it names none. */
+/** Returns the variant that the discriminator of [value] names, or null when it names none. */
 internal fun TypeDecl.Union.variantOf(value: JsonNode): String? {
     val tag = value.path(discriminator)
     return if (tag.isString) variants[tag.asString()] else null

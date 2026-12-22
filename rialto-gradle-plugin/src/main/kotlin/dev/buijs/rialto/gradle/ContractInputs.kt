@@ -21,17 +21,20 @@ import java.io.File
 import java.nio.file.Path
 
 /**
- * Provides every file a run over the contract depends on ([ContractFiles.inputs]); none without a contract.
+ * Provides every file that a run over the contract depends on, or no files without a contract.
  *
- * Those are the contract, its lock, its fragments and its local sources, with a pattern given as each file it
- * matches. Gradle obtains the list when a task needs its inputs, not while it configures the build. So the
- * configuration cache keeps the contract, not the files a pattern matched then: a file that a pattern matches later
- * is an input of the next run. And a task sees the inputs of a contract that a task before it wrote, such as the
- * exported one.
+ * These files are the contract, its lock, its fragments and its local sources ([ContractFiles.inputs]). A pattern is
+ * given as each file that it matches.
+ *
+ * Gradle obtains the list when a task needs its inputs, not while it configures the build. This has two effects:
+ *
+ * - The configuration cache keeps the contract and not the files that a pattern matched. A file that matches later is
+ *   therefore an input of the next run.
+ * - A task sees the inputs of a contract that an earlier task wrote, such as the exported contract.
  */
 internal abstract class ContractInputs : ValueSource<List<File>, ContractInputs.Parameters> {
     interface Parameters : ValueSourceParameters {
-        /** The contract: a single file, or the root of a contract over several files (K5). */
+        /** The contract, which is a single file or the root of a contract over several files (K5). */
         val contract: RegularFileProperty
     }
 

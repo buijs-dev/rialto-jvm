@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 
 /**
- * Checks [ContractValues] against the JSON Schema of the specification: a value the code spells out is one the format allows.
+ * Tests that the JSON Schema of the specification allows every value in [ContractValues].
  *
- * The compiler cannot tell a contract value from any other text, so a misspelled constant would make a contract
- * fail to read, or read as the wrong variant, without a single error. The schema is the list of values that exist.
+ * The compiler does not notice a misspelled value. A contract would fail to read, or be read as the wrong variant,
+ * without a clear cause.
  */
 class ContractValuesTest {
     /** The JSON Schema of the validator, which `ContractValidatorTest` keeps equal to the one of the specification. */
@@ -32,7 +32,11 @@ class ContractValuesTest {
             .getResourceAsStream("contract-1.0.0.schema.json")!!
             .use(ContractMapper.json::readTree)
 
-    /** Each constant of [ContractValues] by name, read from the class so a new constant is checked without listing it. */
+    /**
+     * The value of each constant in [ContractValues], by the name of the constant.
+     *
+     * The constants are read from the class, so that a new constant is checked without listing it here.
+     */
     private val values: Map<String, String> =
         ContractValues::class.java.declaredFields
             .filter { it.type == String::class.java }

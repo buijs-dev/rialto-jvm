@@ -28,13 +28,17 @@ import java.util.Optional
 /**
  * Checks that a YAML contract or fragment uses only what JSON can express (K1.11).
  *
- * That means every key a string, no anchors or aliases, and no tags other than those of the YAML 1.2 core schema.
- * None of those has a JSON form, so reading on would drop or change what the author wrote; an alias can also make a
- * document that grows exponentially when expanded.
+ * **Rules.** Every key must be a string. Anchors and aliases are not allowed, and neither are tags outside the YAML 1.2
+ * core schema.
  *
- * It reads the events of snakeyaml-engine, the parser under Jackson, because Jackson's tokens no longer say how a
- * key was written: `1:` and `"1":` both arrive as the name "1". [LocatedDocument] runs it after Jackson has read
- * the document, so a document that is no valid YAML keeps Jackson's message.
+ * **Reason.** None of these has a JSON form, so reading on would drop or change what the author wrote. An alias can
+ * also make a document grow exponentially when it is expanded.
+ *
+ * **Parser.** This class reads the events of snakeyaml-engine, the parser under Jackson, because the tokens of Jackson
+ * do not show how a key was written. For example: `1:` and `"1":` both arrive as the name `1`.
+ *
+ * **Order.** [LocatedDocument] runs this check after Jackson has read the document. Invalid YAML therefore keeps the
+ * message of Jackson.
  */
 internal object JsonYaml {
     /** YAML that JSON cannot express, found at [line] and [column] (both counted from 1). */
@@ -46,20 +50,28 @@ internal object JsonYaml {
 
     private const val CORE = "tag:yaml.org,2002:"
 
-    /** The tags of the YAML 1.2 core schema in full, as the parser reports `!!str` and the others. */
+    /** The tags of the YAML 1.2 core schema in full. The parser reports `!!str` as `tag:yaml.org,2002:str`. */
     private val coreTags = listOf("str", "int", "float", "bool", "null", "map", "seq").map { CORE + it }.toSet()
 
     // Without merge keys: `<<` is a plain string here, and merging needs an alias, which is rejected anyway.
     private val resolver = CoreScalarResolver(false)
 
-    /** A mapping or list that is open; for a mapping, [key] tells whether its next node is a key. */
+    /**
+     * A mapping or list that has started but has not ended yet.
+     *
+     * For a mapping, [key] tells whether its next node is a key.
+     */
     private class Open(
         val mapping: Boolean,
     ) {
         var key = mapping
     }
 
-    /** Throws [NotJson] at the first element of [text] that JSON cannot express. */
+    /**
+     * Checks that JSON can express everything in [text].
+     *
+     * @throws NotJson at the first element that JSON cannot express
+     */
     fun check(text: String) {
         val open = ArrayDeque<Open>()
         Parse(ContractMapper.yamlSettings).parseString(text).forEach { event ->
@@ -85,9 +97,12 @@ internal object JsonYaml {
     }
 
     /**
-     * Checks the anchor and [tag] of a node, and returns whether it is a key of the innermost [open] mapping.
+     * Checks the anchor and [tag] of a node, and returns whether the node is a key.
      *
-     * Keys and values alternate, so the node after a key is not a key.
+     * The node can only be a key when the innermost [open] element is a mapping. Keys and values alternate there, so
+     * the node after a key is not a key.
+     *
+     * @throws NotJson when the node has an anchor, or a tag outside the core schema
      */
     private fun node(
         event: NodeEvent,
@@ -109,9 +124,10 @@ internal object JsonYaml {
     }
 
     /**
-     * Whether a scalar is a string.
+     * Checks whether a scalar is a string.
      *
-     * A tagged scalar is judged by its tag; otherwise a quoted scalar is always a string and a plain one by its text.
+     * The tag decides when the scalar has one. Without a tag, a quoted scalar is always a string, and a plain scalar
+     * depends on its text.
      */
     private fun isString(event: ScalarEvent): Boolean =
         when {
@@ -120,7 +136,7 @@ internal object JsonYaml {
             else -> true
         }
 
-    /** Whether [text] without quotes is a string, and not a number, a boolean or null. */
+    /** Checks whether [text] without quotes is a string, and not a number, a boolean or null. */
     fun isPlainString(text: String): Boolean = resolver.resolve(text, true) == Tag.STR
 
     /** Returns the [NotJson] to throw for [what] at the place of [event]. */

@@ -15,7 +15,7 @@ package dev.buijs.rialto.core.utilities
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests that file names sort in code point order (K1.9, K5.2), not in the UTF-16 order of [String.compareTo]. */
+/** Tests the order of file names by code point (K1.9, K5.2) and the order of JSON Pointers by place. */
 class OrderingTest {
     private val emoji = "😀" // U+1F600, outside the Basic Multilingual Plane
     private val fullwidth = "！" // U+FF01
@@ -36,5 +36,15 @@ class OrderingTest {
         assertThat(codePointOrder.compare("a", "a$emoji")).isNegative()
         assertThat(codePointOrder.compare("a$emoji", "a")).isPositive()
         assertThat(codePointOrder.compare("", "")).isZero()
+    }
+
+    @Test
+    fun `pointers sort by place, an index as a number`() {
+        // given
+        val sorted = listOf("", "/a", "/a/2", "/a/2/b", "/a/10", "/a/1a", "/a/x", "/a/x/1", "/b")
+
+        // expect
+        assertThat(sorted.shuffled().sortedWith(pointerOrder)).isEqualTo(sorted)
+        assertThat(pointerOrder.compare("/a/x", "/a/2")).isPositive()
     }
 }

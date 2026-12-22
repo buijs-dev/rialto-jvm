@@ -23,10 +23,10 @@ import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INSTANT
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INT32
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INT64
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.LOCAL_DATE_TIME
+import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.LOCAL_TIME
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.OFFSET_DATE_TIME
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.PERIOD
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.STRING
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.TIME
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.UUID
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.ZONED_DATE_TIME
 import dev.buijs.rialto.core.api.sources.Schema
@@ -34,21 +34,22 @@ import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm.Companion.withSche
 
 /** The JSON form of the values of one side of a pair (M3.13). */
 internal sealed interface MappingJsonForm {
-    /** Whether the form corresponds to any other: any JSON value, or an enum, which M3.5 checks instead. */
-    val matchesAny: Boolean
-        get() = false
+    /** Any JSON value, which is the form of the contract scalar `json`. */
+    data object Anything : MappingJsonForm
 
-    /** Any JSON value: `json`, or a schema without a `type`. */
-    data object Anything : MappingJsonForm {
-        override val matchesAny: Boolean = true
-    }
+    /**
+     * An enum of the contract, or a string schema with `enum`.
+     *
+     * The value is a string. This form corresponds to another enum, to a string and to any JSON value.
+     * [MappingValueChecks] checks which members correspond (M3.5).
+     */
+    data object Enumerated : MappingJsonForm
 
-    /** An enum, of the contract or with `enum` in a schema. */
-    data object Enumerated : MappingJsonForm {
-        override val matchesAny: Boolean = true
-    }
-
-    /** A value object, entity, projection or union: an object, whose own mapping checks its properties. */
+    /**
+     * A value object, entity, projection or union, which is sent as an object.
+     *
+     * The properties of the object are checked in its own mapping.
+     */
     data object Composite : MappingJsonForm
 
     /** A reference to the [entity], sent as its [identity] or as the entity itself. */
@@ -57,7 +58,11 @@ internal sealed interface MappingJsonForm {
         val identity: MappingJsonForm,
     ) : MappingJsonForm
 
-    /** A contract scalar, by its [name] (`decimal` also for `decimal(p,s)`). */
+    /**
+     * A contract scalar with the given [name].
+     *
+     * The name of a `decimal(p,s)` is `decimal`.
+     */
     data class Scalar(
         val name: String,
     ) : MappingJsonForm
@@ -72,7 +77,11 @@ internal sealed interface MappingJsonForm {
         val value: MappingJsonForm,
     ) : MappingJsonForm
 
-    /** A schema of an external document. */
+    /**
+     * A schema of an external document.
+     *
+     * A schema without a `type` corresponds to every form.
+     */
     class OfSchema(
         val schema: Schema,
     ) : MappingJsonForm
@@ -84,7 +93,7 @@ internal sealed interface MappingJsonForm {
             b: MappingJsonForm,
         ): Boolean =
             when {
-                a.matchesAny || b.matchesAny -> true
+                a is Anything || b is Anything -> true
                 a is Reference -> correspond(a.identity, b) || correspond(Composite, b)
                 b is Reference -> correspond(b, a)
                 a is OfSchema && b is OfSchema -> schemas(a.schema, b.schema)
@@ -94,8 +103,10 @@ internal sealed interface MappingJsonForm {
             }
 
         /**
-         * Returns whether [a] and [b] correspond by the identity of the references they hold, so that the entities
-         * they name need no mapping of their own (M3.13); false when neither holds a reference.
+         * Returns whether [a] and [b] correspond when each reference is sent as its identity (M3.13).
+         *
+         * The entities behind the references then need no mapping of their own. The result is false when neither form
+         * holds a reference.
          */
         fun byIdentity(
             a: MappingJsonForm,
@@ -116,7 +127,7 @@ internal sealed interface MappingJsonForm {
                 else -> form
             }
 
-        /** Returns how a diagnostic names [form]. */
+        /** Returns how a finding names [form]. */
         fun describe(form: MappingJsonForm): String =
             when (form) {
                 is Scalar -> {
@@ -131,6 +142,9 @@ internal sealed interface MappingJsonForm {
                 is OfSchema -> {
                     describe(form.schema)
                 }
+                is Enumerated -> {
+                    "an enum"
+                }
                 is Reference -> {
                     "a reference to ${form.entity}, sent as ${describe(form.identity)} or as an object"
                 }
@@ -140,8 +154,10 @@ internal sealed interface MappingJsonForm {
             }
 
         /**
-         * Returns how a diagnostic names [schema], which declares a `type`, as a schema without one corresponds to any
-         * value. Types that contradict each other admit no value other than null.
+         * Returns how a finding names [schema], which must declare a `type`.
+         *
+         * A schema without a `type` corresponds to every value, so no finding names it. A schema whose types contradict
+         * each other admits no value other than null.
          */
         private fun describe(schema: Schema): String {
             val types = schema.types!!.sorted()
@@ -159,7 +175,12 @@ internal sealed interface MappingJsonForm {
             }
         }
 
-        /** A contract value and a schema: by structure, and a scalar by the table of M3.13. */
+        /**
+         * Returns whether the contract value [form] corresponds to [schema].
+         *
+         * Scalars are compared by the table of M3.13, and other values by their structure. A schema that admits no
+         * value other than null corresponds only when it does admit null.
+         */
         private fun withSchema(
             form: MappingJsonForm,
             schema: Schema,
@@ -173,33 +194,67 @@ internal sealed interface MappingJsonForm {
             return when (form) {
                 is ListOf -> ARRAY in types && nested(form.element, schema.items)
                 is MapOf -> OBJECT in types && nested(form.value, schema.additionalProperties)
-                is Scalar -> types.any { type -> TABLE.getValue(form.name).any { it.accepts(type, schema.formats) } }
+                is Scalar -> scalar(form.name, types, schema.formats)
+                is Enumerated -> scalar(STRING, types, schema.formats)
                 else -> OBJECT in types
             }
         }
 
-        /** Whether [form] corresponds to the schema of its elements or values; true when there is none. */
+        /** Returns whether the scalar [name] corresponds to a schema with these [types] and [formats] ([TABLE]). */
+        private fun scalar(
+            name: String,
+            types: Set<String>,
+            formats: Set<String>,
+        ): Boolean = types.any { type -> TABLE.getValue(name).any { it.accepts(type, formats) } }
+
+        /**
+         * Returns whether [form] corresponds to the [schema] of the elements or values of a collection.
+         *
+         * The result is true when the collection declares no such schema.
+         */
         private fun nested(
             form: MappingJsonForm,
             schema: Schema?,
         ): Boolean = schema == null || correspond(form, OfSchema(schema))
 
-        /** Two contract values: the same scalar or `int32` and `int64`, or collections whose elements correspond. */
+        /**
+         * Returns whether two contract values correspond.
+         *
+         * They do in these cases:
+         * - two scalars that are equal, or `int32` and `int64`
+         * - an enum and another enum, or an enum and a `string`
+         * - two lists or two maps whose elements or values correspond
+         * - two objects, whose properties are checked in their own mapping
+         */
         private fun contract(
             a: MappingJsonForm,
             b: MappingJsonForm,
         ): Boolean =
             when (a) {
-                is Scalar if b is Scalar -> a.name == b.name || setOf(a.name, b.name) == WIDTHS
+                is Enumerated -> b is Enumerated || b == TEXT
+                is Scalar if b is Enumerated -> a == TEXT
+                is Scalar if b is Scalar -> scalars(a, b)
                 is ListOf if b is ListOf -> correspond(a.element, b.element)
                 is MapOf if b is MapOf -> correspond(a.value, b.value)
                 else -> a is Composite && b is Composite
             }
 
+        /** Returns whether two contract scalars are the same, or are `int32` and `int64`. */
+        private fun scalars(
+            a: Scalar,
+            b: Scalar,
+        ): Boolean = a.name == b.name || setOf(a.name, b.name) == WIDTHS
+
         /**
-         * Two schemas: a type of each that is equal, or `integer` and `number`; for strings, formats that agree, and for
-         * arrays and maps, items and values that correspond. A schema that admits no value but null corresponds when it
-         * admits null, as [withSchema] says.
+         * Returns whether two schemas correspond.
+         *
+         * They do when a type of [a] fits a type of [b]. Types fit when they are equal, or are `integer` and `number`.
+         * Equal types can have more conditions:
+         * - The formats of two strings must agree.
+         * - The items of two arrays must correspond.
+         * - The `additionalProperties` of two objects must correspond.
+         *
+         * A schema that admits no value other than null corresponds only when it does admit null, as in [withSchema].
          */
         private fun schemas(
             a: Schema,
@@ -228,7 +283,7 @@ internal sealed interface MappingJsonForm {
                 else -> true
             }
 
-        /** Whether two sets of formats agree: equal, or one of them empty. */
+        /** Returns whether two sets of formats agree, which they do when they are equal or one of them is empty. */
         private fun formats(
             a: Set<String>,
             b: Set<String>,
@@ -240,8 +295,9 @@ internal sealed interface MappingJsonForm {
             }
 
         /**
-         * Whether the elements of two arrays, or the values of two maps, correspond; true when either declares no
-         * `items` or `additionalProperties` schema.
+         * Returns whether the schemas of the content of two arrays or two maps correspond.
+         *
+         * The result is true when either of them declares no `items` or `additionalProperties` schema.
          */
         private fun nestedSchemas(
             a: Schema?,
@@ -260,10 +316,16 @@ internal sealed interface MappingJsonForm {
         private const val NUMBER = "number"
         private const val FLOAT = "float"
         private val FLOATING = setOf(FLOAT, "double")
+        private val TEXT = Scalar(STRING)
         private val WIDTHS = setOf(INT32, INT64)
         private val NUMBERS = setOf(INTEGER, NUMBER)
 
-        /** A schema type that holds a scalar, with the formats it may declare: any when [formats] is null. */
+        /**
+         * A schema type that a contract scalar corresponds to.
+         *
+         * @property formats the formats that the schema may declare, or null when it may declare any
+         * @property excluded the formats that the schema may not declare
+         */
         private class Accepted(
             val type: String,
             val formats: Set<String>?,
@@ -280,10 +342,10 @@ internal sealed interface MappingJsonForm {
                 }
         }
 
-        /** A `string` with no format but [formats]. */
+        /** Returns a `string` schema that may declare no format other than [formats]. */
         private fun text(vararg formats: String) = listOf(Accepted(STRING_TYPE, formats.toSet()))
 
-        /** The table of M3.13: per contract scalar, the schemas it corresponds to. */
+        /** The schemas that each contract scalar corresponds to (M3.13). */
         private val TABLE: Map<String, List<Accepted>> =
             mapOf(
                 BOOLEAN to listOf(Accepted("boolean", null)),
@@ -304,8 +366,9 @@ internal sealed interface MappingJsonForm {
                 STRING to listOf(Accepted(STRING_TYPE, null)),
                 UUID to text("uuid"),
                 DATE to text("date"),
-                TIME to text("time"),
-                LOCAL_DATE_TIME to text(),
+                // The formats of the OpenAPI registry without an offset; format: time is RFC 3339 full-time, which has one.
+                LOCAL_TIME to text("time-local"),
+                LOCAL_DATE_TIME to text("date-time-local"),
                 ZONED_DATE_TIME to text(),
                 INSTANT to text("date-time"),
                 OFFSET_DATE_TIME to text("date-time"),

@@ -19,8 +19,8 @@ import dev.buijs.rialto.core.model.ContractValues
 /**
  * The `auth` section (auth profile, S).
  *
- * It says who issues tokens ([providers]), which clients sign in ([clients]), how claims identify the caller
- * ([claims]), and which [scopes] and [apiKeys] operations require.
+ * It describes who issues tokens ([providers]), which clients sign in ([clients]) and how claims identify the caller
+ * ([claims]). It also declares the [scopes] and [apiKeys] that operations can require.
  */
 public data class Auth(
     val providers: Map<String, AuthProvider>,
@@ -32,7 +32,7 @@ public data class Auth(
 
 public data class AuthProvider(
     val issuer: String,
-    /** How the provider's access tokens are verified; absent means [AuthVerification.JWT]. */
+    /** How the access tokens of the provider are verified. Null means [AuthVerification.JWT]. */
     val verification: AuthVerification? = null,
 )
 
@@ -45,7 +45,12 @@ public enum class AuthVerification {
     INTROSPECTION,
 }
 
-/** An API key that services sign in with: its OpenAPI `apiKey` scheme and the authored lookup (S6). */
+/**
+ * An API key with which services sign in (S6).
+ *
+ * @property scheme the `apiKey` security scheme in OpenAPI
+ * @property lookup a reference to the hand-written code that looks up a key
+ */
 public data class AuthApiKey(
     val scheme: String,
     val lookup: String,

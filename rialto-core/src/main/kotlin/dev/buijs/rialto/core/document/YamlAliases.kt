@@ -21,18 +21,27 @@ import tools.jackson.databind.JsonNode
 import java.nio.file.Path
 
 /**
- * Resolves the aliases of one YAML document, each to the node of its anchor.
+ * Resolves each alias of one YAML document to the node of its anchor.
  *
- * An alias stands for the last anchor of that name before it, and shares that anchor's node. A few lines can so stand
- * for more elements than fit in memory once they are followed; more than [MAX_REPEATED] repeated elements are refused.
+ * **Meaning.** An alias stands for the last anchor with the same name before it. The alias and the anchor share one
+ * node.
  *
- * Jackson tells an alias apart, but not the anchor of a scalar, so [anchors] come from the events of snakeyaml-engine,
- * the parser under Jackson: the name of each anchor by the place of its node.
+ * **Limit.** A few lines with aliases can stand for more elements than fit in memory. The aliases are therefore refused
+ * when they repeat more than [MAX_REPEATED] elements.
+ *
+ * **Anchors.** Jackson recognises an alias, but does not show the anchor of a scalar. The anchors therefore come from
+ * the events of snakeyaml-engine, the parser under Jackson.
+ *
+ * @property anchors the name of each anchor, by the place of its node
  */
 internal class YamlAliases(
     private val anchors: Map<Position, String>,
 ) {
-    /** The node of an anchor (null while it is still being read) and how many elements it holds, itself included. */
+    /**
+     * The node of an anchor, and the number of elements it holds.
+     *
+     * [node] is null while the node is still being read. [elements] includes the node itself.
+     */
     private class Anchored {
         var node: JsonNode? = null
         var elements = 0L
@@ -47,8 +56,8 @@ internal class YamlAliases(
     /**
      * Reads the node at [place] with [read], and counts it.
      *
-     * When the node has an anchor it is kept for the aliases after it. It is registered before it is read, so that an
-     * alias inside the node itself is found and refused by [follow].
+     * A node with an anchor is kept for the aliases after it. It is registered before it is read, so that [follow]
+     * finds and refuses an alias inside the node itself.
      */
     fun <T : JsonNode> node(
         place: Position,
@@ -64,10 +73,10 @@ internal class YamlAliases(
     }
 
     /**
-     * Returns the node the alias [name] at [place] stands for.
+     * Returns the node for which the alias [name] at [place] stands.
      *
-     * @throws IllegalArgumentException when there is none, when the alias is in that node itself, or when the aliases
-     *   repeat too much
+     * @throws IllegalArgumentException when no anchor with this name comes first, when the alias is inside its own
+     *   node, or when the aliases repeat too many elements
      */
     fun follow(
         name: String,
@@ -88,10 +97,15 @@ internal class YamlAliases(
     }
 
     companion object {
-        /** The most elements the aliases of a document may stand for together. */
+        /** The largest number of elements for which all aliases of a document together can stand. */
         const val MAX_REPEATED = 1_000_000
 
-        /** Collects the anchors of [text], the YAML of [file]. */
+        /**
+         * Collects the anchors in [text], which is the YAML content of [file].
+         *
+         * @throws org.snakeyaml.engine.v2.exceptions.YamlEngineException when [text] contains an `&` and is not valid
+         *   YAML
+         */
         fun of(
             file: Path,
             text: String,

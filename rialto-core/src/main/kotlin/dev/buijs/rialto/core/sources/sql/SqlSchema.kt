@@ -21,14 +21,17 @@ import kotlin.io.path.readText
 /** The tables read so far, by lower-case name. */
 private typealias Tables = MutableMap<String, Columns>
 
-/** The columns of one table, by lower-case name, in declaration order. */
+/** The columns of one table by lower-case name, in declaration order. A renamed column moves to the end. */
 private typealias Columns = MutableMap<String, SqlColumn>
 
-/** The words a table constraint (or `LIKE`) starts with: a definition that starts with one is no column. */
+/** The words that start a table constraint or a `LIKE` clause. A definition that starts with one is not a column. */
 private val CONSTRAINT_START =
-    setOf("primary", "foreign", "unique", "check", "constraint", "exclude", "like")
+    setOf("primary", "foreign", "unique", "check", "constraint", "like")
 
-/** The words that end the type in a column definition: the first column constraint. */
+/** The word that starts an exclusion constraint. It can also be the name of a column. */
+private const val EXCLUDE = "exclude"
+
+/** The words that can start a column constraint. The first one in a column definition ends the type. */
 private val COLUMN_CONSTRAINT =
     setOf(
         "not",
@@ -43,40 +46,47 @@ private val COLUMN_CONSTRAINT =
         "collate",
     )
 
-/** What Windows editors write before the text of a file. */
+/** The byte order mark that Windows editors may write at the start of a file. */
 private const val BYTE_ORDER_MARK = "\uFEFF"
 
-/** The serial types: a column of one is not null and has a default. */
+/** The serial types. A column with such a type is not null and has a default. */
 private val SERIAL =
     setOf("serial", "bigserial", "smallserial", "serial4", "serial8", "serial2")
 
 /**
- * Reads the tables that result from running SQL statements in order (K1.9), without a database.
+ * Works out which tables exist after a series of SQL statements, without running a database (K1.9).
  *
- * It applies `CREATE TABLE`, the `ALTER TABLE` actions on columns, the primary key and the table name, and
- * `DROP TABLE`; every other statement is skipped. Names are compared in lower case without schema or quotes. The SQL
- * is that of PostgreSQL.
+ * **Purpose.** The persistence profile maps entities to tables and columns, which a contract names as
+ * `<source>#table.column`. The tooling needs the schema to check these references, and the type and nullability of each
+ * column. This is a small reader for the DDL in migrations, not a full SQL parser.
  *
- * The persistence profile maps entities onto tables and columns, and the contract refers to those as
- * `<source>#table.column`. To check such a reference, and the type and nullability of a column, the tooling needs the
- * schema without a database: this is a small reader of the DDL found in migrations, not a full SQL parser.
+ * **Statements.** Only these statements have an effect, and any other statement is skipped:
+ * - `CREATE TABLE`
+ * - `ALTER TABLE`, for its columns, its primary key and its name
+ * - `DROP TABLE`
+ *
+ * **Names.** They are compared in lower case, without schema or quotes.
+ *
+ * **Dialect.** The SQL is that of PostgreSQL.
  */
 internal object SqlSchema {
     private val lexer = SqlLexer(SqlDialect.POSTGRESQL)
 
     /**
-     * Returns the tables after running [sql], by lower-case name.
+     * Returns the tables that exist after running [sql], by lower-case name.
      *
-     * @throws IllegalArgumentException when a parenthesis, text, quoted name, body or comment in it does not end
+     * @throws IllegalArgumentException when a parenthesis, bracket, text, quoted name, body or comment does not end.
+     *   Also when a column definition does not start with a name, or has constraints but no type.
      */
     fun read(sql: String): Map<String, SqlTable> = linkedMapOf<String, Columns>().also { run(it, sql) }.asTables()
 
     /**
-     * Returns the tables after running each of [files] in order, by lower-case name.
+     * Returns the tables that exist after running [files] in order, by lower-case name.
      *
-     * Each file is lexed on its own: nothing a file ends or starts with changes how another is read.
+     * Each file is read on its own, so a last statement without a `;` does not run into the next file.
      *
-     * @throws IllegalArgumentException as [read], with the name of the file
+     * @throws IllegalArgumentException when the SQL of a file cannot be read, with the name of that file in the message
+     * @throws java.io.IOException when a file cannot be read
      */
     internal fun read(files: List<Path>): Map<String, SqlTable> {
         val tables = linkedMapOf<String, Columns>()
@@ -91,7 +101,7 @@ internal object SqlSchema {
         return tables.asTables()
     }
 
-    /** Applies the statements of [script], which may start with a byte order mark, to [tables]. */
+    /** Applies the statements of [script] to [tables]. The script may start with a byte order mark. */
     private fun run(
         tables: Tables,
         script: String,
@@ -137,7 +147,7 @@ internal object SqlSchema {
         lexer.split(body.substring(1, body.length - 1)).forEach { definition ->
             // A definition is never blank: split leaves those out.
             val parts = lexer.tokens(definition)
-            if (parts.first().lowercase() in CONSTRAINT_START) {
+            if (isConstraint(parts)) {
                 primaryKey += primaryKeyOf(parts).orEmpty()
             } else {
                 column(parts)?.let { columns[it.name] = it }
@@ -145,7 +155,7 @@ internal object SqlSchema {
         }
 
         // A table constraint may stand before the columns it names, so it is applied once every column is read.
-        primaryKey.forEach { columns.markPrimaryKey(it) }
+        columns.markPrimaryKey(primaryKey)
 
         tables[name] = columns
     }
@@ -183,8 +193,8 @@ internal object SqlSchema {
                     return
                 }
 
-                if (parts.first().lowercase() in CONSTRAINT_START) {
-                    primaryKeyOf(parts)?.forEach { columns.markPrimaryKey(it) }
+                if (isConstraint(parts)) {
+                    primaryKeyOf(parts)?.let { columns.replacePrimaryKey(it) }
 
                     return
                 }
@@ -201,6 +211,9 @@ internal object SqlSchema {
                 }
 
                 columns[column.name] = column
+                if (column.primaryKey) {
+                    columns.replacePrimaryKey(listOf(column.name))
+                }
             }
             words.accept("drop") -> {
                 if (words.peek() == "constraint") {
@@ -276,8 +289,29 @@ internal object SqlSchema {
         }
     }
 
-    /** Reads a column definition from its tokens: name, type and the column constraints after the type. */
+    /**
+     * Returns whether the definition in [parts] is a table constraint or a `LIKE` clause, not a column.
+     *
+     * A definition that starts with `exclude` can be either. It is a constraint only when `USING` or a parenthesis
+     * follows.
+     */
+    private fun isConstraint(parts: List<String>): Boolean {
+        val first = parts.first().lowercase()
+        val second = parts.getOrElse(1) { "" }.lowercase()
+        return if (first == EXCLUDE) second == "using" || second.startsWith("(") else first in CONSTRAINT_START
+    }
+
+    /**
+     * Reads a column definition from [parts], its tokens.
+     *
+     * The tokens are the name, the type and then the column constraints. Returns null when there is only a name, or
+     * nothing at all.
+     *
+     * @throws SqlUnreadable when [parts] does not start with a name, or has constraints but no type
+     */
     private fun column(parts: List<String>): SqlColumn? {
+        parts.take(1).filterNot(lexer::isName).forEach { throw SqlUnreadable("'$it' is not the name of a column") }
+
         if (parts.size < 2) {
             return null
         }
@@ -286,29 +320,44 @@ internal object SqlSchema {
         val typeEnd =
             (1 until parts.size).firstOrNull { parts[it].lowercase() in COLUMN_CONSTRAINT }
                 ?: parts.size
-        val type = typeName(parts.subList(1, typeEnd))
-        val constraints = Words(parts.subList(typeEnd, parts.size))
+        if (typeEnd == 1) {
+            throw SqlUnreadable("The column '$name' has no type")
+        }
 
-        var notNull = type in SERIAL
-        var primaryKey = false
-        var hasDefault = type in SERIAL
+        val type = typeName(parts.subList(1, typeEnd))
+        val serial = type in SERIAL
+        return constrained(
+            column = SqlColumn(name = name, type = type, notNull = serial, hasDefault = serial),
+            constraints = Words(parts.subList(typeEnd, parts.size)),
+        )
+    }
+
+    /** Returns [column] with its [constraints] applied, which are the tokens after its type. */
+    private fun constrained(
+        column: SqlColumn,
+        constraints: Words,
+    ): SqlColumn {
+        var result = column
         while (!constraints.done) {
             when {
                 constraints.accept("not", "null") -> {
-                    notNull = true
+                    result = result.copy(notNull = true)
                 }
                 constraints.accept("primary", "key") -> {
-                    primaryKey = true
-                    notNull = true
+                    result = result.copy(primaryKey = true, notNull = true)
+                }
+                // The action of a foreign key, as in ON DELETE SET DEFAULT, gives the column no default.
+                constraints.accept("set") -> {
+                    constraints.next()
                 }
                 constraints.accept("default") -> {
-                    hasDefault = true
+                    result = result.copy(hasDefault = true)
                 }
                 constraints.accept("generated") -> {
-                    hasDefault = true
+                    result = result.copy(hasDefault = true)
                     // An identity column is never null; a generated (expression) column can be.
                     if (constraints.rest().any { it.lowercase() == "identity" }) {
-                        notNull = true
+                        result = result.copy(notNull = true)
                     }
                 }
                 else -> {
@@ -317,7 +366,7 @@ internal object SqlSchema {
             }
         }
 
-        return SqlColumn(name, type, notNull, primaryKey, hasDefault)
+        return result
     }
 
     /** Returns the type name of [parts] in lower case, without its length, precision, `USING` clause or constraints. */
@@ -328,7 +377,11 @@ internal object SqlSchema {
             .joinToString(" ") { it.lowercase() }
             .replace(" [", "[")
 
-    /** Returns the columns of a `PRIMARY KEY (...)` table constraint, optionally named, or null for any other one. */
+    /**
+     * Returns the columns of a `PRIMARY KEY (...)` table constraint, or null for any other constraint.
+     *
+     * The constraint may have a name, as in `CONSTRAINT order_pk PRIMARY KEY (id)`.
+     */
     private fun primaryKeyOf(parts: List<String>): List<String>? {
         val words = Words(parts)
         if (words.accept("constraint")) {
@@ -343,8 +396,17 @@ internal object SqlSchema {
         return lexer.split(list.substring(1, list.length - 1)).map { lexer.identifier(it.trim()) }
     }
 
-    private fun Columns.markPrimaryKey(name: String) {
-        this[name]?.let { this[name] = it.copy(primaryKey = true, notNull = true) }
+    private fun Columns.markPrimaryKey(names: List<String>) =
+        names.forEach { name -> this[name]?.let { this[name] = it.copy(primaryKey = true, notNull = true) } }
+
+    /**
+     * Makes [names] the primary key, instead of the previous one.
+     *
+     * A table has only one primary key. A new one therefore means that the previous one was dropped.
+     */
+    private fun Columns.replacePrimaryKey(names: List<String>) {
+        replaceAll { _, column -> column.copy(primaryKey = false) }
+        markPrimaryKey(names)
     }
 }
 
@@ -362,12 +424,12 @@ private class Words(
 
     fun rest(): List<String> = tokens.subList(minOf(index, tokens.size), tokens.size)
 
-    /** Passes over [keywords] when they come next: an optional part of a statement. */
+    /** Passes over [keywords], an optional part of a statement, when they come next. */
     fun skip(vararg keywords: String) {
         accept(*keywords)
     }
 
-    /** Consumes [keywords] when the next tokens are exactly these, in order. */
+    /** Passes over [keywords] and returns true when they are exactly the next tokens, or else returns false. */
     fun accept(vararg keywords: String): Boolean {
         val matches =
             keywords.withIndex().all { (offset, keyword) ->

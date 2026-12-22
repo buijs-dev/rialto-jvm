@@ -29,9 +29,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * The limits of one fetch: the whole of it, body included, takes at most [time], and the body has at most [maxBytes].
+ * The limits of one fetch, which protect a build against a server that stalls or never stops sending.
  *
- * A server that stalls, or that never stops sending, would otherwise hang a build or fill its memory.
+ * @property time the longest time the whole fetch may take, including the body
+ * @property maxBytes the largest size of the body
  */
 internal data class FetchLimits(
     val time: Duration = Duration.ofMinutes(2),
@@ -41,9 +42,12 @@ internal data class FetchLimits(
 /**
  * Fetches [url] over HTTP and returns its body.
  *
- * Throws on a failure, on a status other than 200 ([IllegalStateException]), or when the fetch exceeds [limits].
- * Redirects are followed, but never from `https` to `http` (K4.4). This is the default of
+ * Redirects are followed, but never from `https` to `http` (K4.4). This function is the default of
  * [RemoteAccess.fetch][dev.buijs.rialto.core.api.sources.RemoteAccess.fetch].
+ *
+ * @throws IOException when the fetch fails or exceeds [limits]
+ * @throws IllegalStateException when the status is not 200
+ * @throws InterruptedException when the thread is interrupted while it waits
  */
 internal fun httpFetch(
     url: URI,
@@ -79,9 +83,11 @@ internal fun httpFetch(
 }
 
 /**
- * Returns the result, waiting at most [time].
+ * Returns the result of this future, and waits for it at most [time].
  *
- * Throws what the fetch failed with, unwrapped, or an [IOException] when it did not end in time.
+ * @throws Throwable the original exception, not wrapped in an [ExecutionException], when the future failed
+ * @throws IOException when there is no result in time
+ * @throws InterruptedException when the thread is interrupted while it waits
  */
 private fun <T> CompletableFuture<T>.await(time: Duration): T {
     try {
@@ -99,7 +105,7 @@ private fun <T> CompletableFuture<T>.await(time: Duration): T {
     }
 }
 
-/** Collects the body as bytes, of at most [maxBytes]; a larger body fails as soon as it passes the limit. */
+/** Collects the body as bytes. A body larger than [maxBytes] fails as soon as it passes that limit. */
 private class Limited(
     private val maxBytes: Long,
 ) : HttpResponse.BodySubscriber<ByteArray> {

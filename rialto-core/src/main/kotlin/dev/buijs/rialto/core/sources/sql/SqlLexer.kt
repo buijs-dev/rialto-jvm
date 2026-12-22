@@ -18,18 +18,22 @@ internal class SqlUnreadable(
     message: String,
 ) : IllegalArgumentException(message)
 
-/** Cuts SQL of one [dialect] into statements, and those into the parts [SqlSchema] reads. */
+/** Cuts SQL of one [dialect] into statements, and cuts those into the parts that [SqlSchema] reads. */
 internal class SqlLexer(
     private val dialect: SqlDialect,
 ) {
     /**
-     * Splits [sql] into statements on each `;` outside parentheses, comments, texts, quoted names and bodies.
+     * Splits [sql] into trimmed statements, without the blank ones.
      *
-     * Comments are replaced by a space, and the data after a statement that reads it from the script (such as
-     * `COPY ... FROM stdin`) is skipped. The statements are trimmed; blank ones are left out.
+     * **Separator.** A `;` ends a statement, except inside parentheses, brackets, comments, texts, quoted names and
+     * bodies.
      *
-     * @throws UnreadableSql when one of those spans, or a parenthesis, does not end: what follows it cannot be told
-     *   apart from what is in it
+     * **Comments.** Each comment is replaced by a space.
+     *
+     * **Data.** Some statements read data from the script itself, such as `COPY ... FROM stdin`. That data is skipped.
+     *
+     * @throws SqlUnreadable when a parenthesis, bracket, comment, text, quoted name or body does not end, because it is
+     *   then unclear what comes after it
      */
     fun statements(sql: String): List<String> {
         val statements = mutableListOf<String>()
@@ -49,13 +53,13 @@ internal class SqlLexer(
                     index = dataEnd(statements.last(), sql, index + 1)
                 }
                 else -> {
-                    open.parenthesis(sql, index)
+                    open.group(sql, index)
                     current.append(sql[index++])
                 }
             }
         }
 
-        open.firstOrNull()?.let { throw unended("parenthesis", sql, it) }
+        open.firstOrNull()?.let { throw unendedGroup(sql, it) }
         statements += current.toString()
         return statements.map { it.trim() }.filter { it.isNotEmpty() }
     }
@@ -63,8 +67,10 @@ internal class SqlLexer(
     /**
      * Returns the tokens of [text], a part of a statement.
      *
-     * A token is a word (which may contain texts and quoted names), a comma, or a parenthesized group as a whole,
-     * including its parentheses. Whitespace separates tokens and is not one.
+     * Whitespace separates tokens and is left out. There are three kinds of token:
+     * - a comma
+     * - a parenthesized group as a whole, including its parentheses
+     * - a word, which may contain texts, quoted names and brackets, as `ARRAY['a', 'b']` does
      */
     fun tokens(text: String): List<String> {
         val tokens = mutableListOf<String>()
@@ -85,7 +91,7 @@ internal class SqlLexer(
         return tokens.filter { it.isNotBlank() }
     }
 
-    /** Splits [text], a part of a statement, on commas outside parentheses and spans; blank parts are left out. */
+    /** Splits [text], a part of a statement, on commas outside groups and spans. Blank parts are left out. */
     fun split(text: String): List<String> {
         val parts = mutableListOf<String>()
         var start = 0
@@ -96,7 +102,7 @@ internal class SqlLexer(
                 start = index + 1
             }
 
-            index = if (text[index] == '(') groupEnd(text, index) else next(text, index)
+            index = nextWhole(text, index)
         }
 
         parts += text.substring(start)
@@ -104,9 +110,9 @@ internal class SqlLexer(
     }
 
     /**
-     * Returns the name of the table or column that [text] writes, in lower case, without schema and quotes.
+     * Returns the table or column name in [text], in lower case and without schema or quotes.
      *
-     * A quoted name is lower-cased as well, so `"Order"` and `order` are the same name.
+     * A quoted name also becomes lower case, so `"Order"` and `order` are the same name.
      */
     fun identifier(text: String): String {
         var start = 0
@@ -126,8 +132,11 @@ internal class SqlLexer(
     }
 
     /**
-     * Returns where the data of [statement], starting at [start], ends: [start] itself for a statement without data,
-     * and the end of [sql] when the data has no end line.
+     * Returns the position after the data of [statement], or [start] when it has no data.
+     *
+     * When the data has no end line, it runs to the end of [sql].
+     *
+     * @param start the position right after the `;` of [statement]
      */
     private fun dataEnd(
         statement: String,
@@ -142,18 +151,38 @@ internal class SqlLexer(
         return end.range.last + 1
     }
 
-    /** Tracks the parenthesis at [index] of [sql], if any: an opening one is pushed, a closing one pops. */
-    private fun ArrayDeque<Int>.parenthesis(
+    /** Returns whether [text] is exactly one column name, with or without quotes. */
+    fun isName(text: String): Boolean = dialect.name.matches(text)
+
+    /**
+     * Adds an opening parenthesis or bracket at [index] of [sql], and removes the last one when it closes.
+     *
+     * Any other character changes nothing, and neither does a closing character when no group is open.
+     *
+     * @throws SqlUnreadable when the closing character does not match the last opening one, which then does not end
+     */
+    private fun ArrayDeque<Int>.group(
         sql: String,
         index: Int,
     ) {
-        when (sql[index]) {
-            '(' -> addLast(index)
-            ')' -> removeLastOrNull()
+        when (val char = sql[index]) {
+            in GROUPS.keys -> {
+                addLast(index)
+            }
+            in GROUPS.values -> {
+                val start = removeLastOrNull()
+                if (start != null && GROUPS.getValue(sql[start]) != char) {
+                    throw unendedGroup(sql, start)
+                }
+            }
         }
     }
 
-    /** Returns the end of the parenthesized group that opens at [start]; [statements] already checked that it ends. */
+    /**
+     * Returns the position after the group that opens at [start].
+     *
+     * The group always ends, because [statements] already checked that.
+     */
     private fun groupEnd(
         text: String,
         start: Int,
@@ -162,8 +191,8 @@ internal class SqlLexer(
         var index = start
         do {
             when (text[index]) {
-                '(' -> depth++
-                ')' -> depth--
+                in GROUPS.keys -> depth++
+                in GROUPS.values -> depth--
             }
 
             index = next(text, index)
@@ -178,7 +207,7 @@ internal class SqlLexer(
     ): Int {
         var index = start
         while (index < text.length && !endsWord(text[index])) {
-            index = next(text, index)
+            index = nextWhole(text, index)
         }
 
         return index
@@ -186,13 +215,19 @@ internal class SqlLexer(
 
     private fun endsWord(char: Char): Boolean = char.isWhitespace() || char in "(,"
 
-    /** Returns the place after what is at [index]: after a whole span, or else after one character. */
+    /** Returns the position after the whole span at [index], or after one character when no span opens there. */
     private fun next(
         text: String,
         index: Int,
     ): Int = spanAt(text, index)?.end ?: (index + 1)
 
-    /** A span that was found, up to its [end]. */
+    /** Returns the position after the whole group at [index], or the result of [next] when no group opens there. */
+    private fun nextWhole(
+        text: String,
+        index: Int,
+    ): Int = if (text[index] in GROUPS.keys) groupEnd(text, index) else next(text, index)
+
+    /** A span that was found in the text, which ends just before [end]. */
     private class Found(
         val end: Int,
         val comment: Boolean,
@@ -201,7 +236,7 @@ internal class SqlLexer(
     /**
      * Returns the span that opens at [index] of [sql], or null when none does.
      *
-     * @throws UnreadableSql when the span does not end
+     * @throws SqlUnreadable when the span does not end
      */
     private fun spanAt(
         sql: String,
@@ -218,6 +253,11 @@ internal class SqlLexer(
         }
     }
 
+    private fun unendedGroup(
+        sql: String,
+        index: Int,
+    ): SqlUnreadable = unended(if (sql[index] == '(') "parenthesis" else "bracket", sql, index)
+
     private fun unended(
         what: String,
         sql: String,
@@ -225,5 +265,10 @@ internal class SqlLexer(
     ): SqlUnreadable {
         val line = sql.substring(0, index).count { it == '\n' } + 1
         return SqlUnreadable("The $what that opens at line $line does not end")
+    }
+
+    private companion object {
+        /** Each character that opens a group, with the character that closes it. */
+        val GROUPS = mapOf('(' to ')', '[' to ']')
     }
 }

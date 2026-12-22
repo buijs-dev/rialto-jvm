@@ -13,12 +13,18 @@
 package dev.buijs.rialto.cli
 
 /**
- * The parsed arguments of one command: the [flags] it was given, the [values] of its options, and its [operands].
+ * The parsed arguments of one command.
  *
- * An argument that starts with `-` is an option, up to `--`; after it every argument is an operand, so a file named
- * `--odd.yaml` can still be given. An unknown option, an option given twice and an option without its value are wrong
- * usage. A value that starts with `-` is refused too: `--output --offline` is a mistake far more often than a file of
- * that name, which `./--offline` still names.
+ * **Options and operands.** An argument that starts with `-` is an option, except a single `-`. Every argument after
+ * `--` is an operand, so a file named `--odd.yaml` can still be given.
+ *
+ * **Wrong usage.** An unknown option, an option given twice and an option without its value are refused. A value that
+ * starts with `-` is refused too, because `--output --offline` is more often a mistake than a file name. A file with
+ * that name can be given as `./--offline`.
+ *
+ * @property flags the options without a value that were given
+ * @property values the options with a value that were given, each with its value
+ * @property operands the arguments that are not options, in the order they were given
  */
 internal class Options private constructor(
     val flags: Set<String>,
@@ -27,8 +33,10 @@ internal class Options private constructor(
 ) {
     companion object {
         /**
-         * Parses [args], given the [flags] and the options with a value ([valued]) the command knows; null on wrong
-         * usage.
+         * Parses [args], or returns null on wrong usage.
+         *
+         * @param flags the options without a value that the command knows
+         * @param valued the options with a value that the command knows
          */
         fun of(
             args: List<String>,
@@ -57,7 +65,7 @@ internal class Options private constructor(
         private fun isOption(arg: String) = arg.length > 1 && arg.startsWith("-")
     }
 
-    /** What [of] has read so far; each step returns whether the argument was valid. */
+    /** Collects what [of] has read so far. Each function returns whether the argument was valid. */
     private class Reader(
         private val flags: Set<String>,
         private val valued: Set<String>,

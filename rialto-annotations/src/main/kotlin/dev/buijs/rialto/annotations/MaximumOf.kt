@@ -13,7 +13,11 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets `maximumOf` (D3.7): the property is at most the property [value] of the same type. */
+/**
+ * Requires the property to be at most the value of another property (`maximumOf`, D3.7).
+ *
+ * @property value the name of the other property, which belongs to the same type
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
 public annotation class MaximumOf(

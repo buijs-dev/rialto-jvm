@@ -16,12 +16,12 @@ package dev.buijs.rialto.core.api.sources
 import dev.buijs.rialto.core.utilities.JsonPointer
 
 /**
- * The OpenAPI operation that the REST binding (`rest`) of an operation names, taken apart.
+ * The OpenAPI operation that the `rest` binding of an operation names.
  *
- * The binding is `<source>#/paths/<path>/<method>`. Only such a pointer names an operation; one that lands elsewhere
- * in the document, such as the path item `/paths/~1orders` or its `parameters`, does not.
+ * The binding has the form `<source>#/paths/<path>/<method>`. A reference to another place in the document does not
+ * name an operation, such as the path item `/paths/~1orders` or its `parameters`.
  *
- * @property source the API source, by its name under `sources`
+ * @property source the name of the API source under `sources`
  * @property path the path template, such as `/orders/{orderId}`
  * @property method the HTTP method in lower case, such as `get`
  */

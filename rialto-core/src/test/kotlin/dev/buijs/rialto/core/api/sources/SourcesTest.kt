@@ -18,6 +18,7 @@ import dev.buijs.rialto.core.api.diagnostics.Code
 import dev.buijs.rialto.core.api.diagnostics.Diagnostic
 import dev.buijs.rialto.core.api.diagnostics.valueOrFail
 import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.io.api.relocatedPath
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -28,10 +29,10 @@ import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.writeText
 
 /**
- * Local sources (K1.9): OpenAPI and AsyncAPI documents, SQL files and migrations, and references into them.
+ * Tests local sources and the references into them (K1.9).
  *
- * Also the dialect of a `jsonschema` source (K1.14), undeclared successors, and how references and REST bindings are
- * taken apart.
+ * The sources are OpenAPI and AsyncAPI documents, SQL files and migrations. The tests also cover the dialect of a
+ * `jsonschema` source (K1.14), undeclared successors, and how references and REST bindings are parsed.
  */
 class SourcesTest {
     @TempDir
@@ -55,7 +56,11 @@ class SourcesTest {
         return ContractValidator.validate(contract).diagnostics
     }
 
-    /** The sources of the contract as last written, loaded without the checks, so also when it has errors. */
+    /**
+     * Returns the sources of the contract as last written.
+     *
+     * They are loaded without running the checks, so this also works for a contract with errors.
+     */
     private fun load(): Sources {
         val document = LocatedDocument.read(contract)
         return Sources.load(ContractValidator.model(document).valueOrFail(), document)
@@ -90,7 +95,10 @@ class SourcesTest {
 
         // then
         assertThat(broken.code).isEqualTo(Code.SOURCE_UNREADABLE)
-        assertThat(broken.message).startsWith("Source 'api' cannot be read: ")
+        assertThat(broken.message).isEqualTo(
+            "Source 'api' cannot be read: Unexpected character ('n' (code 110)): " +
+                "was expecting double-quote to start property name at line 1, column 3",
+        )
     }
 
     @Test
@@ -210,6 +218,38 @@ class SourcesTest {
 
         // then
         assertThat(ordered).containsExactly("V001__d.sql", "V01__c.sql", "V1__a.sql", "V1__b.sql")
+    }
+
+    @Test
+    fun `migrations of one version in several directories have one order on every platform`() {
+        // given: a backslash, as in a path on Windows, comes after a capital, and a slash before it
+        listOf("aB/V1__x.sql", "a/V1__x.sql", "a/x.sql", "aB/x.sql").forEach { file("db/$it", "") }
+
+        // when
+        val ordered = sqlMigrations(work, "db/**/*.sql").map { work.relativize(it).joinToString("/") }
+
+        // then
+        assertThat(ordered).containsExactly("db/a/V1__x.sql", "db/aB/V1__x.sql", "db/a/x.sql", "db/aB/x.sql")
+    }
+
+    @Test
+    fun `a path over migrations finds the same files in the same order from every directory`() {
+        // given
+        listOf("a/V1__x.sql", "V01__z.sql", "V1__a.sql", "a/b.sql", "z.sql", "a/c/y.sql").forEach { file("db/$it", "") }
+        val directories = listOf("db", "db/a", "db/a/c", "other/deeper").map { work.resolve(it) }
+        val patterns = listOf("db/**/*.sql", "db/*.sql", "db/a/**", "d*/*.sql", "**/*.sql", "$work/db/**/*.sql")
+
+        patterns.map { it.replace('\\', '/') }.forEach { pattern ->
+            // when
+            val found = sqlMigrations(work, pattern)
+
+            // then
+            assertThat(found).isNotEmpty()
+            directories.forEach { directory ->
+                val relocated = relocatedPath(pattern, work, directory)
+                assertThat(sqlMigrations(directory, relocated)).describedAs(relocated).isEqualTo(found)
+            }
+        }
     }
 
     @Test

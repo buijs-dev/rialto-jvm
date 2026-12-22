@@ -16,12 +16,20 @@ package dev.buijs.rialto.core.api.model
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
- * Returns the properties of the type or shape [name] as validation resolves them.
+ * Returns the properties of the type or shape [name], as the checks of the validator see them.
  *
- * An entity or value object has its own properties. A projection has, for each path, the property the path ends at,
- * nullable when any property on the path is. A shape has those of the type it shapes, and a union the identity
- * properties its entity variants share. An enum has none, and neither has a union of value objects: that is known,
- * so the result is an empty map. The result is null when it cannot be told: for an unknown name, or for sources that
- * go round in a circle. A generator, or the export from code (C8.1), uses this to see a type as the checks see it.
+ * Where the properties come from depends on the kind of [name]:
+ *
+ * - An entity or a value object has the properties it declares.
+ * - A projection has the property at the end of each of its paths. That property is nullable when any property on the
+ *   path is nullable.
+ * - A shape has all properties of its source type.
+ * - A union has the identity properties that all its entity variants share.
+ * - An enum has no properties, and neither does a union of value objects. The result is then an empty map.
+ *
+ * Returns null when the properties cannot be determined. That happens when [name] is unknown, or when sources refer to
+ * each other in a circle.
+ *
+ * Generators and the export from code use this function to see a type as the checks see it (C8.1).
  */
 public fun Contract.propertiesOf(name: String): Map<String, Property>? = ContractTypes(this).propertiesOf(name)

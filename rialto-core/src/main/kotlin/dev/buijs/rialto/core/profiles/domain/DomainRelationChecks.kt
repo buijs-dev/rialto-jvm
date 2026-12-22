@@ -27,14 +27,15 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks the rules of `relation`.
  *
- * It reports:
- * - a relation on a property whose type, or element type, is not an entity or a union of entities; `reference` is
- *   also allowed on a value object that is the identity type of exactly one entity, but not on a collection of it
- *   (D3.9, `RIALTO-P049`);
- * - an owned relation on a property of a value object, which owns nothing (D2.4, `RIALTO-P048`).
+ * **Type.** A relation is only allowed on a property whose type, or element type, is an entity or a union of entities.
+ * A `reference` is also allowed on a value object that is the identity type of exactly one entity. It is not allowed on
+ * a collection of such value objects (D3.9, `RIALTO-P049`).
  *
- * The remaining owned relations go to [DomainOwnershipChecks], which checks one owner type per entity, no cycle and no owned
- * aggregate root.
+ * **Value objects.** A property of a value object cannot be `owned`, because a value object owns nothing (D2.4,
+ * `RIALTO-P048`).
+ *
+ * **Ownership.** The owned relations that pass these rules go to [DomainOwnershipChecks], which checks how they fit
+ * together.
  */
 internal class DomainRelationChecks(
     private val context: CheckContext,
@@ -42,7 +43,14 @@ internal class DomainRelationChecks(
     private val contract: Contract = context.contract
     private val types = ContractTypes(contract)
 
-    /** A property with a relation: the type [owner] declares [property] as [declaration], with [relation]. */
+    /**
+     * A property with a relation.
+     *
+     * @property owner the type that declares the property
+     * @property property the name of the property
+     * @property declaration the declaration of the property
+     * @property relation the relation that the property declares
+     */
     private class Related(
         val owner: String,
         val property: String,
@@ -67,9 +75,9 @@ internal class DomainRelationChecks(
         }
 
     /**
-     * Returns what [related] owns, or null for a reference or a relation that breaks a rule.
+     * Returns the entities that [related] owns, and reports a relation that breaks a rule.
      *
-     * A broken rule is reported here.
+     * @return the owned property, or null for a reference or a relation that breaks a rule
      */
     private fun owned(related: Related): DomainOwned? {
         val expression = related.declaration.typeExpression
@@ -92,7 +100,7 @@ internal class DomainRelationChecks(
         return DomainOwned(related.owner, related.property, entities!!)
     }
 
-    /** Reports that [related] is not an entity, a union of entities or, for a reference, an identity type (D3.9). */
+    /** Reports that the type of [related] does not allow its relation (D3.9). */
     private fun relationType(related: Related) {
         val identity =
             if (related.relation == PropertyRelation.REFERENCE) ", or the identity type of exactly one entity" else ""
@@ -120,9 +128,11 @@ internal class DomainRelationChecks(
     }
 
     /**
-     * Returns the entities a property of [type] relates to: the entity, or each variant of a union of entities.
+     * Returns the entities that a property of [type] relates to, or null when [type] allows no relation to an entity.
      *
-     * [type] is the type of one value, so the element of a collection. The result is null for any other type.
+     * That is the entity itself, or every variant of a union of entities.
+     *
+     * @param type the type of one value, so for a collection the type of its elements
      */
     private fun entities(type: TypeExpression): List<String>? =
         when (val declaration = types.declarationOf(type)) {
@@ -143,7 +153,11 @@ internal class DomainRelationChecks(
             .toList()
             .takeIf { variants -> variants.all { contract.types[it] is TypeDecl.Entity } }
 
-    /** Whether [type] is a value that is the type of the single identity property of exactly one entity. */
+    /**
+     * Checks whether [type] is a value object that identifies exactly one entity.
+     *
+     * It identifies an entity when that entity has a single identity property, and the property has this type.
+     */
     private fun identityType(type: TypeExpression): Boolean {
         val name = (type as? TypeExpression.Named)?.name
         val entities =

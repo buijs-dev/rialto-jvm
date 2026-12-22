@@ -14,10 +14,12 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Sets the discriminator value of a union variant, its key under `variants`.
+ * Sets the discriminator value of a union variant, which is its key under `variants` in the contract.
  *
- * Without it the value is the class name with a lower-case first letter, such as `cardPayment` for `CardPayment`. A
- * variant without [Entity] or [ValueObject] is exported as a value object.
+ * Without this annotation, the value is the class name with a lower-case first letter. For example: `CardPayment` has
+ * the value `cardPayment`.
+ *
+ * A variant without [Entity] or [ValueObject] is exported as a value object.
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)

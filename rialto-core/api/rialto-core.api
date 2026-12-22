@@ -196,6 +196,7 @@ public final class dev/buijs/rialto/core/api/diagnostics/Location {
 	public final fun copy (Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)Ldev/buijs/rialto/core/api/diagnostics/Location;
 	public static synthetic fun copy$default (Ldev/buijs/rialto/core/api/diagnostics/Location;Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/api/diagnostics/Location;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun fileFrom (Ljava/nio/file/Path;)Ljava/lang/String;
 	public final fun getColumn ()Ljava/lang/Integer;
 	public final fun getFile ()Ljava/nio/file/Path;
 	public final fun getLine ()Ljava/lang/Integer;
@@ -261,21 +262,6 @@ public final class dev/buijs/rialto/core/api/document/LocatedDocument$Companion 
 	public final fun read (Ljava/nio/file/Path;)Ldev/buijs/rialto/core/api/document/LocatedDocument;
 }
 
-public final class dev/buijs/rialto/core/api/document/Position {
-	public fun <init> (Ljava/nio/file/Path;II)V
-	public final fun component1 ()Ljava/nio/file/Path;
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (Ljava/nio/file/Path;II)Ldev/buijs/rialto/core/api/document/Position;
-	public static synthetic fun copy$default (Ldev/buijs/rialto/core/api/document/Position;Ljava/nio/file/Path;IIILjava/lang/Object;)Ldev/buijs/rialto/core/api/document/Position;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getColumn ()I
-	public final fun getFile ()Ljava/nio/file/Path;
-	public final fun getLine ()I
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/buijs/rialto/core/api/index/TypeIndex {
 	public static final field Companion Ldev/buijs/rialto/core/api/index/TypeIndex$Companion;
 	public fun <init> (Ljava/util/Map;Ljava/util/Map;)V
@@ -326,13 +312,10 @@ public final class dev/buijs/rialto/core/api/index/TypeIndex$IndexedClass {
 
 public final class dev/buijs/rialto/core/api/lock/RialtoLock {
 	public static final field Companion Ldev/buijs/rialto/core/api/lock/RialtoLock$Companion;
-	public fun <init> (Ljava/nio/file/Path;Ljava/lang/String;Ljava/time/Duration;)V
-	public synthetic fun <init> (Ljava/nio/file/Path;Ljava/lang/String;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getContract ()Ljava/lang/String;
 	public final fun getFile ()Ljava/nio/file/Path;
 	public final fun read ()Ldev/buijs/rialto/core/api/lock/RialtoLock$Content;
 	public final fun replace (Ldev/buijs/rialto/core/api/lock/RialtoLock$Content;)V
-	public final fun update (Lkotlin/jvm/functions/Function1;)Ldev/buijs/rialto/core/api/lock/RialtoLock$Content;
 }
 
 public final class dev/buijs/rialto/core/api/lock/RialtoLock$Companion {
@@ -1978,10 +1961,10 @@ public final class dev/buijs/rialto/core/api/model/TypeExpression$Scalar : dev/b
 	public static final field INT64 Ljava/lang/String;
 	public static final field JSON Ljava/lang/String;
 	public static final field LOCAL_DATE_TIME Ljava/lang/String;
+	public static final field LOCAL_TIME Ljava/lang/String;
 	public static final field OFFSET_DATE_TIME Ljava/lang/String;
 	public static final field PERIOD Ljava/lang/String;
 	public static final field STRING Ljava/lang/String;
-	public static final field TIME Ljava/lang/String;
 	public static final field UUID Ljava/lang/String;
 	public static final field ZONED_DATE_TIME Ljava/lang/String;
 	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;)V
@@ -2365,41 +2348,6 @@ public final class dev/buijs/rialto/core/api/sources/Sources {
 public final class dev/buijs/rialto/core/api/sources/Sources$Companion {
 	public final fun load (Ldev/buijs/rialto/core/api/model/Contract;Ldev/buijs/rialto/core/api/document/LocatedDocument;Ldev/buijs/rialto/core/api/sources/RemoteMode;Ldev/buijs/rialto/core/api/sources/RemoteAccess;)Ldev/buijs/rialto/core/api/sources/Sources;
 	public static synthetic fun load$default (Ldev/buijs/rialto/core/api/sources/Sources$Companion;Ldev/buijs/rialto/core/api/model/Contract;Ldev/buijs/rialto/core/api/document/LocatedDocument;Ldev/buijs/rialto/core/api/sources/RemoteMode;Ldev/buijs/rialto/core/api/sources/RemoteAccess;ILjava/lang/Object;)Ldev/buijs/rialto/core/api/sources/Sources;
-}
-
-public abstract class dev/buijs/rialto/core/api/sources/Sources$Resolution {
-}
-
-public final class dev/buijs/rialto/core/api/sources/Sources$Resolution$Missing : dev/buijs/rialto/core/api/sources/Sources$Resolution {
-	public fun <init> (Ldev/buijs/rialto/core/api/sources/SourceContent;)V
-	public final fun component1 ()Ldev/buijs/rialto/core/api/sources/SourceContent;
-	public final fun copy (Ldev/buijs/rialto/core/api/sources/SourceContent;)Ldev/buijs/rialto/core/api/sources/Sources$Resolution$Missing;
-	public static synthetic fun copy$default (Ldev/buijs/rialto/core/api/sources/Sources$Resolution$Missing;Ldev/buijs/rialto/core/api/sources/SourceContent;ILjava/lang/Object;)Ldev/buijs/rialto/core/api/sources/Sources$Resolution$Missing;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getSource ()Ldev/buijs/rialto/core/api/sources/SourceContent;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/buijs/rialto/core/api/sources/Sources$Resolution$Resolved : dev/buijs/rialto/core/api/sources/Sources$Resolution {
-	public static final field INSTANCE Ldev/buijs/rialto/core/api/sources/Sources$Resolution$Resolved;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/buijs/rialto/core/api/sources/Sources$Resolution$UnknownSource : dev/buijs/rialto/core/api/sources/Sources$Resolution {
-	public static final field INSTANCE Ldev/buijs/rialto/core/api/sources/Sources$Resolution$UnknownSource;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/buijs/rialto/core/api/sources/Sources$Resolution$Unloaded : dev/buijs/rialto/core/api/sources/Sources$Resolution {
-	public static final field INSTANCE Ldev/buijs/rialto/core/api/sources/Sources$Resolution$Unloaded;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/buijs/rialto/core/api/sources/SqlColumn {

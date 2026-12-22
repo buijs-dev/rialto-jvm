@@ -36,10 +36,10 @@ public data class TransitionRule(
     val to: String,
 
     /**
-     * Per property, the value the transition writes along with its [to] member (L5.7).
+     * Per property, the value that the transition writes together with the new state [to] (L5.7).
      *
-     * A value is `now`, `actor`, or `null` to clear the property. The map is written with its `null` entries, which
-     * an empty-value filter would otherwise drop.
+     * The value is `now`, `actor`, or `null` to clear the property. Entries with `null` are written too, although the
+     * YAML mapper normally leaves out empty values.
      */
     @get:JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
     val sets: Map<String, String?> = emptyMap(),
@@ -49,10 +49,10 @@ public data class TransitionRule(
 )
 
 /**
- * The `transition` an operation performs (L5).
+ * The `transition` that an operation performs (L5).
  *
- * Either one [rule], written `<Type>.<rule>`, or a choice of rule by value (L5.6), written `{select, rules}`: the
- * value at the JSON Pointer [select] in the request body picks the rule from [rules].
+ * The contract writes one [rule] as `<Type>.<rule>`, or a choice of rule as `{select, rules}` (L5.6). For a choice, the
+ * JSON Pointer [select] points to a value in the request body. That value picks the rule from [rules].
  */
 public data class TransitionRef(
     val rule: String? = null,
@@ -64,7 +64,7 @@ public data class TransitionRef(
     val performed: List<String>
         get() = listOfNotNull(rule) + rules.values.distinct()
 
-    /** The entity of the first rule it performs, or null when it performs none. */
+    /** The entity of the first rule in [performed], or null when the operation performs no rule. */
     @get:JsonIgnore
     val entity: String?
         get() = performed.firstOrNull()?.substringBefore('.')
@@ -92,13 +92,17 @@ public data class TransitionRef(
 }
 
 /**
- * A named type under `types`, the domain model of the contract.
+ * A named type of the domain model, declared under `types`.
  *
- * The subclass follows the type's `kind`. Every other section refers to these types by name: operations take and
- * return them, storage maps them onto tables, views show them.
+ * The `kind` of the type determines the subclass. Every other section refers to these types by name. For example,
+ * operations take and return them, storage maps them onto tables, and views show them.
  */
 public sealed class TypeDecl {
-    /** A concept with an [identity] that lives over time, such as an order; its state may follow [transitions]. */
+    /**
+     * A concept with an [identity] that lives over time, such as an order.
+     *
+     * The state of an entity can follow [transitions].
+     */
     public data class Entity(
         val identity: List<String>,
         val aggregateRoot: Boolean = false,
@@ -108,7 +112,12 @@ public sealed class TypeDecl {
         val description: String? = null,
     ) : TypeDecl()
 
-    /** A value without identity, equal by its content, such as an address; [wraps] makes it a typed scalar. */
+    /**
+     * A value without identity, such as an address.
+     *
+     * Two values are equal when their content is equal. With [wraps], the value is a scalar with a type name of its
+     * own.
+     */
     public data class Value(
         val wraps: String? = null,
         val invariant: String? = null,
@@ -116,14 +125,22 @@ public sealed class TypeDecl {
         val description: String? = null,
     ) : TypeDecl()
 
-    /** A fixed set of [members]; an [extensible] enum accepts members it does not know yet. */
+    /**
+     * A fixed set of [members].
+     *
+     * An [extensible] enum also accepts members that it does not know yet.
+     */
     public data class Enum(
         val members: List<String>,
         val extensible: Boolean = false,
         val description: String? = null,
     ) : TypeDecl()
 
-    /** One of several types, told apart by the value of [discriminator]; [variants] maps each value to its type. */
+    /**
+     * One of several types, told apart by the value of [discriminator].
+     *
+     * [variants] holds the type that belongs to each value.
+     */
     public data class Union(
         val discriminator: String,
         val variants: Map<String, String>,
@@ -131,13 +148,14 @@ public sealed class TypeDecl {
     ) : TypeDecl()
 
     /**
-     * A read-only selection of properties of the type [source], possibly from nested types, such as a summary row of
-     * an order.
+     * A read-only selection of properties of the type [source], such as a summary row of an order.
      *
-     * @property paths per projection property, the path of its source property: `{id: id, city: destination.city}`;
-     *   the list form `[id, state]` names each property after its source
-     * @property listed whether the properties are written as a list; when not given, true when every property is
-     *   named after its source
+     * The properties can also come from nested types.
+     *
+     * @property paths per property of the projection, the path of its source property, such as
+     *   `{id: id, city: destination.city}`. The list form `[id, state]` names each property after its source.
+     * @property listed whether the contract writes the properties as a list. The default is true when every property is
+     *   named after its source.
      */
     public data class Projection(
         val source: String,
@@ -150,7 +168,7 @@ public sealed class TypeDecl {
         @get:JsonIgnore
         val listed: Boolean = paths.all { (name, path) -> name == path },
     ) : TypeDecl() {
-        /** As written: a list or a map. */
+        /** The properties as the contract writes them, which is a list or a map. */
         @get:JsonProperty(ContractKeys.PROPERTIES)
         val properties: Any
             get() = if (listed) paths.keys.toList() else paths
@@ -179,10 +197,12 @@ public sealed class TypeDecl {
 
     public companion object {
         /**
-         * Reads a type from its node.
+         * Reads a type from its node, where the `kind` chooses the subclass.
          *
-         * The `kind` chooses the subclass and the other keys are its fields; an unknown `kind` throws
-         * [IllegalArgumentException].
+         * The other keys are the fields of that subclass.
+         *
+         * @throws IllegalArgumentException when the `kind` is unknown
+         * @throws tools.jackson.core.JacksonException when the other keys do not fit the subclass
          */
         @JvmStatic
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -227,10 +247,10 @@ public sealed class TypeDecl {
             }
 
     /**
-     * The properties this type declares itself.
+     * The properties that this type declares itself.
      *
-     * Only an entity or a value declares properties; the other kinds return none. A projection names properties of
-     * its source, and a union only has those of its variants.
+     * Only an entity or a value object declares properties, so the result is empty for the other kinds. A projection
+     * names properties of its source, and a union only has those of its variants.
      */
     @get:JsonIgnore
     public val declared: Map<String, Property>

@@ -29,16 +29,21 @@ import java.net.URI
 import java.nio.file.Path
 
 /**
- * One run over the remote sources of a contract: reads the lock at the start and writes it in [finish].
+ * One run over the remote sources of a contract, from reading the lock to writing it.
  *
- * The caller calls [resolve] for each remote source and [finish] once at the end, so the lock is written at most once
- * per run, and only when the run had no errors: a failed run never pins a half-checked state. A URL that several
- * sources share is resolved once, so they read one document and the lock pins one hash for it.
+ * **Order of calls.** The caller calls [resolve] for each remote source, and [finish] once at the end. The lock is
+ * written at most once per run, and only when the run had no errors. A failed run therefore never pins a state that was
+ * only partly checked.
  *
- * A session belongs to the step that creates it ([RemoteSources.pin] or [Sources.open]) and reports into that step's
- * collector, [diagnostics], so its findings stand between the others in the order of the sources. By default
- * [finish] treats any error in that collector as a failed run, not only those of the remote sources; a caller that
- * knows better passes `failed` itself, as a validation does after its checks.
+ * **Shared URLs.** A URL that several sources share is resolved once. Those sources read the same document, and the
+ * lock pins one hash for it.
+ *
+ * **Findings.** A session belongs to the step that creates it, which is [RemoteSources.pin] or
+ * [Sources.open][dev.buijs.rialto.core.api.sources.Sources.Companion.open]. It reports into the [diagnostics] of that
+ * step, so its findings appear in the order of the sources.
+ *
+ * **Failed runs.** By default, [finish] treats any error in [diagnostics] as a failed run, even when it is not about a
+ * remote source. A caller can also pass `failed` itself, as a validation does after its checks.
  */
 internal class RemoteSession(
     private val contractFile: Path,
@@ -50,26 +55,28 @@ internal class RemoteSession(
     private val lockFile = rialtoLock.file
     private val lockName = lockFile.fileName.toString()
 
-    /** The lock as this run read it at the start. */
+    /** The lock as it was at the start of this run. */
     private val lock: LockState = readLock()
 
-    /** The hash this run pins for each remote source it resolved, by URL: the next content of the lock. */
+    /** The hash this run pins for each URL it resolved. This becomes the next content of the lock. */
     private val accepted = linkedMapOf<String, String>()
 
-    /** The remote sources an unreadable lock leaves unpinned. */
+    /** The URLs that stay unpinned because the lock cannot be read. */
     private val unpinned = linkedSetOf<String>()
 
-    /** Whether the unreadable lock was reported already; it is reported once per run. */
+    /** Whether the unreadable lock was already reported, which happens once per run. */
     private var reported = false
 
-    /** What this run resolved each URL to, so a second source with that URL is neither fetched nor reported again. */
+    /** The result for each URL so far. A second source with the same URL is not fetched or reported again. */
     private val resolved = mutableMapOf<String, Path?>()
 
     /**
-     * Returns the cached copy of [url], fetching it when needed, or null when it cannot be had.
+     * Returns the cached copy of [url], or null when the document is not available.
      *
-     * The first failure for a URL is reported at [location]; a later call with the same URL returns the same result
-     * and reports nothing. Under an unreadable lock nothing is reported here: [checkLock] names the URL later.
+     * The document is fetched when needed and when the mode allows it. A failure is reported at [location]. A later
+     * call with the same URL returns the same result and reports nothing.
+     *
+     * When the lock cannot be read, the result is null and nothing is reported here. [checkLock] reports the URL later.
      */
     fun resolve(
         url: String,
@@ -84,11 +91,17 @@ internal class RemoteSession(
     /**
      * Writes the lock unless the run [failed], and returns the sources whose pinned hash changed.
      *
-     * The new lock holds exactly the sources this run resolved, so it is also written when an entry is only dropped,
-     * but never in a mode that does not write it. A failed run returns no changes. An unreadable lock is reported
-     * (`RIALTO-K010`, via [checkLock]) instead. A conflict with another run, or a write that fails while a hash is new
-     * or changed, is reported as `RIALTO-K010` and returns no changes; a write that only drops entries may fail
-     * silently, as the next run drops them again.
+     * **Content.** The new lock holds exactly the sources that this run resolved. It is therefore also written when the
+     * contract only dropped a source. A mode that does not write the lock leaves it as it is.
+     *
+     * **No changes returned.** The result is empty when the run failed, or when the lock could not be read or written
+     * as described below.
+     *
+     * **Unreadable lock.** [checkLock] reports it (`RIALTO-K010`).
+     *
+     * **Conflicts and write errors.** A conflict with another run is reported as `RIALTO-K010`. So is a failed write of
+     * a new or changed hash. A failed write that would only drop sources is not reported, because the next run drops
+     * them again.
      */
     fun finish(failed: Boolean = diagnostics.hasErrors): List<RemoteChange> {
         val pins =
@@ -118,10 +131,13 @@ internal class RemoteSession(
     }
 
     /**
-     * Reports a lock that cannot be read (`RIALTO-K010`), once per run, naming the sources it leaves unpinned.
+     * Reports a lock that cannot be read, with the sources that stay unpinned (`RIALTO-K010`).
      *
-     * The caller calls it right after the sources are resolved, so the finding stands before those of the checks that
-     * find those sources missing. It always returns no changes, so [finish] can return its result.
+     * It is reported once per run. [Sources.open][dev.buijs.rialto.core.api.sources.Sources.Companion.open] calls this
+     * function right after it resolves the sources. The finding then comes before those of the checks that miss these
+     * sources.
+     *
+     * @return always an empty list, so that [finish] can return it as its result
      */
     fun checkLock(): List<RemoteChange> {
         if (lock is LockState.Unreadable && !reported) {
@@ -158,17 +174,22 @@ internal class RemoteSession(
         return fromCache(source) ?: download(source)
     }
 
-    /** Returns the cached copy of a pinned [source] when this mode reads the cache and the copy is intact. */
+    /**
+     * Returns the cached copy of [source], or null when it cannot be used.
+     *
+     * It is only used when [source] is pinned, this mode reads the cache, and the copy is intact.
+     */
     private fun fromCache(source: Remote): Path? {
         val pin = source.pin?.takeIf { mode.readsCache } ?: return null
         return RialtoCache.cached(pin, source.name)?.also { accepted[source.url] = pin }
     }
 
     /**
-     * Fetches [source], checks it against its pin and stores it in the cache; returns the cached file, or null.
+     * Fetches [source], checks it against its pin and stores it in the cache.
      *
-     * A mode that does not fetch rejects it (`RIALTO-S003`); a hash other than the pin is `RIALTO-S004` only in a mode
-     * that enforces pins, and a cache that cannot be written is `RIALTO-S003`.
+     * Returns the cached file, or null after reporting one of these findings:
+     * - `RIALTO-S003` when this mode does not fetch, the fetch fails, or the cache cannot be written
+     * - `RIALTO-S004` when the hash differs from the pin, in a mode that enforces pins
      */
     private fun download(source: Remote): Path? {
         if (!mode.fetches) {
@@ -177,7 +198,8 @@ internal class RemoteSession(
 
         val body = fetchBody(source) ?: return null
         val hash = sha256(body)
-        if (mode.enforcesPins && source.pin != null && hash != source.pin) {
+        val pin = source.pin?.takeIf { mode.enforcesPins }
+        if (pin != null && hash != pin) {
             return rejectChanged(source)
         }
 
@@ -194,7 +216,7 @@ internal class RemoteSession(
         }
     }
 
-    /** Returns the body of [source], or null when it cannot be fetched (`RIALTO-S003`). */
+    /** Returns the body of [source], or null after reporting that it cannot be fetched (`RIALTO-S003`). */
     private fun fetchBody(source: Remote): ByteArray? =
         try {
             access.fetch(URI.create(source.url))
@@ -246,17 +268,25 @@ internal class RemoteSession(
 
     // ---- finish: the steps -----------------------------------------------------------------------------------
 
-    /** Returns the sources this run pins to another hash than [pins], the lock as this run read it. */
+    /**
+     * Returns the sources that are new in this run or that have another hash than in [pins].
+     *
+     * @param pins the content of the lock at the start of this run
+     */
     private fun changesSince(pins: Map<String, String>): List<RemoteChange> =
         accepted
             .filter { (url, hash) -> pins[url] != hash }
             .map { (url, hash) -> RemoteChange(url, pins[url], hash) }
 
     /**
-     * Writes the changes of this run, from [base] to [next], onto the lock as it is now.
+     * Applies the changes of this run to the lock as it is now, and writes it.
      *
-     * [base] is the lock as this run read it; another run may have written the lock since. Nothing is written on a
-     * conflict, and an [IOException] while reading or writing the lock becomes [WriteResult.Failed].
+     * Another run may have written the lock since this run read it. It is a conflict when this run pins a new hash for
+     * a source that the other run changed in another way. Nothing is then written.
+     *
+     * @param base the sources in the lock at the start of this run
+     * @param next the sources that this run pins
+     * @return the outcome, where an [IOException] on reading or writing the lock becomes [WriteResult.Failed]
      */
     private fun writeLock(
         base: Map<String, String>,
@@ -285,17 +315,17 @@ internal class RemoteSession(
         changes: List<RemoteChange>,
     ): List<RemoteChange> {
         val hint =
-            if (error is FileLocks.Timeout) {
-                "Wait for the other run to finish, or stop it, then run again"
-            } else {
-                repairLock(lockName)
+            when (error) {
+                is FileLocks.Timeout -> "Wait for the other run to finish, or stop it, then run again"
+                is RialtoLock.NewerVersion -> "Run a version of Rialto that is at least the one that wrote $lockName"
+                else -> repairLock(lockName)
             }
 
         lockError("Cannot write the lock $lockFile: ${osMessage(error)}", changes.map { it.url }, hint)
         return emptyList()
     }
 
-    /** Reports `RIALTO-K010` on the contract (K4.5), naming the lock and the sources it leaves unpinned. */
+    /** Reports `RIALTO-K010` at the contract file, with the sources that stay [unpinned] (K4.5). */
     private fun lockError(
         message: String,
         unpinned: Collection<String>,
@@ -312,7 +342,7 @@ internal class RemoteSession(
             LockState.Unreadable(e.reason)
         }
 
-    /** The lock as a run read it; an unreadable lock is kept apart, never taken as an empty one. */
+    /** The lock as a run read it. An unreadable lock is a separate case and is never treated as an empty one. */
     private sealed interface LockState {
         data class Readable(
             val pins: Map<String, String>,
@@ -323,7 +353,13 @@ internal class RemoteSession(
         ) : LockState
     }
 
-    /** One remote source in a run: its [url], its [pin] in the lock (if any), its [name] in the cache, [location]. */
+    /**
+     * One remote source in a run.
+     *
+     * @property pin the hash in the lock, or null when the source is not pinned
+     * @property name the file name in the cache
+     * @property location the place in the contract where findings about this source are reported
+     */
     private data class Remote(
         val url: String,
         val pin: String?,

@@ -14,9 +14,11 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Sets `minItems`, `maxItems` and `uniqueItems` of a collection property (D3.8).
+ * Limits the elements of a collection property (D3.8).
  *
- * A bound of `-1` is no bound; [uniqueItems] makes a list reject two equal elements.
+ * @property minItems the lowest number of elements, or `-1` for no limit
+ * @property maxItems the highest number of elements, or `-1` for no limit
+ * @property uniqueItems whether a list with two equal elements is rejected
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)

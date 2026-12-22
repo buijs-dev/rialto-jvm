@@ -17,7 +17,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The references of views and navigation. */
+/** Tests the references of views and navigation. */
 class ReferencesPresentationTest {
     @TempDir
     lateinit var work: Path

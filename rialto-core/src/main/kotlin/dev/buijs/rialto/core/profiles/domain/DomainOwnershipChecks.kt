@@ -19,7 +19,13 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
-/** An owned property: the [owner] type, the [property] itself and the [entities] it owns. */
+/**
+ * A property that owns entities.
+ *
+ * @property owner the type that declares the property
+ * @property property the name of the property
+ * @property entities the entities that the property owns
+ */
 internal data class DomainOwned(
     val owner: String,
     val property: String,
@@ -30,7 +36,7 @@ internal data class DomainOwned(
 }
 
 /**
- * Checks the rules of ownership over the [owned] properties of a contract (D3.4, `RIALTO-P048`).
+ * Checks the ownership rules for all [owned] properties of a contract (D3.4, `RIALTO-P048`).
  *
  * Each entity has one owner type, ownership forms no cycle, and no aggregate root is owned.
  */
@@ -38,7 +44,7 @@ internal class DomainOwnershipChecks(
     private val context: CheckContext,
     private val owned: List<DomainOwned>,
 ) {
-    /** The entities each owner type owns, by owner type. */
+    /** The entities that each type owns, by the name of the owner. */
     private val edges =
         owned.groupBy({ it.owner }, { it.entities }).mapValues { (_, lists) -> lists.flatten().toSet() }
 
@@ -51,7 +57,7 @@ internal class DomainOwnershipChecks(
     /**
      * Checks that each entity is owned through properties of one type only.
      *
-     * A violation is reported once per entity, at the first property of the second owner type.
+     * Each entity is reported at most once, at the first property of its second owner type.
      */
     private fun owners() {
         owned
@@ -74,7 +80,7 @@ internal class DomainOwnershipChecks(
     /**
      * Checks that ownership forms no cycle.
      *
-     * An owned entity must not own its owner, directly or through others; an entity that owns itself is a cycle too.
+     * An entity must not own its owner, directly or through other entities. An entity that owns itself is also a cycle.
      */
     private fun cycles() {
         owned.forEach { property ->
@@ -91,7 +97,11 @@ internal class DomainOwnershipChecks(
         }
     }
 
-    /** Whether ownership leads from the type [from] to [target], directly or through others; true when equal. */
+    /**
+     * Checks whether [from] owns [target], directly or through other entities.
+     *
+     * The result is also true when both are the same type.
+     */
     private fun reaches(
         from: String,
         target: String,

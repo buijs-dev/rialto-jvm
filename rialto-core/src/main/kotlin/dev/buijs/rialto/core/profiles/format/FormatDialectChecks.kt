@@ -23,10 +23,10 @@ import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
- * Checks that each `jsonschema` source uses a dialect a tool reads (K1.14, `RIALTO-S008`).
+ * Checks that each `jsonschema` source uses a dialect that a tool supports (K1.14, `RIALTO-S008`).
  *
- * Its root `$schema` must name draft-07, 2019-09 or 2020-12, or be absent (read as 2020-12). Only loaded sources are
- * checked; a source that could not be loaded was reported already.
+ * The `$schema` at the root must name draft-07, 2019-09 or 2020-12. Without `$schema` the dialect is 2020-12. A source
+ * that could not be loaded is skipped, because loading already reported it.
  */
 internal object FormatDialectChecks {
     fun run(context: CheckContext) {

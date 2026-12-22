@@ -18,6 +18,8 @@ import dev.buijs.rialto.core.api.model.TypeExpression.MapOf
 import dev.buijs.rialto.core.api.model.TypeExpression.Named
 import dev.buijs.rialto.core.api.model.TypeExpression.Scalar
 import dev.buijs.rialto.core.api.model.TypeExpression.SetOf
+import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -32,6 +34,21 @@ class TypeExpressionTest {
         assertThat(TypeExpression.parse("decimal(38,38)")).isEqualTo(Scalar("decimal", 38, 38))
         assertThat(TypeExpression.parse("decimal(5,0)")).isEqualTo(Scalar("decimal", 5, 0))
         assertThat(TypeExpression.parse("Shipment")).isEqualTo(Named("Shipment"))
+    }
+
+    @Test
+    fun `the scalars are those of the JSON Schema, and binary, which no wrapper holds`() {
+        // given: the names in the pattern of the scalar that `wraps` takes
+        val schema = ContractSchema::class.java.getResource("contract-1.0.0.schema.json")!!.readText()
+        val pattern =
+            ContractMapper.json
+                .readTree(schema)
+                .at($$"/$defs/scalar/pattern")
+                .asString()
+        val names = Regex("[a-z][A-Za-z0-9]+").findAll(pattern).map { it.value }.toSet()
+
+        // expect
+        assertThat(TypeExpression.SCALARS).isEqualTo(names + Scalar.BINARY)
     }
 
     @Test

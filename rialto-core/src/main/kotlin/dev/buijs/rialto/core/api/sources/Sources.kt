@@ -22,6 +22,7 @@ import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.api.model.Source
 import dev.buijs.rialto.core.api.model.SourceKind
 import dev.buijs.rialto.core.diagnostics.Diagnostics
+import dev.buijs.rialto.core.document.Unreadable
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.sources.remote.RemoteSession
 import dev.buijs.rialto.core.sources.sql.SqlSchema
@@ -33,10 +34,10 @@ import java.nio.file.Path
 import kotlin.io.path.exists
 
 /**
- * An external document the contract refers to, loaded and ready to look into.
+ * An external document that the contract refers to, loaded so that references into it can be resolved.
  *
- * A contract does not repeat what an OpenAPI, AsyncAPI or SQL schema already says; it points into it
- * (`api#/paths/~1orders/get`, `db#orders.id`), and this is the form in which such a pointer is resolved.
+ * A contract does not repeat what an OpenAPI, AsyncAPI, JSON Schema or SQL source already says, but points into it. For
+ * example: `api#/paths/~1orders/get` or `db#orders.id`.
  */
 public sealed class SourceContent {
     public abstract val name: String
@@ -52,7 +53,7 @@ public sealed class SourceContent {
     /**
      * A SQL schema, addressed by `table` or `table.column`.
      *
-     * For a migrations path, [file] is the directory of the first migration in version order.
+     * When the source is a path over migrations, [file] is the directory of the first migration in version order.
      */
     public data class Sql(
         override val name: String,
@@ -62,10 +63,11 @@ public sealed class SourceContent {
 }
 
 /**
- * A reference into a source, `<source>#<location>`, taken apart.
+ * A reference into a source, `<source>#<location>`, split into its two parts.
  *
- * [source] is the name under `sources`, [location] the place in that source. For a SQL source the location is
- * `table` or `table.column`, compared in lower case.
+ * @property source the name of the source under `sources`
+ * @property location the place in the source. For a SQL source this is `table` or `table.column`, compared in lower
+ *   case.
  */
 public data class SourceRef(
     val source: String,
@@ -89,45 +91,44 @@ public data class SourceRef(
 }
 
 /**
- * The loaded sources of one contract, and resolution of `<source>#<location>` references into them.
+ * The loaded sources of one contract, which resolve references of the form `<source>#<location>`.
  *
- * This is the bridge between the contract and the documents it builds on: [load] reads every source once, local or
- * remote, and the checks then ask it whether a reference lands, or what is there (a SQL table, an OpenAPI element),
- * without reading files themselves.
+ * [load] reads every source once, local or remote. The checks then ask this class whether a reference points at
+ * something, and what is there, such as a SQL table. They do not read files themselves.
  *
- * Loading never fails as a whole. A source that cannot be read is left out and is a finding in [diagnostics]; the
- * others are still loaded, so the checks can go on and one run shows the author every mistake.
+ * A source that cannot be read is missing from [loaded] and reported in [diagnostics]. The other sources are still
+ * loaded, so one run shows the author every mistake.
  *
- * @property loaded the sources that could be read, by their name under `sources`; one that could not be read is
- *   missing here and is a finding in [diagnostics]
- * @property diagnostics what went wrong while loading, in the order of the sources, followed by the findings about
- *   the lock of the remote sources (`RIALTO-K010`); these can appear even when every source was loaded
+ * @property loaded the sources that could be read, by their name under `sources`
+ * @property diagnostics the findings of loading, in the order of the sources. Findings about the lock of the remote
+ *   sources come last (`RIALTO-K010`), and can appear even when every source was loaded.
  */
 public class Sources(
     public val loaded: Map<String, SourceContent>,
     public val diagnostics: List<Diagnostic>,
 ) {
     /** The result of resolving one reference. */
-    public sealed class Resolution {
+    internal sealed class Resolution {
         /** The source has the location. */
-        public data object Resolved : Resolution()
+        data object Resolved : Resolution()
 
         /** The contract declares no source by that name. */
-        public data object UnknownSource : Resolution()
+        data object UnknownSource : Resolution()
 
-        /** The source is declared but could not be loaded; that was reported already. */
-        public data object Unloaded : Resolution()
+        /** The source is declared but could not be loaded, which was reported already. */
+        data object Unloaded : Resolution()
 
         /** The source was loaded but has no such location. */
-        public data class Missing(
+        data class Missing(
             val source: SourceContent,
         ) : Resolution()
     }
 
     /**
-     * Resolves [reference], `<source>#<location>`, against the sources [declared] by the contract.
+     * Resolves [reference], of the form `<source>#<location>`, against the sources that the contract [declared].
      *
-     * A document is addressed by JSON Pointer, a SQL schema by `table` or `table.column`, in any case.
+     * A document is addressed by JSON Pointer. A SQL schema is addressed by `table` or `table.column`, in upper or
+     * lower case.
      */
     internal fun resolve(
         reference: String,
@@ -148,8 +149,12 @@ public class Sources(
                     source.document.at(ref.location) != null
                 }
                 is SourceContent.Sql -> {
-                    val columns = source.schema[ref.table]?.columns
-                    columns != null && (ref.column == null || ref.column in columns)
+                    val table = source.schema[ref.table]
+                    if (ref.column == null) {
+                        table != null
+                    } else {
+                        table?.columns?.get(ref.column) != null
+                    }
                 }
             }
 
@@ -160,13 +165,15 @@ public class Sources(
         }
     }
 
-    /** Returns the SQL table `<source>#<table>` refers to, or null when the source or table is not there. */
+    /** Returns the SQL table that [reference] points at, or null when the source or the table is not there. */
     public fun table(reference: String): SqlTable? {
         val ref = SourceRef.of(reference)
         return (loaded[ref.source] as? SourceContent.Sql)?.schema?.get(ref.table)
     }
 
-    /** Returns the element a document reference points at, or null when the source or element is not there. */
+    /**
+     * Returns the element of a document that [reference] points at, or null when the source or element is not there.
+     */
     public fun element(reference: String): JsonNode? {
         val ref = SourceRef.of(reference)
         return (loaded[ref.source] as? SourceContent.Document)?.document?.at(ref.location)
@@ -176,10 +183,14 @@ public class Sources(
         /**
          * Loads every source of [contract] and writes the lock of its remote sources.
          *
-         * The sources that cannot be read are findings in [Sources.diagnostics], which the caller hands on. A local
-         * path is relative to the contract; a URL is a remote source (K4, see [RemoteSources]), read in the [remote]
-         * mode through [access]; a SQL path with `*` reads all migrations it matches as one schema. The lock is
-         * written only when loading had no errors; a validation uses [open] instead, to wait for its checks.
+         * A source that cannot be read is reported in [Sources.diagnostics], which the caller has to pass on. The path
+         * of a source decides how it is read:
+         * - A local path is relative to the contract.
+         * - A URL is a remote source, read in the [remote] mode through [access] ([RemoteSources], K4).
+         * - A SQL path with `*` reads all migrations it matches as one schema.
+         *
+         * The lock is only written when loading had no errors. A validation uses [open] instead, because it writes the
+         * lock after its checks.
          */
         public fun load(
             contract: Contract,
@@ -195,8 +206,8 @@ public class Sources(
         /**
          * Loads the sources like [load], but leaves writing the lock to [Opened.finish].
          *
-         * A validation calls it after its checks, so a run with any error writes nothing to the lock (K4.5). An
-         * unreadable lock is reported here already, after the findings of the sources.
+         * A validation calls [Opened.finish] after its checks, so a run with an error writes nothing to the lock
+         * (K4.5). A lock that cannot be read is already reported here, after the findings of the sources.
          */
         internal fun open(
             contract: Contract,
@@ -226,9 +237,11 @@ public class Sources(
     }
 
     /**
-     * Loaded [sources] whose lock is not written yet.
+     * The loaded sources of a run that has not written its lock yet.
      *
-     * [finish] writes it unless the run failed, and returns only the new findings of writing it. Call it once.
+     * @property sources the loaded sources
+     * @property finish writes the lock unless the run failed, and returns only the new findings of doing so. Call it
+     *   once.
      */
     internal class Opened(
         val sources: Sources,
@@ -239,16 +252,17 @@ public class Sources(
 /**
  * Loads the sources of one contract, one at a time.
  *
- * A source that cannot be loaded gives null and is reported as `RIALTO-S001` at its `path` in the contract. A remote
- * source that cannot be had is reported by [session] instead, with its own codes, or later as part of
- * `RIALTO-K010` when the lock cannot be read.
+ * A source that cannot be loaded gives null and is reported as `RIALTO-S001` at its `path` in the contract.
+ *
+ * For a remote source that is not available, [session] reports its own codes instead. When the lock cannot be read, the
+ * source is named later in the `RIALTO-K010` about the lock.
  */
 private class SourceLoader(
     private val contractDocument: LocatedDocument,
     private val session: RemoteSession,
     private val diagnostics: Diagnostics,
 ) {
-    /** The directory of the contract, which a local path is relative to. */
+    /** The directory of the contract. A local path is relative to it. */
     private val base = contractDocument.file.toAbsolutePath().parent
 
     fun load(
@@ -266,7 +280,7 @@ private class SourceLoader(
                 try {
                     fileOf(source, location)
                 } catch (e: IOException) {
-                    unreadable("Source '$name' cannot be read: ${e.message}", location)
+                    unreadable("Source '$name' cannot be read: ${Unreadable.of(e)}", location)
                     null
                 }
 
@@ -275,10 +289,10 @@ private class SourceLoader(
     }
 
     /**
-     * Loads a service's migrations (K1.9) as one schema: the result of all of them, in version order.
+     * Loads all migrations that the path of [source] matches as one schema, in version order (K1.9).
      *
-     * A directory or migration that cannot be read, or a path that matches no file, is `RIALTO-S001`, like any other
-     * source that cannot be read.
+     * The source is reported as `RIALTO-S001` when its path matches no file, or when a directory or migration cannot be
+     * read.
      */
     private fun loadMigrations(
         name: String,
@@ -294,16 +308,17 @@ private class SourceLoader(
                 SourceContent.Sql(name, files.first().parent, SqlSchema.read(files))
             }
         } catch (e: Exception) {
-            unreadable("Source '$name' cannot be read: ${e.message}", location)
+            unreadable("Source '$name' cannot be read: ${Unreadable.of(e)}", location)
             null
         }
 
     /**
-     * Returns the file of [source]: the cached copy of a remote source, or the local file.
+     * Returns the file of a local [source], or the cached copy of a remote one.
      *
-     * It is null when a remote source could not be had; that is reported already. A local file is not checked to exist.
+     * The result is null when a remote source is not available, which [session] reports. A local file is not checked to
+     * exist.
      *
-     * @throws IOException when the path of a local one is no path on this file system
+     * @throws IOException when the path of a local source is not valid on this file system
      */
     private fun fileOf(
         source: Source,
@@ -331,13 +346,24 @@ private class SourceLoader(
             if (source.kind == SourceKind.SQL) {
                 SourceContent.Sql(name, file, SqlSchema.read(listOf(file)))
             } else {
-                SourceContent.Document(name, file, LocatedDocument.read(file))
+                SourceContent.Document(name, file, documentOf(source, file))
             }
         } catch (e: Exception) {
-            unreadable("Source '$name' cannot be read: ${e.message}", location)
+            unreadable("Source '$name' cannot be read: ${Unreadable.of(e)}", location)
             null
         }
     }
+
+    /** Reads the document in [file], which is a local file or the copy of a remote [source]. */
+    private fun documentOf(
+        source: Source,
+        file: Path,
+    ): LocatedDocument =
+        if (RemoteSources.isRemote(source.path)) {
+            LocatedDocument.readRemote(file)
+        } else {
+            LocatedDocument.read(file)
+        }
 
     private fun unreadable(
         message: String,

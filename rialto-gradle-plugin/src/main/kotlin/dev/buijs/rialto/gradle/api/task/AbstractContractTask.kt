@@ -25,25 +25,27 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.work.DisableCachingByDefault
 
 /**
- * A task over the contract of the `rialto` extension, with every file it depends on as its input:
- * `rialtoValidate` and `rialtoBundle`.
+ * A task over the contract of the `rialto` extension, such as `rialtoValidate` or `rialtoBundle`.
+ *
+ * Every file that the contract depends on is an input of the task.
  */
 @DisableCachingByDefault(because = "A base type: each task says whether its result is cached.")
 public abstract class AbstractContractTask : AbstractRialtoTask() {
     init {
         cacheWhenPinned { contract }
+        contractInputs.from(inputsOf(contract))
     }
 
-    /** The contract: a single file, or the root of a contract over several files (K5). */
+    /** The contract, which is a single file or the root of a contract over several files (K5). */
     @get:Internal
     public abstract val contract: RegularFileProperty
 
-    /** Every file the result depends on: the contract, its lock, its fragments and its local sources. */
+    /** Every file the result depends on, which are [contract], its lock, its fragments and its local sources. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     public abstract val contractInputs: ConfigurableFileCollection
 
-    /** Where each of [contractInputs] lies, see [pathsFrom]. */
+    /** The path of each of [contractInputs] relative to the directory of [contract] (see [pathsFrom]). */
     @get:Input
     @get:Optional
     public val contractPaths: Provider<List<String>>

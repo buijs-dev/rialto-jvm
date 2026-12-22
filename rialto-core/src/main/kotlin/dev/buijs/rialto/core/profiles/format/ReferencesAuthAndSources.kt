@@ -20,7 +20,7 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Returns the references of the `auth` section.
  *
- * These are the provider of each client, and the security scheme in an OpenAPI source of each scope and API key.
+ * Each client refers to its provider. Each scope and API key refers to a security scheme in an OpenAPI source.
  */
 internal fun Contract.authReferences(): List<Reference> =
     collectReferences {
@@ -47,7 +47,11 @@ internal fun Contract.authReferences(): List<Reference> =
         }
     }
 
-/** Returns the references of the `sources` section: the successor of each source, which must be a declared source. */
+/**
+ * Returns the references of the `sources` section.
+ *
+ * These are the successors of the sources, which must be declared sources themselves.
+ */
 internal fun Contract.sourceReferences(): List<Reference> =
     collectReferences {
         sources.forEach { (name, source) ->

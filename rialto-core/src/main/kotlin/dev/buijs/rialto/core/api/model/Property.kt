@@ -20,7 +20,11 @@ import dev.buijs.rialto.core.model.ContractValues
 import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 
-/** The `relation` of a property to the type it points at (D3.9); [label] is the value as written in the contract. */
+/**
+ * The `relation` of a property to the type it points at (D3.9).
+ *
+ * @property label the value as written in the contract
+ */
 public enum class PropertyRelation(
     public val label: String,
 ) {
@@ -43,12 +47,18 @@ public enum class PropertyDefaultPhase {
 }
 
 public data class PropertyDefault(
-    /** The value; a JSON `null` is a null node. */
+    /** The default value. A JSON `null` is a null node, and an empty list, object or string is written too. */
+    @get:JsonInclude(JsonInclude.Include.ALWAYS)
     val value: JsonNode,
+
     val phase: PropertyDefaultPhase,
 )
 
-/** The lower and upper bounds a [Property] or a [ShapeProperty] can declare; null where it declares none. */
+/**
+ * The lower and upper bounds that a [Property] or a [ShapeProperty] can declare.
+ *
+ * A bound that is not declared is null.
+ */
 public interface Bounded {
     public val minLength: Int?
     public val maxLength: Int?
@@ -63,9 +73,10 @@ public interface Bounded {
 /**
  * A property of an entity or a value object, with its [type] and constraints.
  *
- * The constraints hold for every representation of the property: on the wire, in storage and in a form. A [Shape]
- * can narrow them for one use, never widen them. [type] is the type expression as written; [typeExpression] is its
- * parsed form.
+ * The constraints hold everywhere the property is used, so on the wire, in storage and in a form. A [Shape] can narrow
+ * them for one use, but never widen them.
+ *
+ * [type] is the type expression as written, and [typeExpression] is its parsed form.
  */
 public data class Property(
     val type: String,
@@ -80,37 +91,50 @@ public data class Property(
     override val minItems: Int? = null,
     override val maxItems: Int? = null,
 
-    /** For a `list<T>`: no two equal elements (D3.8); written only when true. */
+    /** Whether a `list<T>` must have no two equal elements (D3.8). Only written when true. */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val uniqueItems: Boolean = false,
 
     val pattern: String? = null,
     val format: String? = null,
-    /** For a binary: the largest size in bytes; [mediaTypes] lists the media types it may have (K2.11). */
+    /** For a `binary`, the largest size in bytes. [mediaTypes] lists the media types it can have (K2.11). */
     val maxSize: Long? = null,
     val mediaTypes: List<String> = emptyList(),
     val relation: PropertyRelation? = null,
     val default: PropertyDefault? = null,
 
-    /** Set at creation and never changed afterwards (L1.6); written only when true. */
+    /** Whether the value is set at creation and never changes afterwards (L1.6). Only written when true. */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val immutable: Boolean = false,
 
-    /** Per enum property of the same type, the members for which this property must not be null (D3.6). */
+    /**
+     * The enum values that require this property to have a value (D3.6).
+     *
+     * The key is an enum property of the same type, and the value lists members of that enum. For example: with
+     * `{winCondition: [score]}`, this property must not be null while `winCondition` is `score`.
+     */
     val requiredWhen: Map<String, List<String>> = emptyMap(),
 
-    /** Per enum property of the same type, the members for which this property must be null (D3.6). */
+    /**
+     * The enum values that require this property to be null (D3.6).
+     *
+     * The key is an enum property of the same type, and the value lists members of that enum.
+     */
     val absentWhen: Map<String, List<String>> = emptyMap(),
 
-    /** The name of another property of the same type that this one must be at least (D3.7). */
+    /** The name of another property of the same type, whose value is the minimum for this property (D3.7). */
     val minimumOf: String? = null,
 
-    /** The name of another property of the same type that this one must be at most (D3.7). */
+    /** The name of another property of the same type, whose value is the maximum for this property (D3.7). */
     val maximumOf: String? = null,
 
     val description: String? = null,
 ) : Bounded {
-    /** The parsed [type]; only safe to read once the contract passed validation, it throws on an invalid type. */
+    /**
+     * The parsed form of [type], which is always available once the contract has passed validation.
+     *
+     * @throws IllegalArgumentException when [type] is not a valid type expression
+     */
     @get:JsonIgnore
     val typeExpression: TypeExpression
         get() = requireNotNull(TypeExpression.parse(type)) { "Invalid type '$type'" }

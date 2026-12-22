@@ -20,7 +20,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The paths of projections and the properties of shapes exist on their source (K1.2). */
+/** Tests that the paths of projections and the properties of shapes exist on their source (K1.2). */
 class FormatPropertyPathChecksTest {
     @TempDir
     lateinit var work: Path
@@ -83,7 +83,7 @@ class FormatPropertyPathChecksTest {
                 mapOf("/shapes/Nope" to mapOf("source" to "Priority", "properties" to emptyMap<String, Any>())),
             )
 
-        /** Returns a projection of [source] with [paths], by property name. */
+        /** Returns a projection of [source] with [paths], each a property name and its path. */
         private fun projection(
             source: String,
             vararg paths: Pair<String, String>,

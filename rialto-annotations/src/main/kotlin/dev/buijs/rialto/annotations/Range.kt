@@ -14,11 +14,16 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Sets the numeric bounds `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` and `multipleOf`.
+ * Sets the numeric bounds of a property.
  *
- * Each bound is written as text so integers and decimals both fit (`"1"`, `"0.5"`); an empty one is no bound.
- * [minimum] and [maximum] are inclusive, [exclusiveMinimum] and [exclusiveMaximum] exclusive, and [multipleOf] is a
- * number above 0 that the value is a multiple of, such as `"0.01"`.
+ * Bounds are written as text, such as `"1"` or `"0.5"`, so that both integers and decimals fit. An empty text means no
+ * bound.
+ *
+ * @property minimum the lowest value allowed
+ * @property maximum the highest value allowed
+ * @property exclusiveMinimum the bound that the value must be above
+ * @property exclusiveMaximum the bound that the value must be below
+ * @property multipleOf a number above 0 that the value must be a multiple of, such as `"0.01"`
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)

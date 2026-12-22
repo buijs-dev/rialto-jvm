@@ -241,7 +241,7 @@ class PropertyTypeTest : ExportTestBase() {
     }
 
     private companion object {
-        /** Collections in collections, and map keys that K2.12 refuses; verified with Kotlin 2.4.21. */
+        /** Collections in collections, and map keys that K2.12 refuses. The code compiles with Kotlin 2.4.21. */
         val NESTED =
             """
             @ValueObject
@@ -263,7 +263,7 @@ class PropertyTypeTest : ExportTestBase() {
             )
             """
 
-        /** Map keys that K2.12 takes, and a list of JSON objects; verified with Kotlin 2.4.21. */
+        /** Map keys that K2.12 allows, and a list of JSON objects. The code compiles with Kotlin 2.4.21. */
         val KEYS =
             """
             enum class Status { OPEN }

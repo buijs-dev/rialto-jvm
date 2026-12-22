@@ -30,28 +30,27 @@ import java.nio.file.Path
 import java.time.Duration
 
 /**
- * How a run reads remote sources (K4).
+ * The way a run reads remote sources (K4).
  *
- * Each mode is a policy: whether a pinned source is read from the cache, whether the network is used, whether a hash
- * other than the pin is an error, and whether the lock is written.
+ * Each mode makes a choice about the cache, the network, the pins and the lock.
  */
 public enum class RemoteMode(
     /** Whether a pinned source is read from the cache when it is there. */
     internal val readsCache: Boolean,
-    /** Whether a source that is not read from the cache is fetched; if not, it is `RIALTO-S003`. */
+    /** Whether a source that is not read from the cache is fetched. If not, it is rejected (`RIALTO-S003`). */
     internal val fetches: Boolean,
     /** Whether a fetched source whose hash differs from its pin is rejected (`RIALTO-S004`). */
     internal val enforcesPins: Boolean,
-    /** Whether the lock is written at the end of a run without errors. */
+    /** Whether a run without errors writes the lock at its end. */
     internal val writesLock: Boolean,
 ) {
-    /** Pinned sources come from the cache, or are fetched and checked; new sources are fetched and pinned. */
+    /** Reads pinned sources from the cache, or fetches and checks them. New sources are fetched and pinned. */
     LOCKED(readsCache = true, fetches = true, enforcesPins = true, writesLock = true),
 
-    /** Only the cache is read; a source that is not pinned, or not cached, is rejected. */
+    /** Reads only the cache. A source that is not pinned or not cached is rejected. */
     OFFLINE(readsCache = true, fetches = false, enforcesPins = true, writesLock = false),
 
-    /** Every remote source is fetched again and pinned with its current hash. */
+    /** Fetches every remote source again and pins its current hash. */
     UPDATE(readsCache = false, fetches = true, enforcesPins = false, writesLock = true),
 }
 
@@ -74,7 +73,7 @@ public data class RemoteChange(
     override fun toString(): String = "$url: ${before ?: "new"} -> $after"
 
     public companion object {
-        /** Returns the last line of an update without errors of the contract whose root is [root]. */
+        /** Returns the last line that a successful update of the contract at [root] prints. */
         public fun summary(
             changes: List<RemoteChange>,
             root: Path,
@@ -83,27 +82,35 @@ public data class RemoteChange(
 }
 
 /**
- * Remote sources (K4): documents at an `https` URL, pinned by SHA-256 in the lock of the contract.
+ * The remote sources of a contract, which are documents at an `https` URL (K4).
  *
- * The lock ([RialtoLock]) lies next to the root of the contract; the documents are kept by content in the
- * [RialtoCache]. A contract may build on an API another team publishes. Pinning its hash makes every build read exactly
- * the version that was reviewed and committed: a change upstream fails the build (`RIALTO-S004`) until someone accepts
- * it with [update], and a build without network can still run from the cache.
+ * A contract may build on an API that another team publishes. The lock of the contract ([RialtoLock]) pins each
+ * document by its SHA-256. Every build therefore reads exactly the version that was reviewed and committed.
+ *
+ * The [RialtoCache] keeps the documents by content, so a build can also run without network. When a build fetches a
+ * document that differs from its pin, it fails (`RIALTO-S004`). It keeps failing until someone accepts the new version
+ * with [update].
  */
 public object RemoteSources {
     /**
-     * Checks whether a source path is a URL rather than a local file.
+     * Returns whether [path], the path of a source, is a URL rather than a local file.
      *
-     * Any `://` counts, so a URL that is not `https` is taken as remote and rejected later (`RIALTO-S005`).
+     * Any path with `://` counts as a URL. A URL that does not use `https` is rejected later (`RIALTO-S005`).
      */
     public fun isRemote(path: String): Boolean = "://" in path
 
     /**
-     * Fetches every remote source of [contractFile] again and pins its current hash; returns what changed.
+     * Fetches every remote source of [contractFile] again and pins its current hash.
      *
-     * This is `rialto sources update` and `rialtoSourcesUpdate`: the deliberate step that accepts a new upstream
-     * version. It is [Outcome.Nok] when the contract cannot be read, a source cannot be fetched or does not use
-     * `https`, or the lock cannot be read, or cannot be written while a hash changes; then the lock is left as it was.
+     * This is `rialto sources update` and `rialtoSourcesUpdate`, the deliberate step that accepts a new upstream
+     * version.
+     *
+     * The result is [Outcome.Nok] in the cases below, and the lock then stays as it was:
+     * - The contract or its lock cannot be read.
+     * - A source does not use `https`, cannot be fetched or cannot be stored in the cache.
+     * - A hash changes but the lock cannot be written, or another run changed the same pin.
+     *
+     * @return the sources whose pinned hash changed
      */
     public fun update(
         contractFile: Path,
@@ -111,12 +118,18 @@ public object RemoteSources {
     ): Outcome<List<RemoteChange>> = pin(contractFile, RemoteMode.UPDATE, access)
 
     /**
-     * Reads every remote source of [contractFile] in [mode] and writes the lock as a run does; returns what changed.
+     * Reads every remote source of [contractFile] in [mode], and writes the lock when the mode does so.
      *
-     * Unlike a validation, it checks nothing else of the contract, so it suits a contract that is not valid on its
-     * own, such as the base of an export, whose pins the exported contract takes over. In [RemoteMode.LOCKED] a source
-     * the lock does not pin yet is fetched and pinned, and a pin that is there is kept and checked. It is
-     * [Outcome.Nok] as [update] is, and in [RemoteMode.OFFLINE] also for a source that is not pinned or not cached.
+     * Nothing else of the contract is checked. This suits a contract that is not valid on its own, such as the base of
+     * an export. The exported contract takes over the pins of its base.
+     *
+     * In [RemoteMode.LOCKED], a source without a pin is fetched and pinned. An existing pin is kept and checked.
+     *
+     * The result is [Outcome.Nok] in the same cases as for [update], and also in these:
+     * - In [RemoteMode.LOCKED], a fetched source differs from its pin (`RIALTO-S004`).
+     * - In [RemoteMode.OFFLINE], a source is not pinned or not cached (`RIALTO-S003`).
+     *
+     * @return the sources whose pinned hash changed
      */
     public fun pin(
         contractFile: Path,
@@ -136,11 +149,13 @@ public object RemoteSources {
     }
 
     /**
-     * Checks whether the lock of [contractFile] pins exactly its remote sources, so a run has no reason to write it.
+     * Returns whether the lock of [contractFile] pins exactly its remote sources.
      *
-     * This is for a build tool that may take a result from a cache instead of running. Only the set of URLs is
-     * compared, not whether the hashes still match upstream. It is false when the contract or its lock cannot be
-     * read, which a run reports.
+     * If so, a run has no reason to write the lock. A build tool may then take a result from its own cache instead of
+     * running.
+     *
+     * Only the URLs are compared, not whether the hashes still match upstream. The result is false when the contract or
+     * its lock cannot be read, which a run reports.
      */
     public fun isPinned(contractFile: Path): Boolean {
         val document =
@@ -172,9 +187,11 @@ public object RemoteSources {
 }
 
 /**
- * How a run reaches its remote sources; tests replace [fetch] to run without network.
+ * The way a run reaches its remote sources.
  *
- * @property fetch reads the body of a URL; throws on a failure or a status other than 200
+ * Tests replace [fetch] to run without network.
+ *
+ * @property fetch reads the body of a URL, and throws when that fails or when the status is not 200
  * @property lockTimeout how long a run waits for another run that is changing the lock of the contract
  */
 public data class RemoteAccess(

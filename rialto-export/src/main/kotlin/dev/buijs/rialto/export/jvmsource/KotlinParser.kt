@@ -19,9 +19,11 @@ import java.nio.file.Path
 /**
  * Parses the tokens of a Kotlin source into a [SourceFile].
  *
- * Declarations of classes, constructors, annotations, types and properties are read in full; functions, function
- * bodies and expressions other than simple constant ones are skipped by their brackets and line breaks. Invalid Kotlin
- * throws a [SourceSyntaxException] naming the declaration it is in.
+ * **What is read.** The parser reads classes, their primary constructors, annotations, types and properties. It also
+ * reads the names of type aliases.
+ *
+ * **What is skipped.** Functions, bodies of code and all expressions that are not simple (see [expression]) are
+ * skipped. The parser finds the end of such a part by its brackets and line breaks.
  */
 internal class KotlinParser(
     private val tokens: List<Token>,
@@ -30,12 +32,26 @@ internal class KotlinParser(
     private var index = 0
 
     /**
-     * How many brackets are open around the cursor; while it is above 0, line breaks are insignificant.
+     * The number of brackets that are open around the cursor. Line breaks are insignificant when it is above 0.
      *
-     * [overLines] raises it too, and [body] resets it to 0, since declarations in a class body end at line breaks.
+     * - [overLines] raises the number as well, to ignore line breaks outside brackets.
+     * - [body] resets the number to 0, because a line break can end a declaration in a class body.
      */
     private var depth = 0
 
+    /**
+     * The annotations found so far in the skipped code of the current class, or of the file outside a class.
+     *
+     * [skipBrackets] adds them.
+     */
+    private var inCode = mutableListOf<Annotation>()
+
+    /**
+     * Reads the whole file, which is at [path].
+     *
+     * @throws SourceSyntaxException when the source is not valid Kotlin or uses a construct that the parser cannot
+     *   read. The error names the innermost class or property around it, if any.
+     */
     fun file(path: Path): SourceFile {
         skipSeparators()
         while (isFileAnnotation()) {
@@ -58,26 +74,21 @@ internal class KotlinParser(
             classes = body.classes,
             properties = body.properties,
             aliases = body.aliases,
+            inCode = inCode,
         )
     }
 
     /**
-     * Reads the expression of a string template, for a parser made of that template's tokens alone; [Expr.Other] when
-     * it does not take all of them.
+     * Reads the expression of a string template. The parser must have been created with only the tokens of that
+     * template.
+     *
+     * Returns [Expr.Other] when tokens are left after the expression.
      */
     fun template(): Expr {
         depth = 1
         val expression = expression(statement = false)
         return expression.takeIf { current() == null } ?: Expr.Other(text(0, tokens.size))
     }
-
-    /** What a class body or a file declares. */
-    private class Body(
-        val entries: List<String> = emptyList(),
-        val classes: List<ClassDecl> = emptyList(),
-        val properties: List<PropertyDecl> = emptyList(),
-        val aliases: List<AliasDecl> = emptyList(),
-    )
 
     private fun isFileAnnotation(): Boolean = isSymbol("@") && isWord("file", index + 1)
 
@@ -103,7 +114,7 @@ internal class KotlinParser(
         return Import(path.joinToString("."), alias, all)
     }
 
-    /** Reads a qualified name, `a.b.c`, up to a `.` that no name follows. */
+    /** Reads a qualified name such as `a.b.c`. Stops before a `.` that is not followed by a name. */
     private fun qualifiedName(): List<String> {
         val path = mutableListOf(name(A_NAME).text)
         while (isSymbol(".") && isName(index + 1)) {
@@ -114,7 +125,7 @@ internal class KotlinParser(
         return path
     }
 
-    /** Reads the declarations up to the end of the file or, when [closed], up to the `}` of a body. */
+    /** Reads the declarations up to the end of the file. When [closed], it stops before the `}` of the class body. */
     private fun members(closed: Boolean): Body {
         val classes = mutableListOf<ClassDecl>()
         val properties = mutableListOf<PropertyDecl>()
@@ -173,8 +184,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads the modifiers and annotations before a declaration or a parameter, over as many lines as they take; a
-     * `context(…)` among them is skipped.
+     * Reads the modifiers and annotations before a declaration or parameter, which may take several lines.
+     *
+     * They are added to [modifiers] and [annotations]. A `context(…)` between them is skipped.
      */
     private fun modifiersAndAnnotations(
         modifiers: MutableSet<String>,
@@ -193,8 +205,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the token at [index] is a modifier: a modifier keyword followed, past any line breaks, by a name or an
-     * annotation. Otherwise the keyword is just a name, such as a property called `value`.
+     * Checks whether the token at [index] is a modifier.
+     *
+     * A modifier keyword only counts as one when a name or an annotation follows, possibly on a later line. Otherwise
+     * the keyword is a name itself, such as a property called `value`.
      */
     private fun isModifier(): Boolean {
         val next = significant(index + 1, 1)
@@ -203,7 +217,7 @@ internal class KotlinParser(
         return modifier && declares
     }
 
-    /** Whether `context(…)` is at [index]: context parameters, or the older context receivers. */
+    /** Checks whether `context(…)` is at [index], which holds context parameters or the older context receivers. */
     private fun isContext(): Boolean = isWord("context") && isSymbol("(", index + 1)
 
     private fun skipContext() {
@@ -212,8 +226,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads `@A`, `@A(…)`, `@target:A(…)` or `@[A B(…)]` and returns the annotations it holds, without their use-site
-     * target. Each gets the line of the `@`.
+     * Reads the annotations that start with the `@` at [index].
+     *
+     * There is one annotation in `@A`, `@A(…)` and `@target:A(…)`, and there can be several in `@[A B(…)]`. The
+     * use-site target is left out. Each annotation gets the line of the `@`.
      */
     private fun annotations(): List<Annotation> {
         val at = tokens[index++]
@@ -249,11 +265,11 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the `(` after an annotation opens an annotated function type, `@A (B) -> C` or `@A ((B) -> C)?`, rather
-     * than the annotation's arguments.
+     * Checks whether the `(` after an annotation opens a function type, and not the arguments of the annotation.
      *
-     * It does when a `->` follows the parentheses or appears inside them outside braces, as an argument holds a `->`
-     * only in a lambda.
+     * For example: `@A (B) -> C` or `@A ((B) -> C)?`. In a function type, a `->` comes right after the parentheses or
+     * inside them. Annotation arguments can only hold a `->` inside the braces of a lambda, so a `->` in braces does
+     * not count.
      */
     private fun opensFunctionType(): Boolean {
         val start = index
@@ -263,7 +279,7 @@ internal class KotlinParser(
         return isArrow(significant(end, 1)) || holdsArrow(start, end)
     }
 
-    /** Whether a `->` is among the tokens from [start] up to [end], outside `{…}`. */
+    /** Checks whether there is a `->` outside braces in the tokens from [start] up to [end]. */
     private fun holdsArrow(
         start: Int,
         end: Int,
@@ -277,7 +293,7 @@ internal class KotlinParser(
 
     private fun isArrow(token: Token): Boolean = token.isSymbol("->")
 
-    /** Reads the arguments of an annotation, by name or by position, each with or without a spread operator, `*`. */
+    /** Reads the arguments of an annotation. Each argument may have a name and a spread operator, `*`. */
     private fun arguments(): List<Argument> {
         val arguments = mutableListOf<Argument>()
         while (before(")")) {
@@ -316,30 +332,34 @@ internal class KotlinParser(
         // Before the constructor and the body, whose documentation is not the class's.
         val doc = (start..index).firstNotNullOfOrNull { docs[it] }
         return named(name) {
-            val typeParameters = typeParameters()
-            val constructor = primaryConstructor()
-            val supertypes = supertypes()
-            constraints()
-            val body = if (isPastNewlines("{")) body("enum" in modifiers) else Body()
-            ClassDecl(
-                kind = kind,
-                name = name,
-                line = keyword.line,
-                modifiers = modifiers,
-                annotations = annotations,
-                doc = doc,
-                constructor = constructor,
-                supertypes = supertypes,
-                entries = body.entries,
-                classes = body.classes,
-                properties = body.properties,
-                typeParameters = typeParameters,
-                aliases = body.aliases,
-            )
+            withOwnCode {
+                val typeParameters = typeParameters()
+                val constructor = primaryConstructor()
+                val supertypes = supertypes()
+                constraints()
+                val body = if (isPastNewlines("{")) body("enum" in modifiers) else Body()
+                ClassDecl(
+                    kind = kind,
+                    name = name,
+                    line = keyword.line,
+                    modifiers = modifiers,
+                    annotations = annotations,
+                    doc = doc,
+                    constructor = constructor,
+                    supertypes = supertypes.map { it.type },
+                    entries = body.entries,
+                    classes = body.classes,
+                    properties = body.properties,
+                    typeParameters = typeParameters,
+                    aliases = body.aliases,
+                    superclass = supertypes.firstOrNull { it.called }?.type,
+                    inCode = inCode,
+                )
+            }
         }
     }
 
-    /** Reads the type parameters of a class, `<in T : Any, U>`, and returns their names only. */
+    /** Reads the type parameters of a class, such as `<in T : Any, U>`, and returns only their names. */
     private fun typeParameters(): List<String> {
         if (!isPastNewlines("<")) {
             return emptyList()
@@ -376,7 +396,9 @@ internal class KotlinParser(
         return names
     }
 
-    /** Runs [read], adding the declaration [name] to a [SourceSyntaxException] that does not name one yet. */
+    /**
+     * Runs [read], and adds the declaration [name] to any [SourceSyntaxException] that does not name a declaration yet.
+     */
     private fun <T> named(
         name: String,
         read: () -> T,
@@ -384,14 +406,25 @@ internal class KotlinParser(
         try {
             read()
         } catch (e: SourceSyntaxException) {
-            throw if (e.declaration == null) SourceSyntaxException(e.reason, e.line, name) else e
+            throw if (e.declaration == null) SourceSyntaxException(e.reason, e.line, name, e.hint) else e
         }
 
+    /** Runs [read] with a new [inCode] list, so that each class collects only the annotations in its own code. */
+    private fun <T> withOwnCode(read: () -> T): T {
+        val outer = inCode
+        inCode = mutableListOf()
+        val result = read()
+        inCode = outer
+        return result
+    }
+
     /**
-     * Reads the primary constructor, `(…)`, `constructor(…)`, `private constructor(…)` or `@Inject constructor(…)`,
-     * and returns its parameters; null without one.
+     * Reads the primary constructor and returns its parameters, or null when the class has none.
      *
-     * It may start on the line of the class name or a later one: as in Kotlin, a `constructor` after a class header
+     * The constructor is written as `(…)` or `constructor(…)`, where modifiers and annotations may come before the
+     * keyword.
+     *
+     * It may start on a later line than the class name. Kotlin does the same, so a `constructor` after a class header
      * without a body belongs to that class.
      */
     private fun primaryConstructor(): List<Parameter>? {
@@ -427,7 +460,7 @@ internal class KotlinParser(
     }
 
     private fun parameter(): Parameter {
-        val doc = docs[index]
+        val start = index
         val modifiers = mutableSetOf<String>()
         val annotations = mutableListOf<Annotation>()
         modifiersAndAnnotations(modifiers, annotations)
@@ -437,6 +470,8 @@ internal class KotlinParser(
         }
 
         val name = name("a parameter")
+        // The KDoc may stand before the annotations or after them.
+        val doc = (start until index).firstNotNullOfOrNull { docs[it] }
         consume(":")
         val type = type()
         if (isSymbol("=")) {
@@ -455,13 +490,13 @@ internal class KotlinParser(
         )
     }
 
-    /** Reads the types after `:` in a class header; superclass constructor arguments and delegates are skipped. */
-    private fun supertypes(): List<TypeRef> {
+    /** Reads the types after the `:` in a class header. Constructor arguments and delegates are skipped. */
+    private fun supertypes(): List<Supertype> {
         if (!isPastNewlines(":")) {
             return emptyList()
         }
 
-        val supertypes = mutableListOf<TypeRef>()
+        val supertypes = mutableListOf<Supertype>()
         do {
             supertypes += supertype()
         } while (isPastNewlines(","))
@@ -470,7 +505,7 @@ internal class KotlinParser(
     }
 
     /** Reads one supertype, starting at the `:` or `,` before it. */
-    private fun supertype(): TypeRef {
+    private fun supertype(): Supertype {
         skipNewlines()
         index++
         skipNewlines()
@@ -479,12 +514,13 @@ internal class KotlinParser(
         }
 
         val type = type()
+        val called = isSymbol("(")
         skipArguments()
         if (skipPastNewlines("by")) {
             delegate()
         }
 
-        return type
+        return Supertype(type, called)
     }
 
     /** Skips the expression after `by` in a class header, up to the next supertype or the body of the class. */
@@ -501,10 +537,12 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the delegate expression ends at [index].
+     * Checks whether the delegate expression ends at [index].
      *
-     * A line break ends it as it ends a statement, unless the expression goes on (see [continues]). A `{` opens the
-     * class body, unless it opens a branch of an `if`, `else`, `when`, `try`, `catch` or `finally` (see [opensBranch]).
+     * - A line break ends the expression, unless the expression continues on the next line (see [continues]).
+     * - A `{` ends the expression, because it opens the class body. The exception is a `{` that opens a branch of an
+     *   expression such as `if` or `try` (see [opensBranch]).
+     * - A `,`, a `;` or a closing bracket always ends the expression.
      */
     private fun endsDelegate(): Boolean {
         val at = significantAt(index, 1)
@@ -517,8 +555,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the `{` at [brace] opens a branch of an `if`, `else`, `try`, `catch` or `finally`, or the cases of a
-     * `when`.
+     * Checks whether the `{` at [brace] opens a branch or the cases of a `when`.
+     *
+     * The branches are those of `if`, `else`, `try`, `catch` and `finally`.
      */
     private fun opensBranch(brace: Int): Boolean {
         val before = significantAt(brace - 1, -1)
@@ -529,14 +568,14 @@ internal class KotlinParser(
         return tokens[before].word() in BRANCH_AFTER
     }
 
-    /** Skips an object expression, `object : T { … }` or `object { … }`. */
+    /** Skips an object expression, such as `object : T { … }` or `object { … }`. */
     private fun anonymousObject() {
         index++
         supertypes()
         block()
     }
 
-    /** Skips a `where T : A, U : B` clause, if there is one. */
+    /** Skips a clause such as `where T : A, U : B`, if there is one. */
     private fun constraints() {
         if (!isPastNewlines("where")) {
             return
@@ -552,7 +591,7 @@ internal class KotlinParser(
         } while (isPastNewlines(","))
     }
 
-    /** Reads a class body, `{ … }`: first the entries of an `enum class` when [enum], then the declarations. */
+    /** Reads a class body, `{ … }`. When [enum], the body starts with the entries of an `enum class`. */
     private fun body(enum: Boolean): Body {
         skipNewlines()
         val open = tokens[index++]
@@ -566,8 +605,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads the entries of an `enum class`, up to and past an optional `;` after the last; their annotations,
-     * arguments and bodies are skipped.
+     * Reads the entries of an `enum class` and returns their names. Their annotations, arguments and bodies are
+     * skipped.
+     *
+     * A `;` after the last entry is optional and is skipped too.
      */
     private fun entries(): List<String> {
         val entries = mutableListOf<String>()
@@ -579,7 +620,7 @@ internal class KotlinParser(
         return entries
     }
 
-    /** Reads an entry of an `enum class` and returns its name; null when no entry follows. */
+    /** Reads an entry of an `enum class` and returns its name, or null when no entry follows. */
     private fun entry(): String? {
         skipNewlines()
         while (isSymbol("@")) {
@@ -601,9 +642,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads a property: its name, its type, and its initializer or else the value its getter returns.
+     * Reads a property with its name, type and value.
      *
-     * A delegated property, `by …`, has no initializer.
+     * The value is the initializer or, without one, the value of the getter (see [accessors]). A delegated property,
+     * `by …`, has no value.
      */
     private fun property(modifiers: Set<String>): PropertyDecl {
         index++
@@ -632,8 +674,12 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads the name of a function or property, past its type parameters, annotations and receiver, `<T> @A T?.f` or
-     * `((A) -> B).f`, over as many lines as they take.
+     * Reads the name of a function or property.
+     *
+     * Type parameters, annotations and a receiver type may come before the name, over several lines. These are skipped.
+     * For example: `<T> @A T?.f` or `((A) -> B).f`.
+     *
+     * @param what the description of the name for the error message
      */
     private fun declaredName(what: String): Token =
         overLines {
@@ -655,8 +701,13 @@ internal class KotlinParser(
         }
 
     /**
-     * Reads on from [first] to the last name of a receiver and declaration, `A<B>?.C.f`, and returns that name: the
-     * declaration's own.
+     * Reads the rest of a receiver type and the name of the declaration after it, and returns that name.
+     *
+     * For example, the result is `f` for `A<B>?.C.f`. A declaration without a receiver has only its own name, which is
+     * [first].
+     *
+     * @param first the name that was already read, or null after a receiver type in parentheses
+     * @param what the description of the name for the error message
      */
     private fun lastName(
         first: Token?,
@@ -674,7 +725,7 @@ internal class KotlinParser(
         return name ?: throw syntaxError(expected(what))
     }
 
-    /** Reads the expression after `=` or `by`, past the line breaks around the `=` or `by`. */
+    /** Reads the expression after `=` or `by`. There may be line breaks before and after the `=` or `by`. */
     private fun value(): Expr {
         skipNewlines()
         index++
@@ -683,8 +734,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads the accessors after a property and returns the value the getter returns when it has the form
-     * `get() = …`; null otherwise.
+     * Reads the accessors after a property and returns the value of the getter (see [accessorValue]).
+     *
+     * Returns null when there is no getter, or when the getter has no body.
      */
     private fun accessors(): Expr? {
         var getter: Expr? = null
@@ -692,14 +744,16 @@ internal class KotlinParser(
             val accessor = accessor() ?: return getter
             val value = accessorValue()
             if (accessor == "get") {
-                getter = value ?: getter
+                getter = value
             }
         }
     }
 
     /**
-     * Reads past the `get`, `set` or `field` keyword of an accessor or backing field, with the modifiers and
-     * annotations before it, and returns the keyword; null, with nothing read, when none follows.
+     * Reads the start of an accessor or explicit backing field, and returns its keyword `get`, `set` or `field`.
+     *
+     * Modifiers and annotations before the keyword are skipped. When no accessor or backing field follows, nothing is
+     * read and the result is null.
      */
     private fun accessor(): String? {
         val start = index
@@ -717,8 +771,11 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads past the rest of an accessor: its parameter, type and body. Returns the value when the body has the
-     * form `= …`, else null.
+     * Reads the rest of an accessor after its keyword, which can have a parameter, a type and a body.
+     *
+     * - A body such as `= 1` gives the value of that expression.
+     * - A block body gives [Expr.Other].
+     * - An accessor without a body gives null.
      */
     private fun accessorValue(): Expr? {
         skipArguments()
@@ -730,14 +787,16 @@ internal class KotlinParser(
             return value()
         }
 
-        if (isPastNewlines("{")) {
-            block()
+        if (!isPastNewlines("{")) {
+            return null
         }
 
-        return null
+        val start = index
+        block()
+        return Expr.Other(text(start, index))
     }
 
-    /** Skips a function: its signature, and its body or the expression it returns. */
+    /** Skips a function with its signature and its body. */
     private fun function() {
         index++
         declaredName("a function name")
@@ -758,7 +817,7 @@ internal class KotlinParser(
         }
     }
 
-    /** Reads `typealias A<T> = B` and keeps only its name. */
+    /** Reads a type alias such as `typealias A<T> = B`, and keeps only its name and whether it is private. */
     private fun typeAlias(modifiers: Set<String>): AliasDecl {
         index++
         val name =
@@ -777,10 +836,11 @@ internal class KotlinParser(
     }
 
     /**
-     * Skips a secondary constructor: its parameters, its call of another constructor, and its body.
+     * Skips a secondary constructor, with its parameters, its call of another constructor and its body.
      *
-     * Only a class has one. Outside a class body ([inClass] false) it must belong to a class this parser misread, so it
-     * throws rather than let that go unnoticed.
+     * @param inClass whether the constructor is in a class body, the only place where Kotlin allows one
+     * @throws SourceSyntaxException when [inClass] is false. The constructor then belongs to a class that this parser
+     *   misread, and that must not go unnoticed.
      */
     private fun constructor(inClass: Boolean) {
         if (!inClass) {
@@ -803,7 +863,7 @@ internal class KotlinParser(
         }
     }
 
-    /** Skips a constructor delegation call, `this(…)` or `super(…)`. */
+    /** Skips the call of another constructor, `this(…)` or `super(…)`. */
     private fun constructorCall() {
         skipNewlines()
         name("'this' or 'super'")
@@ -814,7 +874,11 @@ internal class KotlinParser(
         skipBrackets()
     }
 
-    /** Skips a block, `{ … }`, past the line breaks before it; throws when none follows. */
+    /**
+     * Skips a block, `{ … }`, and the line breaks before it.
+     *
+     * @throws SourceSyntaxException when no block follows
+     */
     private fun block() {
         skipNewlines()
         if (!isSymbol("{")) {
@@ -825,11 +889,15 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads a type: a name with its type arguments, a function type with or without a receiver, or one of those in
-     * parentheses; each may be nullable.
+     * Reads a type.
      *
-     * Annotations, `suspend` and `context(…)` before it are skipped. Line breaks inside a type are insignificant, as
-     * inside brackets; those after it are left for what follows.
+     * **Forms.** A type is a name with its type arguments, or a function type with or without a receiver. Any type may
+     * be in parentheses and may be nullable.
+     *
+     * **Prefixes.** Annotations, `suspend` and `context(…)` before the type are skipped.
+     *
+     * **Line breaks.** Line breaks inside the type are ignored. Line breaks after the type are not read, because they
+     * can end the declaration.
      */
     private fun type(): TypeRef =
         overLines {
@@ -837,7 +905,12 @@ internal class KotlinParser(
             if (isSymbol("(")) parenthesizedType() else plainType()
         }
 
-    /** Reads a function type or a type in parentheses, or a function type with that as its receiver: `(A).() -> B`. */
+    /**
+     * Reads a type that starts with `(`.
+     *
+     * This is a function type or a type in parentheses. Either one can also be the receiver of another function type,
+     * such as `(A).() -> B`.
+     */
     private fun parenthesizedType(): TypeRef {
         val type = functionType()
         // After a receiver in parentheses comes the name of a function, `fun ((A) -> B).twice()`, or a `(`.
@@ -845,7 +918,13 @@ internal class KotlinParser(
         return if (receiver) functionType(type) else type
     }
 
-    /** Reads a type `A`, a definitely non-null type, `A & Any`, or a function type with receiver: `A.(B) -> C`. */
+    /**
+     * Reads a type that starts with a name.
+     *
+     * - `A` is a named type.
+     * - `A & Any` is a type that is never null, and is returned as `A`.
+     * - `A.(B) -> C` is a function type with a receiver.
+     */
     private fun plainType(): TypeRef {
         val type = namedType()
         return when {
@@ -864,7 +943,7 @@ internal class KotlinParser(
         }
     }
 
-    /** Skips what may come before a type, in any order: annotations, `suspend` and `context(…)`. */
+    /** Skips any annotations, `suspend` and `context(…)` before a type, in any order. */
     private fun skipTypePrefix() {
         while (true) {
             when {
@@ -876,7 +955,7 @@ internal class KotlinParser(
         }
     }
 
-    /** Reads a named type, `A.B<C>`, each part with its type arguments, and any `?` after the last. */
+    /** Reads a named type such as `A<B>.C<D>?`, with the type arguments of each part. */
     private fun namedType(): TypeRef {
         val path = mutableListOf(name("a type").text)
         val outer = mutableMapOf<Int, List<TypeRef>>()
@@ -916,7 +995,7 @@ internal class KotlinParser(
         return arguments
     }
 
-    /** Reads a type argument: `*`, or a type with or without `in` or `out` before it. */
+    /** Reads a type argument, which is `*` or a type. An `in` or `out` before the type is skipped. */
     private fun typeArgument(): TypeRef {
         if (isSymbol("*")) {
             index++
@@ -930,7 +1009,12 @@ internal class KotlinParser(
         return type()
     }
 
-    /** Reads the rest of a function type with a [receiver], `A.(B) -> C`, or a nullable one, `A?.(B) -> C`. */
+    /**
+     * Reads the rest of a function type after its [receiver], such as `.(B) -> C` in `A.(B) -> C`.
+     *
+     * The receiver is nullable when a `?.` follows, because the lexer reads the `?` and `.` of `A?.(B) -> C` as one
+     * symbol.
+     */
     private fun functionType(receiver: TypeRef): TypeRef {
         val type = if (isSymbol("?.")) receiver.copy(nullable = true) else receiver
         index++
@@ -942,7 +1026,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads a function type, `(A, B) -> C`, as one type named by its signature, or a type in parentheses, `(A)?`.
+     * Reads a function type, `(A, B) -> C`, or a type in parentheses, `(A)?`.
+     *
+     * A function type becomes one type with its whole signature as the name.
      */
     private fun functionType(): TypeRef {
         val parameters = inside(")") { functionParameters() }
@@ -960,7 +1046,7 @@ internal class KotlinParser(
         return if (nullable()) type.copy(nullable = true) else type
     }
 
-    /** Reads the parameter types of a function type, each with or without a name before it. */
+    /** Reads the types of the parameters in a function type. A name before a type is skipped. */
     private fun functionParameters(): List<TypeRef> {
         val parameters = mutableListOf<TypeRef>()
         while (before(")")) {
@@ -979,7 +1065,7 @@ internal class KotlinParser(
         return parameters
     }
 
-    /** Reads past any `?` that follows and returns whether there was one, which makes a type nullable. */
+    /** Skips any `?` after a type and returns whether there was one, which makes the type nullable. */
     private fun nullable(): Boolean {
         var nullable = false
         while (isSymbol("?")) {
@@ -991,11 +1077,16 @@ internal class KotlinParser(
     }
 
     /**
-     * Reads an expression: a literal, a string template, a name, a class literal, an array, or `+ - * / %` and signs
-     * applied to those, in parentheses or not.
+     * Reads an expression, and returns [Expr.Other] when it is not a simple expression.
      *
-     * Any other expression, or one followed by anything but its end, is skipped by its brackets and, in a
-     * [statement], up to the line break that ends it, and returned as [Expr.Other].
+     * These expressions are simple:
+     *
+     * - A literal, a string template, a name, a class literal or an array.
+     * - The operators `+`, `-`, `*`, `/` and `%` and the signs `+` and `-`, applied to simple expressions.
+     * - A simple expression in parentheses.
+     *
+     * @param statement whether a line break can end the expression, as after the `=` of a property but not in an
+     *   argument
      */
     private fun expression(statement: Boolean): Expr {
         val start = index
@@ -1010,9 +1101,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether an expression ends at [index], or at the end of the tokens.
+     * Checks whether an expression ends at [index]. The end of the tokens always ends it.
      *
-     * In a [statement] it ends at `;`, `}` or a line break after which it does not go on; elsewhere at `,`, `)` or `]`.
+     * - In a [statement], the expression ends at `;`, `}` or a line break, unless it continues after that line break.
+     * - Elsewhere, the expression ends at `,`, `)` or `]`.
      */
     private fun ends(statement: Boolean): Boolean {
         val token = current() ?: return true
@@ -1028,8 +1120,10 @@ internal class KotlinParser(
     private fun product(): Expr? = operation(setOf("*", "/", "%"), ::unary)
 
     /**
-     * Reads operands with [operand], joined left to right by [operators]; a line break may follow an operator. Null
-     * when an operand has no form.
+     * Reads operands with [operand] and joins them from left to right with the [operators] between them.
+     *
+     * A line break may follow an operator. Returns null when one of the operands is not a simple expression (see
+     * [expression]).
      */
     private fun operation(
         operators: Set<String>,
@@ -1083,10 +1177,14 @@ internal class KotlinParser(
     }
 
     /**
-     * Returns a number literal typed as Kotlin types it; null for an unsigned one, `1u`, or one out of range.
+     * Returns a number literal with the type that Kotlin gives it.
      *
-     * `80`, `0xFF` and `0b101` are an [Int], or a [Long] with `L` or when no `Int` holds them, as `0xFFFFFFFF`; `0.5`
-     * and `1e3` are a [Double], and `2f` a [Float].
+     * - A whole number such as `80`, `0xFF` or `0b101` is an [Int]. It is a [Long] with the suffix `L` or when it does
+     *   not fit in an [Int], such as `0xFFFFFFFF`.
+     * - A floating-point number such as `0.5` or `1e3` is a [Double], or a [Float] with the suffix `f`.
+     *
+     * Returns null for an unsigned number such as `1u`, and for a whole number that does not fit in a [Long]. A
+     * floating-point number that is too large for its type becomes infinity.
      */
     private fun number(token: Token): Expr? {
         val text = token.text.replace("_", "").lowercase()
@@ -1111,15 +1209,21 @@ internal class KotlinParser(
         return value?.let { Expr.Literal(whole(text, it), token.text) }
     }
 
-    /** Returns [value], parsed from [text], as an [Int], or a [Long] with suffix `L` or when no [Int] holds it. */
+    /**
+     * Returns [value] as an [Int] if possible.
+     *
+     * The result is a [Long] when [value] does not fit in an [Int], or when its [text] has the suffix `L`.
+     */
     private fun whole(
         text: String,
         value: Long,
     ): Number = if (text.endsWith('l') || value.toInt().toLong() != value) value else value.toInt()
 
     /**
-     * Reads `true`, `false`, `null`, a name, a class literal, or an array made by `arrayOf(…)`, `intArrayOf(…)`,
-     * `longArrayOf(…)` or `emptyArray()`; null for any other call.
+     * Reads `true`, `false`, `null`, a name, a class literal or an array.
+     *
+     * An array is a call of `arrayOf`, `intArrayOf`, `longArrayOf` or `emptyArray` with only simple expressions as
+     * arguments (see [expression]). Any other call gives null.
      */
     private fun named(): Expr? {
         val first = tokens[index++]
@@ -1151,7 +1255,7 @@ internal class KotlinParser(
         }
     }
 
-    /** Reads a parenthesized expression, `(…)`, or an array literal, `[…]`; null for anything else. */
+    /** Reads an expression in parentheses or an array literal, `[…]`. Returns null for anything else. */
     private fun grouped(token: Token): Expr? =
         when (token.text) {
             "(" -> items(")")?.takeIf { it.first.size == 1 }?.first?.single()
@@ -1160,8 +1264,10 @@ internal class KotlinParser(
         }
 
     /**
-     * Reads the comma-separated expressions in the bracket at [index] up to [close], and returns them with the text of
-     * the whole; null when one of them has no form.
+     * Reads the comma-separated expressions in the bracket at [index] up to its [close].
+     *
+     * Returns the expressions with the source text of the whole. Returns null when one of them is not a simple
+     * expression (see [expression]).
      */
     private fun items(close: String): Pair<List<Expr>, String>? {
         val start = index++
@@ -1176,7 +1282,10 @@ internal class KotlinParser(
         return items to text(start, index)
     }
 
-    /** Reads the comma-separated expressions up to [close]; null when one of them has no form. */
+    /**
+     * Reads the comma-separated expressions before [close], or returns null when one of them is not a simple
+     * expression.
+     */
     private fun separated(close: String): List<Expr>? {
         val items = mutableListOf<Expr>()
         while (before(close)) {
@@ -1192,11 +1301,13 @@ internal class KotlinParser(
     }
 
     /**
-     * Skips an expression, up to a `;` or a closing bracket outside its own brackets.
+     * Skips an expression.
      *
-     * Outside a [statement] a `,` ends it too and line breaks are insignificant; in a statement, a line break after
-     * which it does not go on ends it. A type after `as` or `is`, or the type arguments of a call, are read as a type,
-     * so their `,` and `>` end nothing.
+     * **End.** The expression ends at a `;` or at a closing bracket that was opened outside it. In a [statement] it can
+     * also end at a line break (see [continues]). Elsewhere it also ends at a `,`, and line breaks are ignored.
+     *
+     * **Types.** The type after `as` or `is` and the type arguments of a call are skipped as a whole. A `,` or `>`
+     * inside them therefore does not end the expression.
      */
     private fun skipExpression(statement: Boolean) {
         while (true) {
@@ -1209,7 +1320,10 @@ internal class KotlinParser(
         }
     }
 
-    /** Whether [token] ends an expression: a `;` or a closing bracket, or a `,` unless in a [statement]. */
+    /**
+     * Checks whether [token] ends an expression, as a `;` or a closing bracket. Outside a [statement], a `,` ends it
+     * too.
+     */
     private fun endsExpression(
         token: Token,
         statement: Boolean,
@@ -1218,7 +1332,7 @@ internal class KotlinParser(
         return ends && token.type == TokenType.SYMBOL
     }
 
-    /** Skips [token] in an expression, with what belongs to it: a type, the body of an object, brackets. */
+    /** Skips [token] in an expression, together with the type, object body or brackets that belong to it. */
     private fun skipToken(token: Token) {
         when {
             token.word() == "object" -> anonymousObject()
@@ -1228,7 +1342,10 @@ internal class KotlinParser(
         }
     }
 
-    /** Skips the symbol [token] in an expression, with the annotation, brackets or type arguments it opens. */
+    /**
+     * Skips the symbol [token] in an expression, together with the annotation, brackets or type arguments that it
+     * opens.
+     */
     private fun skipSymbol(token: Token) {
         when {
             token.text in OPENING -> skipBrackets()
@@ -1240,33 +1357,35 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether [token], at [index], starts an annotation rather than a label: the `@` of a label has a name right
-     * before it, `l@ {` or `this@A`, other than a keyword such as `in` or `else`.
+     * Checks whether [token], which is at [index], is the `@` of an annotation and not of a label.
+     *
+     * The `@` of a label comes right after a name, as in `l@ {` or `this@A`. A keyword such as `in` or `else` does not
+     * count as a name here.
      */
     private fun opensAnnotation(token: Token): Boolean {
         val label = isName(index - 1) && tokens[index - 1].word() !in CONTINUES_AFTER_WORDS
         return token.text == "@" && !label
     }
 
-    /** Skips an annotation in an expression, with the line breaks before what it annotates. */
+    /** Skips an annotation in an expression, and the line breaks between it and what it annotates. */
     private fun skipAnnotation() {
         annotations()
         skipNewlines()
     }
 
     /**
-     * Skips `<` as a comparison, after which the expression goes on at the next line.
+     * Skips a `<` that is a comparison, and the line breaks after it. The expression continues on the next line.
      *
-     * A `>` at the end of a line does not go on: the exporter cannot always tell it from the close of type arguments,
-     * and taking the one for the other would lose the declaration after it. So `a >` before a line break fails to
-     * read, and stops the export.
+     * A `>` at the end of a line does not get the same treatment, because it can also close type arguments. If the
+     * parser took such a `>` for a comparison, it would lose the declaration on the next line. An expression with a
+     * line break after a comparison `>` therefore cannot be read, and stops the export.
      */
     private fun lessThan() {
         index++
         skipNewlines()
     }
 
-    /** Skips a cast or type check: `as T`, `as? T` or `is T`. */
+    /** Skips a cast or type check, such as `as T`, `as? T` or `is T`. */
     private fun cast() {
         index++
         if (isSymbol("?")) {
@@ -1278,11 +1397,14 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the `<` at [from] opens the type arguments after a name, as in `emptyMap<String, Int>()` or
-     * `List<String>::class`, rather than being a comparison.
+     * Checks whether the `<` at [from] opens type arguments, and is not a comparison.
      *
-     * It does when only what type arguments hold comes before its matching `>`, and `(`, `::`, `.`, `?.` or `{`
-     * follows that.
+     * For example: `emptyMap<String, Int>()` or `List<String>::class`. The `<` opens type arguments when all of these
+     * are true:
+     *
+     * - A name comes right before it.
+     * - Only tokens that type arguments can hold come before its matching `>`.
+     * - That `>` is followed by `(`, `::`, `.`, `?.` or `{`.
      */
     private fun typeArguments(from: Int): Boolean {
         if (!isName(from - 1)) {
@@ -1304,16 +1426,19 @@ internal class KotlinParser(
     }
 
     /**
-     * Whether the expression before the line break at [index] goes on after it, where Kotlin's grammar allows that.
+     * Checks whether the expression before the line break at [index] continues after it, as Kotlin's grammar allows.
      *
-     * It does after an operator ([CONTINUES_AFTER]), a keyword such as `else` ([CONTINUES_AFTER_WORDS]) or the
-     * condition of an `if`; or before a token such as `.`, `?:`, `else` or `{` ([CONTINUES_BEFORE]).
+     * The expression continues in each of these cases:
+     *
+     * - The line ends with an operator ([CONTINUES_AFTER]) or with a keyword such as `else` ([CONTINUES_AFTER_WORDS]).
+     * - The line ends with the condition of an `if`.
+     * - The next line starts with a token such as `.`, `?:`, `else` or `{` ([CONTINUES_BEFORE]).
      */
     private fun continues(): Boolean =
         // A statement holds a token before its line break: at least its `=`.
         goesOnAfter(significantAt(index - 1, -1)) || significant(index, 1).text in CONTINUES_BEFORE
 
-    /** Whether an expression goes on after the token at [at], at the end of its line. */
+    /** Checks whether an expression continues on the next line after the token at [at], the last one on its line. */
     private fun goesOnAfter(at: Int): Boolean {
         val token = tokens[at]
         return when {
@@ -1323,10 +1448,10 @@ internal class KotlinParser(
         }
     }
 
-    /** Whether the `)` at [at] closes the condition of an `if`, whose branch may start on the next line. */
+    /** Checks whether the `)` at [at] closes the condition of an `if`. The branch may then start on the next line. */
     private fun closesIfCondition(at: Int): Boolean = isWord("if", beforeParentheses(at))
 
-    /** Returns the index just before the `(` that the `)` at [at] closes. */
+    /** Returns the index of the token right before the `(` that matches the `)` at [at]. */
     private fun beforeParentheses(at: Int): Int {
         var open = at
         var level = 0
@@ -1338,7 +1463,7 @@ internal class KotlinParser(
         return open
     }
 
-    /** Skips `<…>` with everything nested in it. */
+    /** Skips type arguments or type parameters, `<…>`, with everything nested in them. */
     private fun skipAngles() {
         val open = tokens[index++]
         var level = 1
@@ -1353,14 +1478,19 @@ internal class KotlinParser(
         }
     }
 
-    /** Skips `(…)` when it follows. */
+    /** Skips the arguments or parameters in parentheses, `(…)`, if there are any. */
     private fun skipArguments() {
         if (isSymbol("(")) {
             skipBrackets()
         }
     }
 
-    /** Skips the brackets at [index], `(…)`, `[…]` or `{…}`, with all they hold. */
+    /**
+     * Skips the brackets at [index], `(…)`, `[…]` or `{…}`, with everything inside them.
+     *
+     * Declarations inside a `{…}` are not read. Their annotations are added to [inCode], so that they do not go
+     * unnoticed.
+     */
     private fun skipBrackets() {
         val open = ArrayDeque<Token>()
         do {
@@ -1370,13 +1500,25 @@ internal class KotlinParser(
                 token.type != TokenType.SYMBOL -> Unit
                 token.text in OPENING -> open.addLast(token)
                 token.text in CLOSING -> matches(BRACKETS.getValue(open.removeLast().text), token)
+                token.text == "@" -> keepAnnotation(open)
             }
 
             index++
         } while (open.isNotEmpty())
     }
 
-    /** Throws a [SourceSyntaxException] unless [token] is [closer], the bracket that closes an open one. */
+    /** Adds the annotation at [index] to [inCode] when at least one of the [opened] brackets is a `{`. */
+    private fun keepAnnotation(opened: List<Token>) {
+        if (opensAnnotation(tokens[index]) && opened.any { it.text == "{" }) {
+            inCode += tokens.annotationAt(index)
+        }
+    }
+
+    /**
+     * Checks that [token] is [closer], the bracket that must close the last open one.
+     *
+     * @throws SourceSyntaxException when it is another bracket
+     */
     private fun matches(
         closer: String,
         token: Token,
@@ -1386,7 +1528,11 @@ internal class KotlinParser(
         }
     }
 
-    /** Runs [read] inside the bracket at [index], where line breaks are insignificant, then moves past its [closer]. */
+    /**
+     * Moves past the bracket at [index], runs [read], and then moves past the [closer] of that bracket.
+     *
+     * Line breaks between the brackets are insignificant.
+     */
     private fun <T> inside(
         closer: String,
         read: () -> T,
@@ -1400,8 +1546,10 @@ internal class KotlinParser(
     }
 
     /**
-     * Runs [read] with line breaks insignificant, as inside brackets; the line breaks after what it read are left for
-     * what follows.
+     * Runs [read] with line breaks ignored, as they are inside brackets.
+     *
+     * If [read] also moved past line breaks at the end, the cursor goes back to before them. They can still end the
+     * declaration.
      */
     private fun <T> overLines(read: () -> T): T {
         depth++
@@ -1414,7 +1562,11 @@ internal class KotlinParser(
         return result
     }
 
-    /** Moves past [closer], the bracket that closes [opening]; throws when it is missing. */
+    /**
+     * Moves past [closer], the bracket that closes [opening].
+     *
+     * @throws SourceSyntaxException when another token or the end of the file comes first
+     */
     private fun close(
         closer: String,
         opening: Token,
@@ -1435,7 +1587,12 @@ internal class KotlinParser(
         index++
     }
 
-    /** Moves [skip] tokens on and reads the name there; throws, expecting [what], when no name is there. */
+    /**
+     * Moves [skip] tokens ahead and reads the name there.
+     *
+     * @param what the description of the name for the error message
+     * @throws SourceSyntaxException when there is no name at that place
+     */
     private fun name(
         what: String,
         skip: Int = 0,
@@ -1451,10 +1608,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Returns the token at the cursor.
+     * Returns the token at the cursor, or null at the end of the tokens.
      *
-     * Inside a bracket, where line breaks are insignificant, the cursor first moves past them, so every look at the
-     * cursor sees what Kotlin sees there.
+     * Line breaks inside brackets are insignificant. The cursor therefore first moves past them.
      */
     private fun current(): Token? {
         if (depth > 0) {
@@ -1464,26 +1620,31 @@ internal class KotlinParser(
         return tokens.getOrNull(index)
     }
 
-    /** Whether a token other than [closer] is at the cursor: something to read before it. */
+    /**
+     * Checks whether there is still something to read before [closer]. Returns false at the end of the tokens as well.
+     */
     private fun before(closer: String): Boolean = current()?.isSymbol(closer) == false
 
-    /** Whether the token at the cursor is [symbol], as [current] sees it. */
+    /**
+     * Checks whether the token at the cursor is [symbol]. Inside brackets, line breaks are skipped first (see
+     * [current]).
+     */
     private fun isSymbol(symbol: String): Boolean = current()?.isSymbol(symbol) == true
 
-    /** Whether the token at [at] itself is [symbol]; unlike [current], it does not skip line breaks. */
+    /** Checks whether the token at [at] is [symbol]. Line breaks are never skipped. */
     private fun isSymbol(
         symbol: String,
         at: Int,
     ): Boolean = tokens.getOrNull(at)?.isSymbol(symbol) == true
 
-    /** Whether the token at the cursor is one of [symbols], as [current] sees it. */
+    /** Checks whether the token at the cursor is one of [symbols]. Inside brackets, line breaks are skipped first. */
     private fun isAnySymbol(symbols: Set<String>): Boolean =
         current()?.let { it.type == TokenType.SYMBOL && it.text in symbols } == true
 
-    /** Whether the token at the cursor is the keyword [word], as [current] sees it. */
+    /** Checks whether the token at the cursor is the keyword [word]. Inside brackets, line breaks are skipped first. */
     private fun isWord(word: String): Boolean = current()?.word() == word
 
-    /** Whether the token at [at] is the keyword [word]. */
+    /** Checks whether the token at [at] is the keyword [word]. Line breaks are never skipped. */
     private fun isWord(
         word: String,
         at: Int,
@@ -1491,22 +1652,26 @@ internal class KotlinParser(
 
     private fun isName(at: Int): Boolean = tokens.getOrNull(at)?.type == TokenType.IDENTIFIER
 
-    /** Whether the first token from [index] that is not a line break is [text], and not a name in backticks. */
+    /**
+     * Checks whether the first token from [index] that is not a line break is [text]. A name in backticks never
+     * matches.
+     */
     private fun isPastNewlines(text: String): Boolean {
         val token = significant(index, 1)
         return token.text == text && !token.quoted
     }
 
     /**
-     * Returns the first token from [from] that is not a line break, going forward or, with a [step] of -1, back; [END]
-     * when there is none before either end of the tokens.
+     * Returns the first token from index [from] that is not a line break, or [END] when there is none.
+     *
+     * @param step the direction of the search, which is 1 for forward and -1 for backward
      */
     private fun significant(
         from: Int,
         step: Int,
     ): Token = tokens.getOrNull(significantAt(from, step)) ?: END
 
-    /** Returns the index where [significant] finds its token; an index past either end of the tokens when none. */
+    /** Returns the index of the token that [significant] finds, or an index outside the tokens when there is none. */
     private fun significantAt(
         from: Int,
         step: Int,
@@ -1526,8 +1691,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Moves past [symbol] and the line breaks before it and returns true; false, with nothing read, when it does not
-     * follow.
+     * Skips line breaks and the [symbol] after them, and returns true.
+     *
+     * When another token follows the line breaks, nothing is read and the result is false.
      */
     private fun skipPastNewlines(symbol: String): Boolean {
         if (!isPastNewlines(symbol)) {
@@ -1539,7 +1705,7 @@ internal class KotlinParser(
         return true
     }
 
-    /** Skips line breaks and `;`, which separate declarations. */
+    /** Skips any line breaks and `;`, which separate declarations. */
     private fun skipSeparators() {
         while (tokens.getOrNull(index)?.let { it.type == TokenType.NEWLINE || it.isSymbol(";") } == true) {
             index++
@@ -1547,8 +1713,9 @@ internal class KotlinParser(
     }
 
     /**
-     * Returns the tokens from [start] up to [end] as text, without line breaks and with a space only between two
-     * adjacent names or literals.
+     * Returns the tokens from [start] up to [end] as text, without line breaks.
+     *
+     * There is a space only between two adjacent names or literals.
      */
     private fun text(
         start: Int,
@@ -1568,7 +1735,10 @@ internal class KotlinParser(
         return text.toString()
     }
 
-    /** Returns the message that [what] was expected at [index] but something else was found, and its line. */
+    /**
+     * Returns the message that [what] was expected but something else is at [index], together with the line of the
+     * error.
+     */
     private fun expected(what: String): Pair<String, Int> {
         // Only a token read before can bring the parser to the end.
         val token = tokens.getOrNull(index) ?: return "$what expected, but the file ends" to tokens.last().line
@@ -1577,20 +1747,70 @@ internal class KotlinParser(
     }
 
     private fun syntaxError(reasonAndLine: Pair<String, Int>) =
-        SourceSyntaxException(reasonAndLine.first, reasonAndLine.second)
+        SourceSyntaxException(
+            reason = reasonAndLine.first,
+            line = reasonAndLine.second,
+            hint = INFIX_HINT.takeIf { isAfterInfixName() },
+        )
 
-    /** Creates the error for a file that ends before [closer], reported at the line of [opening]. */
+    /**
+     * Checks whether the line before the token at [index] ends with what can be the name of an infix function.
+     *
+     * For example: `"a" to`, with the second operand on the next line. Kotlin then continues the expression, but this
+     * parser ends it at the name. The error that follows gets a hint about this.
+     */
+    private fun isAfterInfixName(): Boolean {
+        val name = significantAt(index - 1, -1)
+        val atLineEnd = isName(name) && name < index - 1
+        return atLineEnd && endsOperand(name - 1)
+    }
+
+    /**
+     * Checks whether the token at [at] can end an operand, as a literal, a name or a closing bracket.
+     *
+     * A keyword that starts a declaration does not count as a name (see [DECLARING]).
+     */
+    private fun endsOperand(at: Int): Boolean {
+        val token = tokens.getOrNull(at) ?: return false
+        return when (token.type) {
+            TokenType.SYMBOL -> token.text in CLOSING
+            else -> token.type in WORDS && token.word() !in DECLARING
+        }
+    }
+
+    /** Creates the error for a file that ends before [closer]. The error gets the line of [opening]. */
     private fun unclosed(
         closer: String,
         opening: Token,
     ) = SourceSyntaxException("'$closer' expected, but the file ends", opening.line)
+
+    /** The declarations in a class body or a file. */
+    private class Body(
+        val entries: List<String> = emptyList(),
+        val classes: List<ClassDecl> = emptyList(),
+        val properties: List<PropertyDecl> = emptyList(),
+        val aliases: List<AliasDecl> = emptyList(),
+    )
+
+    /**
+     * A supertype in a class header.
+     *
+     * @property called whether the header calls its constructor, as in `Base(id)`, which makes it the superclass
+     */
+    private class Supertype(
+        val type: TypeRef,
+        val called: Boolean,
+    )
 
     private companion object {
         const val A_NAME = "a name"
         const val OPEN_PARENTHESIS = "'('"
         const val COMPANION = "Companion"
 
-        /** What [significant] returns past either end of the tokens: an empty token that matches nothing. */
+        /**
+         * The empty token that [significant] returns when it reaches the start or end of the tokens. It matches
+         * nothing.
+         */
         val END = Token(TokenType.NEWLINE, "", 0)
         const val STAR = "*"
 
@@ -1630,15 +1850,25 @@ internal class KotlinParser(
 
         val PROPERTY = setOf("val", "var")
 
+        /**
+         * The keywords that come right before the name of a declaration. A name after one of these is not an infix
+         * function.
+         */
+        val DECLARING = KINDS.keys + PROPERTY + setOf("fun", "typealias", "package", "import")
+
+        const val INFIX_HINT =
+            "The export does not read on after the name of an infix function, such as to, at the end of a line: " +
+                "write what follows on that line, or the whole expression in parentheses"
+
         /** The keywords of a property's accessors and of its explicit backing field. */
         val ACCESSORS = setOf("get", "set", "field")
         val VARIANCE = setOf("in", "out")
         val CASTS = setOf("as", "is")
 
-        /** What may stand between a receiver type and what follows it: an extension's name or a function type's `(`. */
+        /** The symbols between a receiver type and the name of an extension, or the `(` of a function type. */
         val RECEIVER = setOf(".", "?.")
 
-        /** The symbols a receiver type may hold after its first name. */
+        /** The symbols that can follow the first name of a receiver type, up to the name of the declaration. */
         val IN_RECEIVER = RECEIVER + setOf("<", "?")
 
         val LITERALS = mapOf("true" to true, "false" to false, "null" to null)
@@ -1657,12 +1887,12 @@ internal class KotlinParser(
         val STATEMENT_ENDS = setOf(";", "}")
         val EXPRESSION_ENDS = STATEMENT_ENDS + CLOSING
 
-        /** The symbols a type argument list may hold, besides names. */
+        /** The symbols that may occur in type arguments. */
         val IN_TYPE_ARGUMENTS = setOf("<", ">", ",", ".", "?", "*", "(", ")", "->", "@", ":")
         val TYPE_ARGUMENT_TOKENS = setOf(TokenType.IDENTIFIER, TokenType.SYMBOL, TokenType.NEWLINE)
         val AFTER_TYPE_ARGUMENTS = setOf("(", "::", ".", "?.", "{")
 
-        /** The operators after which an expression goes on at the next line. */
+        /** The operators after which an expression continues on the next line. */
         private val CONTINUES_AFTER =
             setOf(
                 "=",
@@ -1691,25 +1921,25 @@ internal class KotlinParser(
                 "..<",
             )
 
-        /** The keywords after which an expression goes on at the next line, such as `else` in `if (c) 1 else`. */
+        /** The keywords after which an expression continues on the next line, such as the `else` of `if (c) 1 else`. */
         val CONTINUES_AFTER_WORDS = setOf("if", "else", "when", "throw", "in")
 
         /**
-         * The tokens that, at the start of a line, continue the expression on the line before.
+         * The tokens that continue the expression of the previous line when they start a line.
          *
-         * A `{` there is meant as the body of a `when (x)`, an `if`, an `else`, a `try` or an `object : T`.
+         * A `{` in this place opens the body of a `when (x)`, an `if`, an `else`, a `try` or an `object : T`.
          */
         val CONTINUES_BEFORE = setOf("=", ":", ".", "?.", "?:", "&&", "||", "as", "else", "catch", "finally", "{")
 
-        /** The keywords a branch block may follow directly. */
+        /** The keywords that can come right before the `{` of a branch. */
         val BRANCH_AFTER = setOf("else", "when", "try", "finally")
 
-        /** The keywords a branch block may follow after a condition or parameter in parentheses. */
+        /** The keywords of a branch that have a condition or parameter in parentheses before the `{`. */
         val BRANCH_AFTER_CONDITION = setOf("if", "when", "catch")
 
         val PARENTHESES = mapOf(")" to 1, "(" to -1)
     }
 }
 
-/** The text of a character literal. */
+/** Returns the text of a character literal. */
 private fun List<StringPart>.text(): String = (single() as StringPart.Text).value

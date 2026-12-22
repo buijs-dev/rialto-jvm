@@ -18,7 +18,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** No name is both a type and a shape (K1.3). */
+/** Tests that no name is both a type and a shape (K1.3). */
 class FormatNameChecksTest {
     @TempDir
     lateinit var work: Path

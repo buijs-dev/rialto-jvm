@@ -16,29 +16,36 @@ package dev.buijs.rialto.export
 import dev.buijs.rialto.core.api.diagnostics.Location
 import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
 import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.export.annotations.lowerFirst
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
 import dev.buijs.rialto.export.jvmsource.Expr
 import dev.buijs.rialto.export.jvmsource.Parameter
 import dev.buijs.rialto.export.jvmsource.TypeRef
+import dev.buijs.rialto.export.names.SourceClasses
 
 /**
  * Checks an enum in the sealed form and reads its wire values (docs/annotations.md).
  *
- * The sealed form is a `sealed interface` with a nested member per value and, when [extensible], a holder for an
- * unknown value (K2.7). In Kotlin a member is a `data object` and the holder `data class Other(override val wire:
- * String)`; in Java a member is a record without components and the holder `record Other(String wire)`.
+ * The sealed form is a `sealed interface` with a nested member per value. When the enum is [extensible], it also has a
+ * holder for an unknown value (K2.7).
  *
- * @param subtypes the classes that implement it directly, as their declarations name it, also outside its body
+ * - In Kotlin, a member is a `data object` and the holder is `data class Other(override val wire: String)`.
+ * - In Java, a member is a record without components and the holder is `record Other(String wire)`.
+ *
+ * @param subtypes the classes that directly implement the enum, including those outside its body
  */
 internal class SealedEnum(
-    private val declared: Declared,
+    private val declared: ExportClass,
     private val extensible: Boolean,
-    private val subtypes: List<Declared>,
-    /** Whether a type written in a nested class is a `String` that is not null; used for the holder's `wire`. */
+    private val subtypes: List<ExportClass>,
+    /**
+     * Returns whether a type written in a nested class is a non-null `String`. The check of the holder uses it for
+     * `wire`.
+     */
     private val isText: (ClassDecl, TypeRef) -> Boolean,
 ) {
-    /** A mistake in the declaration, or in a class that implements it, which may be in another file. */
+    /** A mistake in the declaration or in a class that implements it. That class may be in another file. */
     data class Mistake(
         val message: String,
         val location: Location,
@@ -49,7 +56,7 @@ internal class SealedEnum(
     private val dialect = declared.dialect
     private val nested = declared.declaration.classes.filterNot { "companion" in it.modifiers }
 
-    /** The nested classes that implement the enum; only those can be its members and its holder. */
+    /** The nested classes that implement the enum. Only these can be its members and its holder. */
     private val implementing = nested.filter { member -> subtypes.any { it.declaration === member } }
     private val members = implementing.filter(::isMember)
     private val holders = implementing.filter(::isHolder)
@@ -58,11 +65,15 @@ internal class SealedEnum(
     /**
      * The wire value of each member, in order of declaration.
      *
-     * That is the string literal its `wire` property overrides, or else its name with a lower-case first letter.
+     * The value is the string literal of the member's `wire` property, or else its name with a lower-case first letter.
      */
     val wires: List<String> = members.map { wire(it)?.literal ?: it.name.lowerFirst() }
 
-    /** The class of the enum for the type index: per wire value its member, and its holder. */
+    /**
+     * Returns the entry of the enum for the type index.
+     *
+     * The entry maps each wire value to its member and names the holder.
+     */
     fun indexed(): IndexedClass =
         IndexedClass(
             className = declared.located.qualified,
@@ -71,7 +82,7 @@ internal class SealedEnum(
             other = holders.singleOrNull()?.name,
         )
 
-    /** Returns every mistake in the declaration and its members; none when it is a valid enum. */
+    /** Returns every mistake in the declaration and its members. The list is empty for a valid enum. */
     fun mistakes(): List<Mistake> =
         buildList {
             addAll(this@SealedEnum.unsupported())
@@ -80,19 +91,25 @@ internal class SealedEnum(
             addAll(this@SealedEnum.holderMistakes())
         }
 
-    /** Returns the hint for each mistake: the form the declaration should take. */
+    /** Returns the hint for every mistake, which shows the form the declaration should take. */
     fun hint(): String {
         val other = if (extensible) ", and " + dialect.implementing(dialect.other, name) else ""
         return "An enum in the sealed form: " + dialect.memberExample(name) + other
     }
 
-    /** Whether [nested] is a member: an `object` (`data` or not), or a record without components. */
+    /**
+     * Returns whether [nested] is a member, which is an `object` or a record without components.
+     *
+     * The `object` does not have to be a `data object`.
+     */
     private fun isMember(nested: ClassDecl): Boolean {
         val emptyRecord = nested.kind == ClassKind.RECORD && nested.constructor == NO_COMPONENTS
         return nested.kind == ClassKind.OBJECT || emptyRecord
     }
 
-    /** Whether [nested] is a holder of an unknown value: a `data class`, or a record with components. */
+    /**
+     * Returns whether [nested] is a holder of an unknown value, which is a `data class` or a record with components.
+     */
     private fun isHolder(nested: ClassDecl): Boolean {
         val dataClass = nested.kind == ClassKind.CLASS && "data" in nested.modifiers
         val record = nested.kind == ClassKind.RECORD && nested.constructor != NO_COMPONENTS
@@ -100,9 +117,9 @@ internal class SealedEnum(
     }
 
     /**
-     * The `wire` property a member declares.
+     * The `wire` property that a member declares.
      *
-     * @property literal its value when that is a string literal; null when it is anything else
+     * @property literal the value of the property, or null when it is not a string literal
      */
     private class Wire(
         val literal: String?,
@@ -112,6 +129,17 @@ internal class SealedEnum(
         member.properties
             .firstOrNull { it.name == WIRE }
             ?.let { Wire((it.initializer as? Expr.Literal)?.value as? String) }
+
+    /**
+     * Returns whether the sealed interface itself gives `wire` a value, through a getter or a Java default method.
+     *
+     * A member without its own `wire` then has that value, and not its name.
+     */
+    private fun givesWire(): Boolean =
+        declared.declaration.properties.any {
+            val computed = declared.located.isJava || it.initializer != null
+            it.name == WIRE && computed
+        }
 
     private fun unsupported(): List<Mistake> =
         unsupported.map {
@@ -140,6 +168,16 @@ internal class SealedEnum(
                     message = "@Enumeration on $name needs at least one ${dialect.member} member",
                     line = line,
                 )
+        }
+
+        if (givesWire()) {
+            members.filter { wire(it) == null }.forEach {
+                mistakes +=
+                    mistake(
+                        message = "$name.${it.name}: its wire is the one of $name, which the export does not compute",
+                        line = it.line,
+                    )
+            }
         }
 
         members.filter { wire(it)?.let { wire -> wire.literal == null } == true }.forEach {
@@ -214,7 +252,7 @@ internal class SealedEnum(
         return mistakes
     }
 
-    /** Returns a mistake at [line] of the file of the declaration. */
+    /** Returns a mistake at [line] in the file of the declaration. */
     private fun mistake(
         message: String,
         line: Int,
@@ -228,12 +266,12 @@ internal class SealedEnum(
 }
 
 /**
- * Whether [type], written in the class [holder], is a `String` that is not null.
+ * Returns whether [type], written in the class [holder], is a non-null `String`.
  *
- * The name counts by the class it stands for there, so also through an import alias, and not when a class of the
- * sources has the name.
+ * The name is resolved in the scope of [holder]. An import alias of `String` therefore counts, but a class of the
+ * sources that is also named `String` does not.
  */
-internal fun Classes.isText(
+internal fun SourceClasses.isText(
     holder: ClassDecl,
     type: TypeRef,
 ): Boolean {
@@ -246,6 +284,6 @@ internal fun Classes.isText(
     return outside(path, scope) == scope.dialect.text
 }
 
-/** Whether this is a `sealed interface`, the sealed form of an enum. */
-internal fun Declared.isSealedInterface(): Boolean =
+/** Returns whether this class is a `sealed interface`, which is the sealed form of an enum. */
+internal fun ExportClass.isSealedInterface(): Boolean =
     declaration.kind == ClassKind.INTERFACE && "sealed" in declaration.modifiers

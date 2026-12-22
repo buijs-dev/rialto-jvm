@@ -84,9 +84,9 @@ private fun RequirementCollector.operation(
 }
 
 /**
- * Adds the transition an operation performs.
+ * Adds the transition that an operation performs.
  *
- * That is either a transition by a rule, or a delete that is allowed only from certain states (`from`).
+ * An operation performs a transition through a rule, or as a delete that is allowed only from certain states (`from`).
  */
 private fun RequirementCollector.transition(
     at: Pointer,
@@ -124,5 +124,5 @@ private fun RequirementCollector.entity(
     }
 }
 
-/** The capability of a transition: `lifecycle.transition`. */
+/** The capability `lifecycle.transition`, without the prefix of its profile. */
 private const val TRANSITION = "transition"

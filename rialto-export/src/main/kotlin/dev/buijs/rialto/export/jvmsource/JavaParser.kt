@@ -18,11 +18,14 @@ import java.nio.file.Path
 /**
  * Parses the tokens of a Java source into a [SourceFile].
  *
- * Declarations of classes, interfaces, enums, records and annotation interfaces are read in full, with their
- * annotations, components, types and constant fields; the bodies of methods, constructors and initializers are skipped
- * by their brackets. A method with a body that takes no parameters and does not return `void`, such as `wire()`, is
- * read as a property, like a Kotlin getter. An annotation argument without a name is passed as `value`, as in Java.
- * Invalid Java throws a [SourceSyntaxException] naming the declaration it is in.
+ * **What is read.** The parser reads classes, interfaces, enums, records and annotation interfaces. It keeps their
+ * annotations, components, types and constant fields.
+ *
+ * **Methods.** A method counts as a property, like a Kotlin getter, when it has a body, takes no parameters and does
+ * not return `void`. For example: `String wire() { … }`.
+ *
+ * **What is skipped.** Bodies of methods, constructors and initializers are skipped up to their closing bracket. Only
+ * the annotations inside them are noted.
  */
 internal class JavaParser(
     private val tokens: List<Token>,
@@ -30,6 +33,19 @@ internal class JavaParser(
 ) {
     private var index = 0
 
+    /**
+     * The annotations found so far in the skipped code of the class that is being read (see [skipBrackets]).
+     *
+     * Annotations in skipped code outside any class also end up in a list here, but [file] does not use that list.
+     */
+    private var inCode = mutableListOf<Annotation>()
+
+    /**
+     * Reads the whole file, which is at [path].
+     *
+     * @throws SourceSyntaxException when the source is not valid Java. The error names the innermost class around it,
+     *   if any.
+     */
     fun file(path: Path): SourceFile {
         val packageName = packageName()
         val imports = mutableListOf<Import>()
@@ -57,7 +73,7 @@ internal class JavaParser(
         )
     }
 
-    /** What a class body or a file declares. */
+    /** The declarations in a class body or a file. */
     private class Body(
         val entries: List<String> = emptyList(),
         val classes: List<ClassDecl> = emptyList(),
@@ -65,7 +81,10 @@ internal class JavaParser(
     )
 
     /**
-     * Reads `package a.b;`, after any annotations (as in a `package-info.java`), and returns `a.b`; empty without one.
+     * Reads `package a.b;` and returns `a.b`, or an empty string when the file has no package declaration.
+     *
+     * Annotations may come before it, as in a `package-info.java`. Without a package declaration nothing is read,
+     * because the annotations then belong to the first declaration.
      */
     private fun packageName(): String {
         val start = index
@@ -84,7 +103,7 @@ internal class JavaParser(
         return name
     }
 
-    /** Reads the rest of `import a.b.C;` or `import a.b.*;`, either one `static` or not, after the `import`. */
+    /** Reads the rest of an import after the word `import`, such as `a.b.C;`, `a.b.*;` or `static a.b.C.D;`. */
     private fun import(): Import {
         val static = isWord("static")
         if (static) {
@@ -102,7 +121,7 @@ internal class JavaParser(
         return Import(path.joinToString("."), all = all, static = static)
     }
 
-    /** Reads a qualified name, `a.b.c`, up to a `.` that no name follows. */
+    /** Reads a qualified name such as `a.b.c`. Stops before a `.` that is not followed by a name. */
     private fun qualifiedName(): List<String> {
         val path = mutableListOf(name(A_NAME).text)
         while (isSymbol(".") && isName(index + 1)) {
@@ -114,10 +133,11 @@ internal class JavaParser(
     }
 
     /**
-     * Reads the declarations up to the end of the file or, when [closed], up to the `}` of a body.
+     * Reads the declarations up to the end of the file. When [closed], it stops before the `}` of the class body.
      *
-     * [constants] is set in the body of an interface, where every field is a constant. A module declaration is read
-     * past only at the top level, and an initializer block anywhere.
+     * Initializer blocks are skipped, and so is a module declaration at the top level of a file.
+     *
+     * @param constants whether every field is a constant, as in the body of an interface
      */
     private fun members(
         closed: Boolean,
@@ -163,16 +183,16 @@ internal class JavaParser(
         }
     }
 
-    /** Whether `non-sealed` is at [index], which the lexer splits into three tokens. */
+    /** Checks whether `non-sealed` is at [index]. The lexer splits this modifier into three tokens. */
     private fun isNonSealed(): Boolean {
         val hyphenated = isWord("non") && isSymbol("-", index + 1)
         return hyphenated && isWord("sealed", index + 2)
     }
 
-    /** Whether an annotation is at [index]: an `@` that does not start `@interface`. */
+    /** Checks whether an annotation is at [index]. The `@` of `@interface` does not start an annotation. */
     private fun isAnnotation(): Boolean = isSymbol("@") && !isWord("interface", index + 1)
 
-    /** Reads an annotation: `@A`, `@a.b.A`, `@A(v)` or `@A(k = v, …)`. */
+    /** Reads an annotation such as `@A`, `@a.b.A`, `@A(v)` or `@A(k = v, …)`. */
     private fun annotation(): Annotation {
         val at = tokens[index++]
         val name = qualifiedName().joinToString(".")
@@ -180,7 +200,7 @@ internal class JavaParser(
         return Annotation(name, at.line, arguments)
     }
 
-    /** Reads an argument of an annotation: by name, or else the single unnamed one, which Java passes as `value`. */
+    /** Reads one argument of an annotation. An argument without a name gets the name `value`, as in Java. */
     private fun argument(): Argument {
         val named = isName(index) && isSymbol("=", index + 1)
         val name = if (named) tokens[index].text else VALUE
@@ -191,7 +211,7 @@ internal class JavaParser(
         return Argument(name, expression())
     }
 
-    /** Whether a class, interface, enum, record or annotation interface is declared at [index]. */
+    /** Checks whether a class, interface, enum, record or annotation interface is declared at [index]. */
     private fun isTypeDeclaration(): Boolean =
         when (look()?.word()) {
             "class", "interface", "enum" -> true
@@ -221,28 +241,31 @@ internal class JavaParser(
                 )
 
         return named(name) {
-            val typeParameters = if (isSymbol("<")) inside(">") { separated(::typeParameter) } else emptyList()
-            val components = if (kind == ClassKind.RECORD) components() else null
-            val supertypes = supertypes()
-            val body = body(enum = ENUM in declared, constants = kind == ClassKind.INTERFACE)
-            ClassDecl(
-                kind = kind,
-                name = name,
-                line = keyword.line,
-                modifiers = declared,
-                annotations = annotations,
-                doc = doc,
-                constructor = components,
-                supertypes = supertypes,
-                entries = body.entries,
-                classes = body.classes,
-                properties = body.properties,
-                typeParameters = typeParameters,
-            )
+            withOwnCode {
+                val typeParameters = if (isSymbol("<")) inside(">") { separated(::typeParameter) } else emptyList()
+                val components = if (kind == ClassKind.RECORD) components() else null
+                val supertypes = supertypes()
+                val body = body(enum = ENUM in declared, constants = kind == ClassKind.INTERFACE)
+                ClassDecl(
+                    kind = kind,
+                    name = name,
+                    line = keyword.line,
+                    modifiers = declared,
+                    annotations = annotations,
+                    doc = doc,
+                    constructor = components,
+                    supertypes = supertypes,
+                    entries = body.entries,
+                    classes = body.classes,
+                    properties = body.properties,
+                    typeParameters = typeParameters,
+                    inCode = inCode,
+                )
+            }
         }
     }
 
-    /** Reads a type parameter of a class, `T extends Comparable<T> & Closeable`, and returns its name only. */
+    /** Reads a type parameter of a class, such as `T extends Comparable<T> & Closeable`, and returns only its name. */
     private fun typeParameter(): String {
         typeAnnotations()
         val name = name("a type parameter").text
@@ -256,7 +279,9 @@ internal class JavaParser(
         return name
     }
 
-    /** Runs [read], adding the declaration [name] to a [SourceSyntaxException] that does not name one yet. */
+    /**
+     * Runs [read], and adds the declaration [name] to any [SourceSyntaxException] that does not name a declaration yet.
+     */
     private fun <T> named(
         name: String,
         read: () -> T,
@@ -264,10 +289,19 @@ internal class JavaParser(
         try {
             read()
         } catch (e: SourceSyntaxException) {
-            throw if (e.declaration == null) SourceSyntaxException(e.reason, e.line, name) else e
+            throw if (e.declaration == null) SourceSyntaxException(e.reason, e.line, name, e.hint) else e
         }
 
-    /** Reads the components of a record, `(…)`. */
+    /** Runs [read] with a new [inCode] list, so that each class collects only the annotations in its own code. */
+    private fun <T> withOwnCode(read: () -> T): T {
+        val outer = inCode
+        inCode = mutableListOf()
+        val result = read()
+        inCode = outer
+        return result
+    }
+
+    /** Reads the components of a record, including the parentheses around them. */
     private fun components(): List<Parameter> {
         if (!isSymbol("(")) {
             throw syntaxError(expected("'('"))
@@ -277,8 +311,9 @@ internal class JavaParser(
     }
 
     /**
-     * Reads a record component: its annotations, its type and its name. Any `Nullable` annotation on it or its type
-     * makes the type nullable.
+     * Reads a record component, which has annotations, a type and a name.
+     *
+     * The type is nullable when a `Nullable` annotation is on the component or on its type.
      */
     private fun component(): Parameter {
         val annotations = mutableListOf<Annotation>()
@@ -290,8 +325,9 @@ internal class JavaParser(
     }
 
     /**
-     * Returns [type], or an array of it when `...` follows; the type annotations before the `...` are read as well, and
-     * a `Nullable` one makes the array nullable. Nothing is read when no `...` follows.
+     * Returns [type] as an array when `...` follows, and otherwise returns [type] itself without reading anything.
+     *
+     * Type annotations may come before the `...`. A `Nullable` annotation there makes the array nullable.
      */
     private fun varargs(type: TypeRef): TypeRef {
         val start = index
@@ -305,7 +341,7 @@ internal class JavaParser(
         return type.copy(name = type.name + "[]", nullable = type.nullable or nullable)
     }
 
-    /** Reads the types after `extends` and `implements` in a class header; those after `permits` are skipped. */
+    /** Reads the types after `extends` and `implements` in a class header. The types after `permits` are skipped. */
     private fun supertypes(): List<TypeRef> {
         val supertypes = mutableListOf<TypeRef>()
         while (look()?.word() in CLAUSES) {
@@ -320,7 +356,11 @@ internal class JavaParser(
         return supertypes
     }
 
-    /** Reads a class body, `{ … }`: first the constants of an `enum` when [enum], then the declarations. */
+    /**
+     * Reads a class body, `{ … }`. When [enum], the body starts with the constants of an `enum`.
+     *
+     * @param constants whether every field in the body is a constant
+     */
     private fun body(
         enum: Boolean,
         constants: Boolean,
@@ -337,8 +377,9 @@ internal class JavaParser(
     }
 
     /**
-     * Reads the constants of an `enum` up to and past the `;` after the last, or up to the `}`; their annotations,
-     * arguments and bodies are skipped.
+     * Reads the constants of an `enum` and returns their names. Their annotations, arguments and bodies are skipped.
+     *
+     * Reading stops after the `;` that ends the constants, or before the `}` of the body when there is no `;`.
      */
     private fun enumConstants(): List<String> {
         val entries = mutableListOf<String>()
@@ -354,7 +395,7 @@ internal class JavaParser(
         return entries
     }
 
-    /** Reads a constant of an `enum` and returns its name; null when no constant follows. */
+    /** Reads a constant of an `enum` and returns its name, or null when no constant follows. */
     private fun enumConstant(): String? {
         while (isAnnotation()) {
             annotation()
@@ -376,13 +417,13 @@ internal class JavaParser(
         return name
     }
 
-    /** Whether a module declaration, `module a.b {…}` or `open module a.b {…}`, is at [index]. */
+    /** Checks whether a module declaration is at [index], such as `module a.b {…}` or `open module a.b {…}`. */
     private fun isModule(): Boolean {
         val at = if (isWord("open")) index + 1 else index
         return isWord("module", at) && isName(at + 1)
     }
 
-    /** Skips the module declaration of a `module-info.java`, which declares no class. */
+    /** Skips the module declaration of a `module-info.java`, which does not declare any class. */
     private fun module() {
         index += if (isWord("open")) 2 else 1
         qualifiedName()
@@ -392,7 +433,8 @@ internal class JavaParser(
     /**
      * Reads a field, method or constructor and returns the properties it declares.
      *
-     * These are its constant fields, see [fields], or a parameterless method, see [method]; anything else yields none.
+     * A field declaration can declare several constants (see [fields]). A method declares one property at most (see
+     * [method]). A constructor declares none.
      */
     private fun member(
         modifiers: Set<String>,
@@ -421,7 +463,7 @@ internal class JavaParser(
         }
     }
 
-    /** Skips a constructor: `Name(…) { … }`, or the compact constructor of a record, `Name { … }`. */
+    /** Skips a constructor, `Name(…) { … }`, or the compact constructor of a record, `Name { … }`. */
     private fun constructor() {
         index++
         if (isSymbol("(")) {
@@ -433,12 +475,16 @@ internal class JavaParser(
     }
 
     /**
-     * Reads past a method after its name: its parameters, `throws` clause and body, or its `;` or the `default` value
-     * of an annotation interface element.
+     * Reads the rest of a method after its name, and returns it as a property if it counts as one.
      *
-     * A method with a body that takes no parameters and does not return `void` is returned as a property, like a
-     * Kotlin getter; its initializer is the returned value when the body is only `return …;`. Any other method yields
-     * null.
+     * **Properties.** A method counts as a property, like a Kotlin getter, when it has a body, takes no parameters and
+     * does not return `void`. For any other method, the result is null.
+     *
+     * **Initializer.** The initializer of the property is the returned value when the body is only `return …;`, and
+     * null otherwise.
+     *
+     * **No body.** A method can also end in `;`, or in a `default` value when it is an element of an annotation
+     * interface.
      */
     private fun method(
         type: TypeRef,
@@ -474,7 +520,10 @@ internal class JavaParser(
         }
     }
 
-    /** Reads past the body at [index] and returns the returned value when it holds only `return …;`, else null. */
+    /**
+     * Skips the method body at [index]. Returns the returned value when the body is only `return …;`, and null
+     * otherwise.
+     */
     private fun returned(): Expr? {
         val start = index
         if (isWord("return", index + 1)) {
@@ -492,7 +541,7 @@ internal class JavaParser(
         return null
     }
 
-    /** Skips a `throws A, B` clause, if there is one. */
+    /** Skips a clause such as `throws A, B`, if there is one. */
     private fun throwsClause() {
         if (isWord("throws")) {
             index++
@@ -501,12 +550,14 @@ internal class JavaParser(
     }
 
     /**
-     * Reads the fields of one declaration, `Type a = 1, b[];`, and returns the constant ones with a value as
-     * properties, with the modifier `const` added.
+     * Reads the fields of one declaration, such as `Type a = 1, b[];`, and returns the constants among them.
      *
-     * A field is constant when it is `static final` or declared in an interface ([constants]). A constant without a
-     * value is left out. The value of a non-constant field is never needed, so the rest of the declaration is skipped
-     * up to the `;`, whatever it holds.
+     * A field is a constant when it is `static final` or declared in an interface. Each constant gets the modifier
+     * `const`. A constant without a value is left out.
+     *
+     * The value of any other field is not needed. The rest of the declaration is then skipped up to its `;`.
+     *
+     * @param constants whether the fields are declared in an interface
      */
     private fun fields(
         type: TypeRef,
@@ -539,7 +590,7 @@ internal class JavaParser(
         return fields
     }
 
-    /** Skips the rest of a declaration up to and past its `;`, with any brackets on the way. */
+    /** Skips the rest of a declaration, including the `;` that ends it and any brackets before that. */
     private fun skipDeclaration() {
         while (!isSymbol(";")) {
             val token = tokens.getOrNull(index)
@@ -553,17 +604,17 @@ internal class JavaParser(
         index++
     }
 
-    /** Reads the expression after the token at [index], such as `=`. */
+    /** Skips the token at [index], such as `=`, and reads the expression after it. */
     private fun expressionAfter(): Expr {
         index++
         return expression()
     }
 
     /**
-     * Reads `[]` pairs and returns how many there are and whether one is annotated `Nullable`.
+     * Reads pairs of brackets, `[]`. Returns how many there are and whether one of them has a `Nullable` annotation.
      *
-     * Each pair may have type annotations before it, after a type, `String @Nullable []`, or after a name,
-     * `int x @A []`.
+     * Each pair may have type annotations before it. For example: `String @Nullable []` after a type, or `int x @A []`
+     * after a name.
      */
     private fun dimensions(): Pair<Int, Boolean> {
         var count = 0
@@ -583,8 +634,9 @@ internal class JavaParser(
     }
 
     /**
-     * Returns [type] as an array of the [dimensions] written after a name, `int a[]` or `int a()[]`; a `Nullable`
-     * annotation on one of them makes it nullable.
+     * Returns [type] as an array with the extra [dimensions] that come after a name, as in `int a[]` or `int a()[]`.
+     *
+     * A `Nullable` annotation on one of the dimensions makes the type nullable.
      */
     private fun arrayOf(
         type: TypeRef,
@@ -596,7 +648,11 @@ internal class JavaParser(
                 type.nullable or dimensions.second,
         )
 
-    /** Skips a block, `{ … }`, which must follow. */
+    /**
+     * Skips a block, `{ … }`.
+     *
+     * @throws SourceSyntaxException when no block is at [index]
+     */
     private fun block() {
         if (!isSymbol("{")) {
             throw syntaxError(expected("'{'"))
@@ -606,10 +662,10 @@ internal class JavaParser(
     }
 
     /**
-     * Reads a type: a name, qualified or not, with its type arguments and array dimensions.
+     * Reads a type, which is a simple or qualified name with its type arguments and array dimensions.
      *
-     * The dimensions are part of the name, such as `byte[]`. A `Nullable` type annotation on it, on one of its parts
-     * or on one of its dimensions makes it nullable.
+     * The dimensions become part of the name, such as `byte[]`. The type is nullable when a `Nullable` annotation is on
+     * any part of the name or on any dimension.
      */
     private fun type(): TypeRef {
         var nullable = typeAnnotations()
@@ -640,7 +696,7 @@ internal class JavaParser(
         return TypeRef(name, arguments, nullable or annotated, outer)
     }
 
-    /** Reads past the type annotations at [index] and returns whether one is `Nullable`. */
+    /** Skips the type annotations at [index] and returns whether one of them is `Nullable`. */
     private fun typeAnnotations(): Boolean {
         var nullable = false
         while (isAnnotation()) {
@@ -650,14 +706,14 @@ internal class JavaParser(
         return nullable
     }
 
-    /** Reads a type argument; a `Nullable` type annotation before it makes it nullable. */
+    /** Reads a type argument, which is nullable when a `Nullable` annotation comes before it. */
     private fun typeArgument(): TypeRef {
         val nullable = typeAnnotations()
         val argument = if (isSymbol("?")) wildcard() else type()
         return if (nullable) argument.copy(nullable = true) else argument
     }
 
-    /** Runs [read] one or more times, separated by commas, and returns the results. */
+    /** Runs [read] for each item in a comma-separated list of at least one item, and returns the results. */
     private fun <T> separated(read: () -> T): List<T> {
         val items = mutableListOf(read())
         while (isSymbol(",")) {
@@ -668,13 +724,13 @@ internal class JavaParser(
         return items
     }
 
-    /** Runs [read] as [separated] does, or returns an empty list when [closer] follows at once. */
+    /** Reads a comma-separated list like [separated], but returns an empty list when [closer] follows immediately. */
     private fun <T> optional(
         closer: String,
         read: () -> T,
     ): List<T> = if (isSymbol(closer)) emptyList() else separated(read)
 
-    /** Reads a wildcard: `?` as the type `*`, and `? extends T` or `? super T` as `T`. */
+    /** Reads a wildcard. A bare `?` becomes the type `*`, and `? extends T` or `? super T` becomes `T`. */
     private fun wildcard(): TypeRef {
         index++
         if (look()?.word() !in BOUNDS) {
@@ -686,10 +742,13 @@ internal class JavaParser(
     }
 
     /**
-     * Reads an expression: a literal, a name, a class literal, an array initializer, or `+ - * / %` and signs applied
-     * to those, in parentheses or not.
+     * Reads an expression, and returns [Expr.Other] when it is not a simple expression.
      *
-     * Any other expression, or one followed by anything but its end, is skipped and returned as [Expr.Other].
+     * These expressions are simple:
+     *
+     * - A literal, a name, a class literal or an array initializer.
+     * - The operators `+`, `-`, `*`, `/` and `%` and the signs `+` and `-`, applied to simple expressions.
+     * - A simple expression in parentheses.
      */
     private fun expression(): Expr {
         val start = index
@@ -703,14 +762,22 @@ internal class JavaParser(
         return Expr.Other(text(start, index))
     }
 
-    /** Whether an expression ends at [index]: at a `,`, `;` or closing bracket, or at the end of the tokens. */
+    /**
+     * Checks whether an expression ends at [index].
+     *
+     * It ends at a `,`, a `;`, a closing bracket or the end of the tokens.
+     */
     private fun ends(): Boolean = look()?.let { it.isAnySymbol(ENDS) } ?: true
 
     private fun sum(): Expr? = operation(setOf("+", "-"), ::product)
 
     private fun product(): Expr? = operation(setOf("*", "/", "%"), ::unary)
 
-    /** Reads operands with [operand], joined left to right by [operators]; null when an operand has no form. */
+    /**
+     * Reads operands with [operand] and joins them from left to right with the [operators] between them.
+     *
+     * Returns null when one of the operands is not a simple expression (see [expression]).
+     */
     private fun operation(
         operators: Set<String>,
         operand: () -> Expr?,
@@ -746,10 +813,10 @@ internal class JavaParser(
     }
 
     /**
-     * Reads the number after a `-` [sign] when it is `2147483648` or `9223372036854775808L`, and returns the least
-     * `int` or `long`; null, with nothing read, for any other.
+     * Reads the digits of the lowest `int` or `long` after its [sign], and returns that lowest value.
      *
-     * Java allows these digits only right after a `-`, as they are one more than the greatest `int` or `long`.
+     * The digits are `2147483648` and `9223372036854775808L`. They are one higher than the highest value of their type,
+     * so Java only allows them right after a `-`. For any other number or sign, nothing is read and the result is null.
      */
     private fun least(sign: Token): Number? {
         val number = look()?.takeIf { sign.text == "-" && it.type == TokenType.NUMBER } ?: return null
@@ -762,8 +829,12 @@ internal class JavaParser(
     }
 
     /**
-     * Returns a number literal typed as Java types it: a whole number an [Int], or with `L` a [Long]; a floating-point
-     * one a [Double], or with `f` a [Float]. Null when it is not a valid number or its type cannot hold it.
+     * Returns a number literal with the type that Java gives it.
+     *
+     * - A whole number is an [Int], or a [Long] with the suffix `L`.
+     * - A floating-point number is a [Double], or a [Float] with the suffix `f`.
+     *
+     * Returns null when the number is not valid or does not fit in its type.
      */
     private fun number(token: Token): Expr? {
         val text = token.text.replace("_", "").lowercase()
@@ -775,10 +846,11 @@ internal class JavaParser(
         if (text.startsWith(HEX_PREFIX)) 'p' in text else text.any { it in FLOATING_POINT }
 
     /**
-     * Returns a floating-point number, `1.5`, `1e3`, `2f` or `0x1.8p1`, rounded to its type as the compiler does.
+     * Returns the value of a floating-point number such as `1.5`, `1e3`, `2f` or `0x1.8p1`, rounded like the compiler
+     * does.
      *
-     * Null when the compiler would reject it: too large for its type, or so small that it rounds to 0 while its digits
-     * are not all 0.
+     * Returns null when the number is not valid. That includes a number that is too large for its type, and a number
+     * other than 0 that would be rounded to 0.
      */
     private fun floatingPoint(text: String): Number? {
         val digits = text.trimEnd(*SUFFIXES.toCharArray())
@@ -788,7 +860,7 @@ internal class JavaParser(
         return value.takeUnless { double.isInfinite() || lost }
     }
 
-    /** Returns the digits of a floating-point number before its exponent, without the `0x` of a hexadecimal one. */
+    /** Returns the part of a floating-point number before its exponent, without the `0x` of a hexadecimal number. */
     private fun mantissa(digits: String): String =
         if (digits.startsWith(HEX_PREFIX)) {
             digits.drop(HEX_PREFIX.length).substringBefore('p')
@@ -797,10 +869,12 @@ internal class JavaParser(
         }
 
     /**
-     * Returns a whole number: decimal, `0x`, `0b`, or octal after a `0`; null when it does not fit its type.
+     * Returns the value of a whole number, or null when it does not fit in its type.
      *
-     * Like the compiler, a hexadecimal, binary or octal number may fill all bits of an `int`, or with `L` of a `long`,
-     * so `0xFFFFFFFF` is -1; a decimal one may be at most the greatest value.
+     * The number is decimal, hexadecimal, binary or octal. A decimal number can be at most the highest `int` or `long`.
+     * In the other notations a number may use all bits of its type, as in the compiler.
+     *
+     * For example: `0xFFFFFFFF` is the `int` -1.
      */
     private fun whole(text: String): Number? {
         val long = text.endsWith('l')
@@ -815,7 +889,7 @@ internal class JavaParser(
         }
     }
 
-    /** Returns the radix of a whole number and its digits after the prefix of that radix. */
+    /** Returns the radix of a whole number and the digits after the prefix that indicates the radix. */
     private fun radix(number: String): Pair<Int, String> {
         val prefix = RADIXES.entries.firstOrNull { number.startsWith(it.key) }
         return when {
@@ -825,7 +899,7 @@ internal class JavaParser(
         }
     }
 
-    /** Reads `true`, `false`, `null`, a name or a class literal; null for a call. */
+    /** Reads `true`, `false`, `null`, a name or a class literal. Returns null when the name is that of a call. */
     private fun named(): Expr? {
         val first = tokens[index++]
         if (first.text in LITERALS) {
@@ -847,7 +921,7 @@ internal class JavaParser(
         return if (isSymbol("(")) null else Expr.Name(path, text)
     }
 
-    /** Whether `.name` is at [at], with a name other than `class`. */
+    /** Checks whether `.name` is at [at]. The `.class` of a class literal does not count. */
     private fun isMember(at: Int): Boolean {
         if (!isSymbol(".", at)) {
             return false
@@ -857,7 +931,7 @@ internal class JavaParser(
         return name != null && name != "class"
     }
 
-    /** Reads a parenthesized expression, `(…)`, or an array initializer, `{…}`; null for anything else. */
+    /** Reads an expression in parentheses or an array initializer, `{…}`. Returns null for anything else. */
     private fun grouped(token: Token): Expr? =
         when (token.text) {
             "(" -> items(")")?.takeIf { it.first.size == 1 }?.first?.single()
@@ -866,8 +940,10 @@ internal class JavaParser(
         }
 
     /**
-     * Reads the comma-separated expressions in the bracket at [index] up to [close], and returns them with the text of
-     * the whole; null when one of them has no form.
+     * Reads the comma-separated expressions in the bracket at [index] up to its [close].
+     *
+     * Returns the expressions with the source text of the whole. Returns null when one of them is not a simple
+     * expression (see [expression]).
      */
     private fun items(close: String): Pair<List<Expr>, String>? {
         val start = index++
@@ -890,10 +966,10 @@ internal class JavaParser(
     }
 
     /**
-     * Skips an expression, up to a `,`, `;` or closing bracket outside its own brackets.
+     * Skips an expression, up to the `,`, `;` or closing bracket that ends it.
      *
-     * Type arguments in it, such as those of `new HashMap<String, Integer>()` or `List.<String>of()`, are skipped as a
-     * whole, so their `,` does not end the expression.
+     * Brackets inside the expression are skipped as a whole. The same goes for type arguments, so that a `,` in them
+     * does not end the expression. For example: `new HashMap<String, Integer>()`.
      */
     private fun skipExpression() {
         while (true) {
@@ -909,11 +985,14 @@ internal class JavaParser(
     }
 
     /**
-     * Whether the `<` at [index] opens type arguments rather than being a comparison.
+     * Checks whether the `<` at [index] opens type arguments, and is not a comparison.
      *
-     * It does right after `.` or `::`, or when its matching `>` is followed by `(` or `::` with only what a type holds
-     * in between. An annotation, or a wildcard `?` after `<` or `,`, never occurs in an expression, so either one
-     * decides it at once, as in `new Map.Entry<?, ?>[3]`.
+     * It opens type arguments in each of these cases:
+     *
+     * - It comes right after `.` or `::`, as in `List.<String>of()`.
+     * - An annotation or a wildcard `?` comes before its matching `>`, which is not possible in a comparison. For
+     *   example: `new Map.Entry<?, ?>[3]`.
+     * - Its matching `>` is followed by `(` or `::`, and only tokens that a type can hold are in between.
      */
     private fun opensTypeArguments(): Boolean {
         if (isAnySymbol(index - 1, CALLS)) {
@@ -935,13 +1014,20 @@ internal class JavaParser(
         return false
     }
 
-    /** Whether the token at [at] occurs only in type arguments: an annotation, or a wildcard. */
+    /**
+     * Checks whether the token at [at] only occurs in type arguments.
+     *
+     * Such a token is the `@` of an annotation, or a wildcard `?`.
+     */
     private fun isTypeArgumentOnly(at: Int): Boolean = isSymbol("@", at) || isWildcard(at)
 
-    /** Whether the token at [at] is a wildcard `?`: one after `<` or `,`, where a `?` of an expression never is. */
+    /**
+     * Checks whether the token at [at] is a wildcard. A `?` right after `<` or `,` is never part of a conditional
+     * expression.
+     */
     private fun isWildcard(at: Int): Boolean = isSymbol("?", at) && isAnySymbol(at - 1, WILDCARD_AFTER)
 
-    /** Skips `<…>` with everything nested in it. */
+    /** Skips type arguments or type parameters, `<…>`, with everything nested in them. */
     private fun skipAngles() {
         val open = tokens[index++]
         var level = 1
@@ -956,7 +1042,9 @@ internal class JavaParser(
         }
     }
 
-    /** Moves past [symbol] and returns true; false, with nothing read, when it does not follow. */
+    /**
+     * Moves past [symbol] and returns true, or returns false without reading anything when [symbol] is not at [index].
+     */
     private fun skipSymbol(symbol: String): Boolean {
         val follows = isSymbol(symbol)
         if (follows) {
@@ -966,7 +1054,12 @@ internal class JavaParser(
         return follows
     }
 
-    /** Skips the brackets at [index], `(…)`, `[…]` or `{…}`, with all they hold. */
+    /**
+     * Skips the brackets at [index], `(…)`, `[…]` or `{…}`, with everything inside them.
+     *
+     * Declarations inside a `{…}` are not read. Their annotations are added to [inCode], so that they do not go
+     * unnoticed.
+     */
     private fun skipBrackets() {
         val open = ArrayDeque<Token>()
         do {
@@ -976,20 +1069,32 @@ internal class JavaParser(
                 token.type != TokenType.SYMBOL -> Unit
                 token.text in OPENING -> open.addLast(token)
                 token.text in CLOSING -> matches(BRACKETS.getValue(open.removeLast().text))
+                token.text == "@" -> keepAnnotation(open)
             }
 
             index++
         } while (open.isNotEmpty())
     }
 
-    /** Throws unless the token at [index] is [closer], the bracket that closes an open one. */
+    /** Adds the annotation at [index] to [inCode] when at least one of the [open] brackets is a `{`. */
+    private fun keepAnnotation(open: List<Token>) {
+        if (open.any { it.text == "{" }) {
+            inCode += tokens.annotationAt(index)
+        }
+    }
+
+    /**
+     * Checks that the token at [index] is [closer], the bracket that must close the last open one.
+     *
+     * @throws SourceSyntaxException when it is another bracket
+     */
     private fun matches(closer: String) {
         if (!isSymbol(closer)) {
             throw syntaxError(expected("'$closer'"))
         }
     }
 
-    /** Runs [read] inside the bracket at [index] and then moves past its [closer]. */
+    /** Moves past the bracket at [index], runs [read], and then moves past the [closer] of that bracket. */
     private fun <T> inside(
         closer: String,
         read: () -> T,
@@ -1000,7 +1105,11 @@ internal class JavaParser(
         return result
     }
 
-    /** Moves past [closer], the bracket that closes [opening]; throws when it is missing. */
+    /**
+     * Moves past [closer], the bracket that closes [opening].
+     *
+     * @throws SourceSyntaxException when another token or the end of the file comes first
+     */
     private fun close(
         closer: String,
         opening: Token,
@@ -1017,7 +1126,12 @@ internal class JavaParser(
         index++
     }
 
-    /** Reads the name at [index]; throws, expecting [what], when no name is there. */
+    /**
+     * Reads the name at [index].
+     *
+     * @param what the description of the name for the error message
+     * @throws SourceSyntaxException when there is no name at [index]
+     */
     private fun name(what: String): Token {
         val token = look()
         if (token?.type != TokenType.IDENTIFIER) {
@@ -1030,7 +1144,9 @@ internal class JavaParser(
 
     private fun look(): Token? = tokens.getOrNull(index)
 
-    /** Whether a token other than [closer] is at [index]: something to read before it. */
+    /**
+     * Checks whether there is still something to read before [closer]. Returns false at the end of the file as well.
+     */
     private fun before(closer: String): Boolean = look()?.isSymbol(closer) == false
 
     private fun isSymbol(
@@ -1050,7 +1166,9 @@ internal class JavaParser(
 
     private fun isName(at: Int): Boolean = tokens.getOrNull(at)?.type == TokenType.IDENTIFIER
 
-    /** Returns the tokens from [start] up to [end] as text, with a space only between adjacent names or literals. */
+    /**
+     * Returns the tokens from [start] up to [end] as text, with a space only between two adjacent names or literals.
+     */
     private fun text(
         start: Int,
         end: Int,
@@ -1069,7 +1187,10 @@ internal class JavaParser(
         return text.toString()
     }
 
-    /** Returns the message that [what] was expected at [index] but something else was found, and its line. */
+    /**
+     * Returns the message that [what] was expected but something else is at [index], together with the line of the
+     * error.
+     */
     private fun expected(what: String): Pair<String, Int> {
         // Only a token read before can bring the parser to the end.
         val token = tokens.getOrNull(index) ?: return "$what expected, but the file ends" to tokens.last().line
@@ -1079,7 +1200,7 @@ internal class JavaParser(
     private fun syntaxError(reasonAndLine: Pair<String, Int>) =
         SourceSyntaxException(reasonAndLine.first, reasonAndLine.second)
 
-    /** Creates the error for a file that ends before [closer], reported at the line of [opening]. */
+    /** Creates the error for a file that ends before [closer]. The error gets the line of [opening]. */
     private fun unclosed(
         closer: String,
         opening: Token,
@@ -1099,7 +1220,7 @@ internal class JavaParser(
         const val FLOATING_POINT = ".efd"
         const val SUFFIXES = "fd"
 
-        /** The digits of a mantissa that make it other than 0. */
+        /** The digits that make a floating-point number differ from 0 when they come before its exponent. */
         const val NOT_ZERO = "123456789abcdef"
         const val DECIMAL = 10
         const val OCTAL = 8
@@ -1135,7 +1256,7 @@ internal class JavaParser(
         val CONSTRUCTOR = setOf("(", "{")
         val SIGNS = setOf("+", "-")
 
-        /** The least `int` and `long`, keyed by the digits after their `-`. */
+        /** The lowest `int` and `long`, by the digits that come after their `-`. */
         val LEAST: Map<String, Number> = mapOf("2147483648" to Int.MIN_VALUE, "9223372036854775808l" to Long.MIN_VALUE)
 
         val LITERALS = mapOf("true" to true, "false" to false, "null" to null)
@@ -1149,23 +1270,26 @@ internal class JavaParser(
         val WORDS = setOf(TokenType.IDENTIFIER, TokenType.NUMBER, TokenType.STRING, TokenType.CHARACTER)
 
         /**
-         * What comes right before the type arguments of a generic method call or method reference: `List.<String>of()`.
+         * The symbols right before the type arguments of a generic method call or method reference, as in
+         * `List.<String>of()`.
          */
         val CALLS = setOf(".", "::")
 
-        /** What follows the type arguments of a constructor call or method reference: `new A<B>()`, `A<B>::c`. */
+        /** The symbols right after the type arguments in `new A<B>()` and `A<B>::c`. */
         val CALLS_AFTER = setOf("(", "::")
 
-        /** The symbols type arguments may hold, besides names. */
+        /** The symbols that may occur in type arguments. */
         val IN_TYPE_ARGUMENTS = setOf("<", ">", ",", ".", "?", "[", "]", "&")
 
-        /** The symbols a wildcard `?` follows in type arguments. */
+        /** The symbols that can come right before a wildcard `?`. */
         val WILDCARD_AFTER = setOf("<", ",")
         val TYPE_ARGUMENT_TOKENS = setOf(TokenType.IDENTIFIER, TokenType.SYMBOL)
     }
 }
 
-/** Whether an annotation is named `Nullable`, of whichever library: JSpecify, Jakarta, JetBrains, Spring or another. */
+/**
+ * Checks whether the annotation [usage] is named `Nullable`. The library that declares the annotation does not matter.
+ */
 internal fun isNullable(usage: Annotation): Boolean = usage.name.substringAfterLast('.') == "Nullable"
 
 private fun Token.isAnySymbol(symbols: Set<String>): Boolean = type == TokenType.SYMBOL && text in symbols

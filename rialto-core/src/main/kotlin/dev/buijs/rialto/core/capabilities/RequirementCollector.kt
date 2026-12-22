@@ -44,7 +44,11 @@ internal class RequirementCollector(
     fun all(): List<Requirement> = found.distinctBy { it.identifier }
 }
 
-/** Returns the capabilities of [profile] that [find] adds, each once; [side] is the default side. */
+/**
+ * Returns the capabilities of [profile] that [find] adds, each once.
+ *
+ * @param side the side of a capability for which [find] names no other
+ */
 internal fun capabilities(
     profile: String,
     side: RequirementSide? = null,
@@ -54,7 +58,7 @@ internal fun capabilities(
 /**
  * Checks whether the type or shape [name] has a property of type `binary` (K2.11).
  *
- * Only properties whose type is exactly `binary` count; a list of binaries does not.
+ * Only a property whose type is exactly `binary` counts. A list of binaries does not.
  */
 internal fun Contract.carriesBinary(name: String): Boolean =
     selectedProperties(name).values.any { it.type == TypeExpression.Scalar.BINARY }
@@ -62,8 +66,8 @@ internal fun Contract.carriesBinary(name: String): Boolean =
 /**
  * Returns the properties of the type or shape [name], as [ContractTypes] resolves them.
  *
- * This also works for a projection. For a shape it returns only the properties the shape selects from its source
- * (D4.2). An unknown name gives an empty map.
+ * For a shape, the result holds only the properties that the shape selects from its source (D4.2). The map is empty
+ * when the properties are unknown, for example when [name] does not exist.
  */
 internal fun Contract.selectedProperties(name: String): Map<String, Property> {
     val properties = ContractTypes(this).propertiesOf(name).orEmpty()

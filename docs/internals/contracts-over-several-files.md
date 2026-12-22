@@ -140,7 +140,8 @@ finding it writes nothing. Otherwise `ContractWriter` creates the directory of `
 document, as JSON when the name of `output` ends in `.json` and as YAML otherwise. It replaces `output` in one step.
 
 An `output` that is one of the `inputs` of the contract, such as the root or a fragment, is refused before anything is
-written: the bundled form would replace the comments and the `include` of the author.
+written: the bundled form would replace the comments and the `include` of the author. `refuseInput` follows the links
+of `output` with `followLinks`, as the write does: the system may give up on a row of links that the write follows.
 
 Local source paths are relative to the contract, so they follow it to its new place: `bundle` rewrites the `path` of
 every local source relative to the directory of `output` (`api.json` becomes `../../api.json` for

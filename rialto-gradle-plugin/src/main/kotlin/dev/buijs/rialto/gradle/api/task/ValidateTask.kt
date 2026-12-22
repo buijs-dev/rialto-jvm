@@ -20,10 +20,10 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Validates the contract (`rialtoValidate`), as `rialto validate` does.
+ * Validates the contract as `rialto validate` does (`rialtoValidate`).
  *
- * A validation has no real output, so the task writes a marker file in [marker] when it succeeds: that gives
- * Gradle something to keep up to date and to cache, and an unchanged contract is not validated again.
+ * A validation has no output of its own, so the task writes a file in the directory [marker] when it succeeds. With
+ * that file, Gradle can keep the task up to date and cache it. An unchanged contract is then not validated again.
  */
 @CacheableTask
 public abstract class ValidateTask : AbstractContractTask() {

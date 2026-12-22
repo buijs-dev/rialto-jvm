@@ -25,13 +25,15 @@ import kotlin.io.path.name
 import kotlin.io.path.readText
 
 /**
- * The type index of an exported contract (`contract.jvm.json` next to `contract.rialto.yaml`): per type and shape the
- * class that declares it, and for an enum the constant of each member. `rialto-export` writes it; a generator of JVM
- * code reads it to name the authored classes, instead of guessing them from the contract or reading the sources again
- * (docs/annotations.md, "The type index").
+ * The type index of an exported contract, which names the class of each type and shape.
  *
- * @property types per type of the contract, in its order, its class
- * @property shapes per shape of the contract, in its order, its class
+ * `rialto-export` writes the index next to the contract. A generator of JVM code reads the names of the authored
+ * classes from it. Otherwise it would have to guess them from the contract or read the sources again.
+ *
+ * See "The type index" in docs/annotations.md.
+ *
+ * @property types the class of each type, by the name of the type, in the order of the contract
+ * @property shapes the class of each shape, by the name of the shape, in the order of the contract
  */
 public data class TypeIndex(
     val types: Map<String, IndexedClass>,
@@ -40,9 +42,10 @@ public data class TypeIndex(
     /**
      * The class of one type or shape.
      *
-     * @property className the qualified name, with the classes it is nested in: `q.Outer.Inner`
-     * @property enum for an enum, how its members are declared; null for another type and for a shape
-     * @property members for an enum, per member as the contract writes it, the name of its constant or nested class
+     * @property className the qualified name, including the classes it is nested in, such as `q.Outer.Inner`
+     * @property enum how the members of an enum are declared, or null for another type and for a shape
+     * @property members for an enum, the name of the constant or nested class of each member. The key is the member as
+     *   the contract writes it.
      * @property other for an extensible enum, the nested class that holds an unknown value
      */
     public data class IndexedClass(
@@ -60,19 +63,26 @@ public data class TypeIndex(
     public enum class EnumForm(
         public val json: String,
     ) {
-        /** The constants of a Kotlin `enum class` or a Java `enum`: `Size.small`. */
+        /** The constants of a Kotlin `enum class` or a Java `enum`, such as `Size.small`. */
         CONSTANTS("constants"),
 
-        /** The `data object`s nested in a Kotlin sealed interface: `Priority.Standard`. */
+        /** The `data object`s nested in a Kotlin sealed interface, such as `Priority.Standard`. */
         OBJECTS("objects"),
 
-        /** The records without components nested in a Java sealed interface; each value is a new instance. */
+        /**
+         * The records without components nested in a Java sealed interface.
+         *
+         * Each value is a new instance, such as `new Priority.Standard()`.
+         */
         RECORDS("records"),
     }
 
     /**
-     * Writes this index to [path] as JSON, in the order of the contract, atomically as the contract itself is written,
-     * so a generator never reads a part of it.
+     * Writes this index to [path] as JSON, in the order of the contract.
+     *
+     * The file is replaced atomically, just like the contract itself, so a generator never reads a half-written index.
+     *
+     * @throws IOException when [path] or its directory cannot be written
      */
     public fun write(path: Path) {
         val root = JsonNodeFactory.instance.objectNode()
@@ -110,14 +120,23 @@ public data class TypeIndex(
         private const val MEMBERS = "members"
         private const val OTHER = "other"
 
-        /** The suffix of a contract file: `.rialto.yaml`, `.yaml`, `.json` and so on, or none. */
+        /** The suffix of a contract file, such as `.rialto.yaml`, `.yaml` or `.json`. A file may also have none. */
         private val CONTRACT_SUFFIX = Regex("""(\.rialto)?(\.(yaml|yml|json))?$""")
 
-        /** Returns where the type index of the contract [contract] is: `contract.jvm.json` for `contract.rialto.yaml`. */
+        /**
+         * Returns the path of the type index of [contract], which lies next to it.
+         *
+         * For example: `contract.jvm.json` for `contract.rialto.yaml`.
+         */
         public fun of(contract: Path): Path =
             contract.resolveSibling(contract.name.replaceFirst(CONTRACT_SUFFIX, ".jvm.json"))
 
-        /** Reads the type index at [path]; a file that is missing or not a type index fails, naming it. */
+        /**
+         * Reads the type index at [path].
+         *
+         * @throws IllegalArgumentException when the file cannot be read or is not a type index. The message names the
+         *   file.
+         */
         public fun read(path: Path): TypeIndex {
             val root =
                 try {

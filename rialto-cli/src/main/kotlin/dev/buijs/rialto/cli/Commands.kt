@@ -30,7 +30,6 @@ import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
-import kotlin.io.path.exists
 
 private const val USAGE = """Usage:
   rialto validate [--offline] [--format json] <contract>...
@@ -50,10 +49,13 @@ unpacked artifact. {contract} in the command is the path of the test contract; w
 --jobs <n>: <n> test contracts at a time. --verbose: the output of each failing run.
 
 Exit code 0 on success, 1 when a contract has errors or a file cannot be written, 64 on wrong usage,
-70 when rialto itself fails."""
+70 when rialto itself fails, 130 when conformance is interrupted."""
 
-/** The exit code when the tool itself fails (`EX_SOFTWARE`): never the fault of the contract. */
+/** The exit code when rialto itself fails, which is never the fault of the contract (`EX_SOFTWARE`). */
 private const val EXIT_UNEXPECTED = 70
+
+/** The exit code of an interrupted run, the same as a shell gives for Ctrl+C. */
+private const val EXIT_INTERRUPTED = 130
 
 /** The exit code on wrong usage (`EX_USAGE`). */
 private const val EXIT_USAGE = 64
@@ -85,17 +87,26 @@ private object JsonFields {
 /**
  * Runs the `rialto` command line and returns its exit code.
  *
- * The exit code is `0` on success, `1` when a contract has errors or a file cannot be written, `64` on wrong usage
- * (also an argument that is no valid path), and `70` when the tool itself fails.
+ * **Exit codes.** The result is one of these:
  *
- * The command line is a thin layer over rialto-core: each command parses its arguments, calls one function of the
- * library ([ContractValidator.validate], [ContractValidator.bundle], [RemoteSources.update], [Conformance.run]) and
- * prints the findings, errors to [stderr] and the rest to [stdout]. It holds no rules of its own, so it gives the same
- * verdict as the Gradle plugin. Taking the streams as arguments, instead of exiting, lets the tests run it in
- * process, and [access] lets them serve remote sources without a network.
+ * - `0` on success
+ * - `1` when a contract has errors, a test contract fails or a file cannot be written
+ * - `64` on wrong usage, which includes an argument that is not a valid path
+ * - `70` when rialto itself fails
+ * - `130` when the run is interrupted
  *
- * An exception no command expects is a bug in the tool. It is reported as such, with its stack trace and its own
- * exit code, so a script never takes it for a contract with errors.
+ * **Commands.** The command line is a thin layer over rialto-core. Each command parses its arguments, calls the library
+ * and prints the findings, for example with [ContractValidator.validate] or [RemoteSources.update]. The command line
+ * has no rules for contracts of its own, so it gives the same verdict as the Gradle plugin.
+ *
+ * **Output.** Errors go to [stderr] and all other output goes to [stdout]. With `--format json`, the findings are part
+ * of the JSON document on [stdout].
+ *
+ * **Tests.** This function takes its streams as arguments and does not exit, so tests can run it in process. With
+ * [access], tests serve remote sources without a network.
+ *
+ * **Bugs in rialto.** An exception that no command expects is a bug in rialto. It is reported with its stack trace and
+ * its own exit code, so that a script does not mistake it for a contract with errors.
  */
 internal fun run(
     args: List<String>,
@@ -135,6 +146,9 @@ internal fun run(
     } catch (e: InvalidPathException) {
         stderr.println("error: '${e.input}' is no path: ${e.reason}")
         EXIT_USAGE
+    } catch (_: InterruptedException) {
+        stderr.println("error: interrupted")
+        EXIT_INTERRUPTED
     } catch (e: Exception) {
         stderr.println("error: rialto failed unexpectedly. This is a bug in rialto; please report it:")
         e.printStackTrace(stderr)
@@ -142,7 +156,7 @@ internal fun run(
     }
 }
 
-/** Returns whether help is asked: `-h` or `help` as the command, or `--help` anywhere before a `--`. */
+/** Returns whether [args] ask for help, with `-h` or `help` as the command or `--help` anywhere before a `--`. */
 private fun wantsHelp(args: List<String>): Boolean =
     args.firstOrNull() in setOf("-h", "help") || "--help" in args.takeWhile { it != "--" }
 
@@ -154,10 +168,11 @@ private fun version(): String =
         .trim()
 
 /**
- * Runs `rialto validate` and prints the results as text or, with `--format json`, as one JSON document.
+ * Runs `rialto validate` and prints the results as text, or as one JSON document with `--format json`.
  *
- * Both forms validate the same way; they differ only in how they show the results. With `--offline`, remote sources
- * come from the cache only. A contract file that does not exist is an error, not wrong usage.
+ * Both forms validate the contracts in the same way. With `--offline`, remote sources only come from the cache. A
+ * contract file that does not exist gives exit code `1`, as a contract with errors does, and not the code for wrong
+ * usage.
  */
 private fun validate(
     args: List<String>,
@@ -174,10 +189,7 @@ private fun validate(
     val remote = remoteMode(options)
     val results =
         options.operands.map(Path::of).map { file ->
-            Validated(
-                file,
-                file.takeIf { it.exists() }?.let { ContractValidator.validate(it, remote, access) },
-            )
+            Validated(file, ContractValidator.validate(file, remote, access))
         }
 
     if (format == "json") {
@@ -193,10 +205,10 @@ private fun validate(
 private fun remoteMode(options: Options): RemoteMode =
     if (OFFLINE in options.flags) RemoteMode.OFFLINE else RemoteMode.LOCKED
 
-/** The outcome of validating one contract, or null when [file] does not exist. */
+/** The outcome of validating the contract at [file]. */
 private data class Validated(
     val file: Path,
-    val result: Outcome<ValidContract>?,
+    val result: Outcome<ValidContract>,
 ) {
     val valid: Boolean get() = result is Outcome.Ok
 }
@@ -207,21 +219,17 @@ private fun printText(
     stdout: PrintStream,
     stderr: PrintStream,
 ) = results.forEach { (file, result) ->
-    if (result == null) {
-        stderr.println("error: $file not found")
-    } else {
-        printDiagnostics(result.diagnostics, file, stdout, stderr)
-        if (result is Outcome.Ok) {
-            stdout.println("$file: valid")
-        }
+    printDiagnostics(result.diagnostics, file, stdout, stderr)
+    if (result is Outcome.Ok) {
+        stdout.println("$file: valid")
     }
 }
 
 /**
- * Prints the results of `rialto validate --format json` as one JSON document on stdout.
+ * Prints the results of `rialto validate --format json` as one JSON document on [stdout].
  *
- * The document is meant for tools such as editors and CI annotations. Its form is described in docs/diagnostics.md;
- * the specification lists it as informative.
+ * The document is meant for tools such as editors and CI annotations. docs/diagnostics.md describes its form, which is
+ * informative in the specification.
  */
 private fun printJson(
     results: List<Validated>,
@@ -236,33 +244,26 @@ private fun printJson(
         val entry = contracts.addObject().put(JsonFields.FILE, file.toString())
         entry.put(JsonFields.VALID, validated.valid)
         val diagnostics = entry.putArray(JsonFields.DIAGNOSTICS)
-        if (result == null) {
-            // Not a finding of the contract, so no code; the other fields are null when unknown, as for any finding.
-            diagnostics
-                .addObject()
-                .put(JsonFields.SEVERITY, Severity.ERROR.label)
-                .putNull(JsonFields.CODE)
-                .putNull(JsonFields.REQUIREMENT)
-                .put(JsonFields.FILE, file.toString())
-                .putNull(JsonFields.LINE)
-                .putNull(JsonFields.COLUMN)
-                .put(JsonFields.POINTER, "")
-                .put(JsonFields.MESSAGE, "$file not found")
-                .putNull(JsonFields.HINT)
-        } else {
-            result.diagnostics.forEach { diagnostics.add(json(it)) }
-        }
+        val base = directoryOf(file)
+        result.diagnostics.forEach { diagnostics.add(json(it, base)) }
     }
 
-    stdout.println(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(root))
+    // JSON is UTF-8 on every platform, whatever encoding the terminal has.
+    stdout.write(JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(root))
+    stdout.write("\n".encodeToByteArray())
+    stdout.flush()
 }
 
-private fun json(diagnostic: Diagnostic): ObjectNode {
+/** Returns the JSON fields of [diagnostic], with its file relative to [base] as in the text output. */
+private fun json(
+    diagnostic: Diagnostic,
+    base: Path,
+): ObjectNode {
     val node = JSON.createObjectNode()
     node.put(JsonFields.SEVERITY, diagnostic.severity.label)
     node.put(JsonFields.CODE, diagnostic.id)
     node.put(JsonFields.REQUIREMENT, diagnostic.requirement)
-    node.put(JsonFields.FILE, diagnostic.location.file.toString())
+    node.put(JsonFields.FILE, diagnostic.location.fileFrom(base))
     node.put(JsonFields.LINE, diagnostic.location.line)
     node.put(JsonFields.COLUMN, diagnostic.location.column)
     node.put(JsonFields.POINTER, diagnostic.location.pointer)
@@ -272,10 +273,10 @@ private fun json(diagnostic: Diagnostic): ObjectNode {
 }
 
 /**
- * Runs `rialto bundle`: writes the bundled form of a contract over several files (K5) once the contract is valid.
+ * Runs `rialto bundle`, which writes a contract over several files as one document (K5).
  *
- * With `--offline`, remote sources come from the cache only; with `--no-validate`, only the structure of the contract
- * is checked and no sources are read.
+ * The contract is validated first, and a contract with errors is not written. With `--offline`, remote sources only
+ * come from the cache. With `--no-validate`, only the structure of the contract is checked and no sources are read.
  */
 private fun bundle(
     args: List<String>,
@@ -312,7 +313,7 @@ private fun bundle(
     }
 }
 
-/** Runs `rialto sources update <contract>`: fetches the remote sources again and pins their new hashes. */
+/** Runs `rialto sources update <contract>`, which fetches the remote sources again and pins their new hashes. */
 private fun sources(
     args: List<String>,
     stdout: PrintStream,
@@ -342,16 +343,19 @@ private fun sources(
     }
 }
 
+/** Returns the directory of [contract]. Findings name their files relative to this directory. */
+private fun directoryOf(contract: Path): Path = contract.toAbsolutePath().parent
+
 internal fun usage(stderr: PrintStream): Int {
     stderr.println(USAGE)
     return EXIT_USAGE
 }
 
 /**
- * Prints [diagnostics]: errors to [stderr] and all others to [stdout].
+ * Prints the errors of [diagnostics] to [stderr] and all others to [stdout].
  *
- * Each names its file relative to the directory of [contract], the root, so two fragments with one name are told
- * apart (K5.5).
+ * Each finding names its file relative to the directory of [contract], the root. Two fragments with the same file name
+ * can therefore be told apart (K5.5).
  */
 internal fun printDiagnostics(
     diagnostics: List<Diagnostic>,
@@ -359,6 +363,6 @@ internal fun printDiagnostics(
     stdout: PrintStream,
     stderr: PrintStream,
 ) {
-    val base = contract.toAbsolutePath().parent
+    val base = directoryOf(contract)
     diagnostics.forEach { (if (it.severity == Severity.ERROR) stderr else stdout).println(it.toString(base)) }
 }

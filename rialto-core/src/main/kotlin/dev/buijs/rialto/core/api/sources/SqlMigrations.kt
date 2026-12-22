@@ -15,20 +15,31 @@ package dev.buijs.rialto.core.api.sources
 
 import dev.buijs.rialto.core.utilities.Glob
 import dev.buijs.rialto.core.utilities.codePointOrder
+import dev.buijs.rialto.io.api.relativePath
 import java.io.IOException
 import java.math.BigInteger
 import java.nio.file.Path
 
 /**
- * Returns the files an SQL source path with `*` or `**` matches (K1.9), in version order.
+ * Returns the migrations that an SQL source path with `*` or `**` matches, in version order (K1.9).
  *
- * The version is the number after a leading `V` up to `__`, compared part by part (parts are separated by `.` or
- * `_`). A part is a number of any size, so a timestamp such as `V20261120120000` is a version too. Files without a
- * version follow the others; those, and files of one version such as `V1__` and `V01__`, are in code point order of
- * their paths. This is the order a migration tool such as Flyway applies them, so the schema read is the one the
- * database ends up with. The Gradle plugin also uses it to track every migration as an input of its tasks.
+ * A migration tool such as Flyway applies the files in this order, so the schema read here is the one the database
+ * ends up with.
  *
- * @throws IOException when a directory that [path] can match cannot be read, or when it is no path on this file system
+ * **Version.** The version is the number between a leading `V` and `__`. Its parts are separated by `.` or `_` and
+ * compared one by one. A part can be a number of any size, so a timestamp such as `V20261120120000` is a version too.
+ *
+ * **Same or no version.** Files without a version come after the others. They are sorted by path, in code point order.
+ * The same goes for files with an equal version, such as `V1__` and `V01__`.
+ *
+ * **Paths.** The paths are relative to the directory before the first segment of [path] with a star, with `/` on every
+ * platform. The order therefore stays the same when the contract moves, as in a bundle (K5.1).
+ *
+ * **Build tools.** [ContractFiles.inputs][dev.buijs.rialto.core.api.ContractFiles.inputs] uses this function too, so
+ * the Gradle plugin tracks every migration as an input.
+ *
+ * @throws IOException when a directory that [path] can match cannot be read, or when [path] is not valid on this file
+ *   system
  */
 public fun sqlMigrations(
     base: Path,
@@ -65,5 +76,6 @@ public fun sqlMigrations(
             }
         }
 
-    return files.sortedWith(comparator.thenComparing(Path::toString, codePointOrder))
+    val directory = Glob.directory(base, path)
+    return files.sortedWith(comparator.thenComparing({ relativePath(directory, it) }, codePointOrder))
 }

@@ -18,11 +18,14 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import kotlin.io.path.createDirectories
+import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.readBytes
+import kotlin.io.path.setLastModifiedTime
 import kotlin.io.path.writeBytes
 
-/** The cache: where it lies, and the remote sources it keeps by content. */
+/** Tests the location of the cache, and how it stores remote sources by content. */
 class RialtoCacheTest {
     @TempDir
     lateinit var cache: Path
@@ -67,6 +70,33 @@ class RialtoCacheTest {
             assertThat(file).isEqualTo(cache.resolve("sha256/$hash/api.json"))
             assertThat(file.readBytes()).isEqualTo(body)
             assertThat(RialtoCache.cached(hash, "api.json")).isEqualTo(file)
+        }
+    }
+
+    @Test
+    fun `a document that is there already is not written again, and one that is damaged is`() {
+        // given
+        val body = "{}".toByteArray()
+        val hash = sha256(body)
+
+        inCache {
+            val file = RialtoCache.store(hash, "api.json", body)
+            val written = FileTime.fromMillis(0)
+            file.setLastModifiedTime(written)
+
+            // when
+            val again = RialtoCache.store(hash, "api.json", body)
+
+            // then
+            assertThat(again).isEqualTo(file)
+            assertThat(file.getLastModifiedTime()).isEqualTo(written)
+
+            // when
+            file.writeBytes("{ }".toByteArray())
+            RialtoCache.store(hash, "api.json", body)
+
+            // then
+            assertThat(file.readBytes()).isEqualTo(body)
         }
     }
 

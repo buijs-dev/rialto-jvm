@@ -19,7 +19,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The references of types and shapes. */
+/** Tests the references of types and shapes. */
 class ReferencesTypesTest {
     @TempDir
     lateinit var work: Path

@@ -13,13 +13,16 @@
 
 package dev.buijs.rialto.annotations
 
-/** The `role` of a shape property: who supplies its value (D4). */
+/** Says who supplies the value of a shape property, as its `role` in the contract (D4). */
 public enum class RoleKind { CALLER, APPLICATION, STORAGE, DERIVED }
 
 /**
- * Sets the `role` of a shape property, who supplies its value; without it the caller does.
+ * Sets who supplies the value of a shape property.
  *
- * Only the role `APPLICATION` names a [provider], the authored value provider (D4.6), and it must name one.
+ * A property without this annotation has the role `CALLER`.
+ *
+ * @property provider the name of the authored value provider, which is required for the role `APPLICATION` and not
+ *   allowed for any other role (D4.6)
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)

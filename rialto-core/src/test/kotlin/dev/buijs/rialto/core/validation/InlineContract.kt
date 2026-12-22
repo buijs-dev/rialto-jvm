@@ -23,8 +23,8 @@ import kotlin.io.path.writeText
 /**
  * Writes small contracts to [work] and validates each one as a whole contract.
  *
- * Each contract gets its sections below a fixed `rialto` and `info`, and the source [files] it reads are written next
- * to it.
+ * Every contract starts with the same `rialto` and `info`, followed by the sections of the test. The source [files]
+ * that it reads are written next to it.
  */
 internal class InlineContract(
     private val work: Path,
@@ -45,7 +45,11 @@ internal class InlineContract(
         return ContractValidator.validate(file).diagnostics
     }
 
-    /** Returns one test per case: the contract in the key must give exactly the findings in the value, in order. */
+    /**
+     * Returns one test for each case.
+     *
+     * @param cases the sections of each contract, with exactly the findings it must give, in order
+     */
     fun cases(cases: Map<String, List<String>>): List<DynamicTest> =
         cases.entries.mapIndexed { index, (sections, expected) ->
             DynamicTest.dynamicTest("$index: ${sections.trimIndent().lines().first()}") {

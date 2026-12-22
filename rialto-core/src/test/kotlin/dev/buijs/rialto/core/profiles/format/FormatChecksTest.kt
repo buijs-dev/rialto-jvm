@@ -19,9 +19,9 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
 /**
- * Tests the format checks as a whole: they run every rule over every section, in the order of the document.
+ * Tests that the format checks run every rule over every section, in a fixed order.
  *
- * What each section refers to and what each rule reports is tested per file in the `format` package.
+ * The other tests in this package cover the references of each section and the findings of each rule.
  */
 class FormatChecksTest {
     @TempDir
@@ -48,7 +48,7 @@ class FormatChecksTest {
     }
 
     companion object {
-        /** One finding in each of five sections, listed in the reverse order of the document. */
+        /** One finding in each of five sections, in the reverse of the order in which the checks report them. */
         private val ONE_IN_EACH_SECTION =
             mapOf(
                 "/sources/apiV1/successor" to "nope",

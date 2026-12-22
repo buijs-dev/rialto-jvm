@@ -17,7 +17,7 @@ import dev.buijs.rialto.core.validation.Pointer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Building pointers and collecting references. */
+/** Tests building pointers and collecting references. */
 class ReferencesTest {
     @Test
     fun `each segment of a pointer is escaped as it is added`() {

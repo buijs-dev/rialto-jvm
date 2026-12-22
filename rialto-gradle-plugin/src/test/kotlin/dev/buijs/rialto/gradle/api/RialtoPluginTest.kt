@@ -35,7 +35,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Path
 
-/** Tests the plugin in the project model: its tasks, their inputs, and their actions run in this JVM. */
+/** Tests the tasks of the plugin, their inputs and their actions in this JVM, without running a Gradle build. */
 class RialtoPluginTest {
     @TempDir
     lateinit var temporary: File
@@ -44,7 +44,10 @@ class RialtoPluginTest {
     private val dir: File
         get() = temporary.canonicalFile
 
-    /** The test contracts of this module, copies of a few of the specification's (see [testContracts]). */
+    /**
+     * The test contracts of this module, which are copies of some test contracts of the specification (see
+     * [testContracts]).
+     */
     private val contracts = testContracts()
 
     private fun project(contract: String? = null): Project =
@@ -434,7 +437,7 @@ class RialtoPluginTest {
     }
 }
 
-/** A Rialto task that reports a given outcome, to test [AbstractRialtoTask.report] on its own. */
+/** A Rialto task that reports a given outcome, so that a test can call [AbstractRialtoTask.report] directly. */
 abstract class ProbeTask : AbstractRialtoTask() {
     fun <T> probe(outcome: Outcome<T>): T = report(outcome)
 }

@@ -28,6 +28,7 @@ import dev.buijs.rialto.core.schema.ContractSchema
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
@@ -62,7 +63,7 @@ class ContractValidatorTest {
     /** The Shipment example, a contract that uses the whole format, with its sources and its split form. */
     private val shipment = Path.of(javaClass.getResource("/shipment")!!.toURI())
 
-    /** Returns the test contracts of [directory]: single files, and the roots of contracts over several files. */
+    /** Returns the test contracts in [directory], which are single files and roots of contracts over several files. */
     private fun testContracts(directory: String): List<Path> {
         val dir = contracts.resolve(directory)
         val roots =
@@ -279,6 +280,27 @@ class ContractValidatorTest {
         // expect
         assertThat(ContractValidator.bundle(valid, output).valueOrFail()).isEqualTo(output)
         assertThat(ContractValidator.validate(output).diagnostics).isEmpty()
+    }
+
+    @Test
+    fun `bundle writes the contract as it was validated, read once`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val root = shipment.resolve("split/shipment.rialto.yaml")
+        val output = work.resolve("bundled.rialto.yaml")
+        mockkObject(ContractFiles)
+        try {
+            // when
+            val outcome = ContractValidator.bundle(root, output)
+
+            // then
+            assertThat(outcome.valueOrFail()).isEqualTo(output)
+            verify(exactly = 1) { ContractFiles.read(any()) }
+        } finally {
+            unmockkObject(ContractFiles)
+        }
     }
 
     @Test

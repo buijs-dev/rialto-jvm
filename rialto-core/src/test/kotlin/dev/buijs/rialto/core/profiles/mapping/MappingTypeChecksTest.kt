@@ -23,8 +23,8 @@ import java.nio.file.Path
 /**
  * Tests that the values of each pair of a mapping correspond by their JSON form (M3.13, `RIALTO-P052`).
  *
- * Most cases map one property of the schema `W`, or of the entity `Many`, to the property `v` of the entity `One`,
- * whose type each case sets.
+ * Most cases map to the property `v` of the entity `One`, whose type each case sets. The source is a property of the
+ * schema `W` or of the entity `Many`.
  */
 class MappingTypeChecksTest {
     @TempDir
@@ -59,9 +59,15 @@ class MappingTypeChecksTest {
             "uuid" to "int" to false,
             "date" to "date" to true,
             "date" to "dateTime" to false,
-            "time" to "time" to true,
+            // M3.13: the formats of the OpenAPI registry without an offset; format: time and date-time have one.
+            "localTime" to "timeLocal" to true,
+            "localTime" to "str" to true,
+            "localTime" to "time" to false,
+            "localTime" to "dateTimeLocal" to false,
+            "localDateTime" to "dateTimeLocal" to true,
             "localDateTime" to "str" to true,
             "localDateTime" to "dateTime" to false,
+            "localDateTime" to "timeLocal" to false,
             "zonedDateTime" to "dateTime" to false,
             "instant" to "dateTime" to true,
             "offsetDateTime" to "dateTime" to true,
@@ -225,13 +231,82 @@ class MappingTypeChecksTest {
             ),
         )
 
+    @TestFactory
+    fun `an enum corresponds to an enum, a string and json only`(): List<DynamicTest> =
+        fromWire(
+            "Level" to "int" to false,
+            "Level" to "bool" to false,
+            "Level" to "obj" to false,
+            "Level" to "any" to true,
+            "json" to "enum" to true,
+            "list<Level>" to "strings" to true,
+            "list<Level>" to "numbers" to false,
+            // A schema with `enum` and another type has the form of that type.
+            "int32" to "intEnum" to true,
+            "string" to "intEnum" to false,
+            "uuid" to "enum" to false,
+            "Ref" to "enum" to false,
+            "list<string>" to "enum" to false,
+        ) +
+            fromContract(
+                "int32" to "level" to false,
+                "boolean" to "level" to false,
+                "json" to "level" to true,
+                "Level" to "anything" to true,
+                "Level" to "i32" to false,
+                "list<Level>" to "texts" to true,
+                "list<string>" to "levels" to true,
+                "list<Level>" to "levels" to true,
+                "list<Level>" to "nums" to false,
+                "list<int32>" to "levels" to false,
+            )
+
+    @TestFactory
+    fun `a reference has the form its identity ends in, also through a reference that is an identity`(): List<DynamicTest> =
+        fromWire(
+            "{type: Link, relation: reference}" to "uuid" to true,
+            "{type: Link, relation: reference}" to "int" to false,
+            "{type: 'map<string, Link>', relation: reference}" to "texts" to true,
+        ) +
+            fromContract(
+                "{type: Link, relation: reference}" to "uid" to true,
+                "{type: Link, relation: reference}" to "link" to true,
+            )
+
+    @TestFactory
+    fun `a reference whose identity does not resolve has no known form`(): List<DynamicTest> =
+        contract.cases(
+            listOf(
+                "{type: Warehouse, relation: reference}",
+                "{type: 'list<Warehouse>', relation: reference}",
+                "{type: 'set<Warehouse>', relation: reference}",
+                "{type: 'map<string, Warehouse>', relation: reference}",
+            ).associate {
+                """
+                types:
+                  Warehouse: {kind: entity, identity: [code], properties: {name: {type: string}}}
+                  Shipment: {kind: entity, identity: [id], properties: {id: {type: uuid}, warehouse: $it}}
+                  Copy: {kind: entity, identity: [id], properties: {id: {type: uuid}, warehouse: $it}}
+                shapes:
+                  CreateCopy:
+                    source: Copy
+                    command: create
+                    properties: {id: {role: caller}, warehouse: {role: caller, as: identity}}
+                mappings:
+                  - {source: Copy, target: Shipment, direction: toTarget}
+                  - {source: Shipment, target: CreateCopy, direction: toTarget}
+                """ to listOf("RIALTO-P001 /types/Warehouse/identity/0")
+            },
+        )
+
     @Test
     fun `the message names both sides and their forms`() {
         // when
         val messages =
             contract.messages(one("map<string, int32>", "{v: {source: int32}}")) +
                 contract.messages(one("list<Box>", "{v: {source: email}}")) +
-                contract.messages(one("string", "{v: {source: never}}"))
+                contract.messages(one("string", "{v: {source: never}}")) +
+                contract.messages(one("Level", "{v: {source: int}}"))
 
         // then
         assertThat(messages).containsExactly(
@@ -241,6 +316,7 @@ class MappingTypeChecksTest {
                 "'email' of $W",
             "'v' of One is string, which does not correspond to a schema that admits no value other than null, " +
                 "'never' of $W",
+            "'v' of One is an enum, which does not correspond to an integer schema, 'int' of $W",
         )
     }
 
@@ -387,7 +463,7 @@ class MappingTypeChecksTest {
             ),
         )
 
-    /** A contract that maps the schema `W` to the schema `T` by [properties], with the entries [own] after it. */
+    /** Returns a contract that maps the schema `W` to the schema `T` by [properties], followed by the entries [own]. */
     private fun toT(
         properties: String,
         vararg own: String,
@@ -423,8 +499,10 @@ class MappingTypeChecksTest {
     ) = if (valid) emptyList() else listOf("RIALTO-P052 $pointer")
 
     /**
-     * A contract that maps [properties] of [source] to `One`, whose `v` has [type]: a type, or a property in braces.
-     * The entries [own] follow, as the mappings of its own of what `v` holds.
+     * Returns a contract that maps [properties] of [source] to the entity `One`.
+     *
+     * @param type the type of the property `v` of `One`, or its whole declaration in braces
+     * @param own the entries to add, which map the values that `v` holds
      */
     private fun one(
         type: String,
@@ -451,7 +529,14 @@ class MappingTypeChecksTest {
             own.joinToString("") { "\n  - $it" }
     }
 
-    /** A contract that maps the schema `W` to a create command whose owner is sent as identity, and items as command. */
+    /**
+     * Returns a contract that maps the schema `W` to a create command.
+     *
+     * The command sends its owner as an identity and its items as commands.
+     *
+     * @param owner the property of `W` that the owner is read from
+     * @param items the property of `W` that the items are read from
+     */
     private fun shape(
         owner: String,
         items: String,
@@ -503,6 +588,8 @@ sources:
   api: {kind: openapi, path: api.json, version: 1.0.0, status: current}
 types:
   Ref: {kind: value, wraps: uuid}
+  Level: {kind: enum, members: [a, b]}
+  Link: {kind: entity, identity: [part], properties: {part: {type: Part, relation: reference}}}
   Box: {kind: value, properties: {name: {type: string}}}
   Part: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
   Unit: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
@@ -527,6 +614,10 @@ types:
       box: {type: Box}
       crate: {type: Crate}
       crates: {type: 'list<Crate>'}
+      level: {type: Level}
+      anything: {type: json}
+      levels: {type: 'list<Level>'}
+      link: {type: Link, relation: reference}
   Crate: {kind: value, properties: {name: {type: string}}}
 """
 
@@ -547,6 +638,8 @@ types:
           "dateTime": {"type": "string", "format": "date-time"},
           "date": {"type": "string", "format": "date"},
           "time": {"type": "string", "format": "time"},
+          "timeLocal": {"type": "string", "format": "time-local"},
+          "dateTimeLocal": {"type": "string", "format": "date-time-local"},
           "duration": {"type": "string", "format": "duration"},
           "byte": {"type": "string", "format": "byte"},
           "binary": {"type": "string", "format": "binary"},
@@ -563,6 +656,7 @@ types:
           "nullable": {"type": ["string", "null"]},
           "choice": {"type": ["string", "integer"]},
           "enum": {"type": "string", "enum": ["a", "b"]},
+          "intEnum": {"type": "integer", "enum": [1, 2]},
           "strings": {"type": "array", "items": {"type": "string"}},
           "numbers": {"type": "array", "items": {"type": "number"}},
           "list": {"type": "array"},

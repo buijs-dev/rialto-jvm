@@ -46,7 +46,7 @@ import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** The lock of a contract: its name and owner, reading it, changing it under the file lock (K4.5-K4.7). */
+/** Tests the name and the owner of the lock of a contract, reading it, and changing it (K4.5 to K4.7). */
 class RialtoLockTest {
     @TempDir
     lateinit var work: Path
@@ -158,7 +158,7 @@ class RialtoLockTest {
     }
 
     @Test
-    fun `a replace writes the content without reading the lock, and removes a lock without sources`() {
+    fun `a replace writes the content over a lock that cannot be read, and removes a lock without sources`() {
         // given
         file.writeText("sources: [unreadable")
         val content = RialtoLock.Content(mapOf("https://a" to A))
@@ -180,6 +180,46 @@ class RialtoLockTest {
 
         // then
         assertThat(file.exists()).isFalse()
+    }
+
+    @Test
+    fun `a replace leaves the lock of another contract (K4_7)`() {
+        // given
+        val text = "contract: other.rialto.yaml\nsources: {}\n"
+        file.writeText(text)
+
+        listOf(RialtoLock.Content(), RialtoLock.Content(mapOf("https://a" to A))).forEach { content ->
+            // expect
+            assertThatThrownBy { lock.replace(content) }
+                .isInstanceOf(RialtoLock.Unreadable::class.java)
+                .hasMessage("it belongs to other.rialto.yaml")
+            assertThat(file.readText()).isEqualTo(text)
+        }
+    }
+
+    @Test
+    fun `a lock with keys of a newer version reads, but is not written`() {
+        // given
+        val content = RialtoLock.Content(mapOf("https://a" to A))
+        val other = RialtoLock.Content(mapOf("https://a" to B))
+        val text = RialtoLock.text(CONTRACT, content) + "generators: {fabrio: \"1.0.0\"}\n"
+        file.writeText(text)
+
+        // expect: read, and left alone without a change
+        assertThat(lock.read()).isEqualTo(content)
+        assertThat(lock.update { it }).isEqualTo(content)
+        lock.replace(content)
+        assertThat(file.readText()).isEqualTo(text)
+
+        listOf<() -> Unit>({
+            lock.update { other }
+        }, { lock.replace(other) }, { lock.replace(RialtoLock.Content()) }).forEach { write ->
+            // expect
+            assertThatThrownBy { write() }
+                .isInstanceOf(RialtoLock.NewerVersion::class.java)
+                .hasMessage("it was written by a newer Rialto, which also locks generators")
+            assertThat(file.readText()).isEqualTo(text)
+        }
     }
 
     @Test
@@ -483,7 +523,7 @@ class RialtoLockTest {
         assertThat(file.readText()).isEqualTo(before)
     }
 
-    /** [FileLocks.exclusive] with its lock files in the cache, as [RialtoLock] keeps them. */
+    /** Runs [action] under [FileLocks.exclusive], with the lock files in the cache, where [RialtoLock] keeps them. */
     private fun <T> exclusive(
         file: Path,
         timeout: Duration = FileLocks.TIMEOUT,
@@ -549,7 +589,7 @@ class RialtoLockTest {
                 "contract: [a]\nsources: {}" to "contract is not a file name",
             )
 
-        /** Locks of [CONTRACT], with `%s` for a hash: one without entries, and one that names the contract. */
+        /** Locks of [CONTRACT], with `%s` for a hash. One has no entries and the other names the contract. */
         val OWN_LOCKS = listOf("sources: {}", "contract: contract.rialto.yaml\nsources: {a: %s}")
     }
 }

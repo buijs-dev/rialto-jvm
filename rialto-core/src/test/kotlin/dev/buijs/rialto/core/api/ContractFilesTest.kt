@@ -40,14 +40,14 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** Tests a contract over several files (K5): `include`, the merge of the fragments, and the bundled form. */
+/** Tests `include`, the merge of fragments and the bundled form of a contract over several files (K5). */
 class ContractFilesTest {
     @TempDir
     lateinit var work: Path
 
     private val contract: Path get() = work.resolve("contract.rialto.yaml")
 
-    /** Writes the root with [text] and the [files], by path relative to it, next to it. */
+    /** Writes [text] to the root, and the [files] by their path relative to the directory of the root. */
     private fun write(
         text: String,
         files: Map<String, String> = emptyMap(),
@@ -416,11 +416,8 @@ class ContractFilesTest {
             mapOf("parts/a.yaml" to "${FRAGMENT}types:\n  Size: {kind: enum}\n"),
         )
 
-        // when
-        val found = findings()
-
-        // then
-        assertThat(found).isNotEmpty().allMatch { it[0] == "RIALTO-K002" && it[1] == "parts/a.yaml" }
+        // expect
+        assertThat(findings()).containsExactly(listOf("RIALTO-K002", "parts/a.yaml", "/types/Size", 3))
     }
 
     @Test
@@ -547,6 +544,83 @@ class ContractFilesTest {
             .isInstanceOf(FileSystemException::class.java)
             .hasMessageContaining("is read for this contract")
         assertThat(output.readText()).isEqualTo(before)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["contract.rialto.yaml", "parts/a.yaml", "api.json"])
+    fun `bundle does not write over its input through more links than the system follows`(name: String) {
+        // given: macOS follows 32 links, a write 40
+        work.resolve("api.json").writeText("""{"openapi": "3.1.0", "components": {"schemas": {}}}""")
+        write(
+            "$ROOT# A comment.\nsources: {api: {kind: openapi, path: api.json, version: 1.0.0, status: current}}\n" +
+                "include: [parts/*.yaml]\n",
+            mapOf("parts/a.yaml" to "$FRAGMENT$THING"),
+        )
+        val input = work.resolve(name)
+        val before = input.readText()
+
+        // expect
+        assertThatThrownBy { ContractFiles.bundle(contract, chain(links = 40, target = input)) }
+            .isInstanceOf(FileSystemException::class.java)
+            .hasMessageContaining("is read for this contract")
+        assertThat(input.readText()).isEqualTo(before)
+    }
+
+    @Test
+    fun `bundle writes nothing through too many links, and writes the new file a link names`() {
+        // given
+        write("$ROOT$THING")
+        val target = work.resolve("bundled.rialto.yaml")
+        val tooLong = chain(links = 41, target = target)
+
+        // expect
+        assertThatThrownBy { ContractFiles.bundle(contract, tooLong) }
+            .isInstanceOf(FileSystemException::class.java)
+            .hasMessageContaining("Too many levels of symbolic links")
+        assertThat(target.exists()).isFalse()
+
+        // when: a link to a file that does not exist yet
+        val outcome = ContractFiles.bundle(contract, work.resolve("link1.yaml"))
+
+        // then
+        assertThat(outcome).isInstanceOf(Outcome.Ok::class.java)
+        assertThat(LocatedDocument.read(target).root).isEqualTo(LocatedDocument.read(contract).root)
+    }
+
+    @Test
+    fun `bundle keeps the path of a source that is its own directory valid (K5_6)`() {
+        // given
+        write("${ROOT}sources: {db: {kind: sql, path: ., dialect: postgresql}}\n$THING")
+        val output = work.resolve("bundled.rialto.yaml")
+
+        // when
+        ContractFiles.bundle(contract, output)
+
+        // then: the schema refuses an empty path, and bundle checks it before it writes
+        val path = LocatedDocument.read(output).root.at("/sources/db/path")
+        assertThat(path.asString()).isEqualTo(".")
+        assertThat(ContractFiles.bundle(output, work.resolve("again.rialto.yaml"))).isInstanceOf(Outcome.Ok::class.java)
+    }
+
+    @Test
+    fun `a bundle among the migrations it reads gives them the same order (K5_1)`() {
+        // given: from db/a, z.sql is ../z.sql, which sorts before b.sql
+        write(
+            "${ROOT}sources: {db: {kind: sql, path: 'db/**/*.sql', dialect: postgresql}}\n$THING" +
+                "storage:\n  Thing: {table: 'db#thing', columns: {id: public_id}}\n",
+            mapOf(
+                "db/a/b.sql" to "CREATE TABLE thing (id UUID PRIMARY KEY);",
+                "db/z.sql" to "ALTER TABLE thing RENAME COLUMN id TO public_id;",
+            ),
+        )
+        val output = work.resolve("db/a/bundled.rialto.yaml")
+
+        // when
+        val outcome = ContractValidator.bundle(contract, output)
+
+        // then
+        assertThat(outcome.diagnostics).isEmpty()
+        assertThat(ContractValidator.validate(output).diagnostics).isEmpty()
     }
 
     @Test
@@ -767,8 +841,17 @@ class ContractFilesTest {
         assertThat(document.locate("/mappings/1").file).isEqualTo(work.resolve("parts/a.yaml"))
     }
 
+    /** Returns the first of a chain of [links] symbolic links that ends at [target]. */
+    private fun chain(
+        links: Int,
+        target: Path,
+    ): Path =
+        (1..links).fold(target) { next, number ->
+            Files.createSymbolicLink(work.resolve("link$number.yaml"), next)
+        }
+
     private companion object {
-        /** The reason this platform gives why a path with a NUL character is no path; empty when it accepts one. */
+        /** The reason this platform gives for refusing a path with a NUL character, or empty when it accepts one. */
         val NUL: String =
             try {
                 Path.of("a\u0000")

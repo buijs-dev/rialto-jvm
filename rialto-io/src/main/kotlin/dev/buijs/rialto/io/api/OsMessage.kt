@@ -14,14 +14,25 @@ package dev.buijs.rialto.io.api
 
 import java.io.IOException
 import java.nio.file.AccessDeniedException
+import java.nio.file.DirectoryNotEmptyException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
 import java.nio.file.NoSuchFileException
+import java.nio.file.NotDirectoryException
 
-/** Returns the operating system's message for a failed file operation, without the path of the file. */
+/**
+ * Returns a readable reason for a failed file operation.
+ *
+ * The reason for an exception of `java.nio.file` leaves out the path of the file. The message of any other exception is
+ * returned unchanged, even if it contains a path.
+ */
 public fun osMessage(e: IOException): String =
     when (e) {
         is AccessDeniedException -> "Permission denied"
         is NoSuchFileException -> "No such file or directory"
+        is FileAlreadyExistsException -> "File exists"
+        is NotDirectoryException -> "Not a directory"
+        is DirectoryNotEmptyException -> "Directory not empty"
         is FileSystemException -> e.reason ?: e.javaClass.simpleName
         else -> e.message ?: e.javaClass.simpleName
     }

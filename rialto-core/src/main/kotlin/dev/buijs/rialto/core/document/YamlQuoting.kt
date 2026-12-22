@@ -18,19 +18,23 @@ import tools.jackson.dataformat.yaml.util.StringQuotingChecker
 /**
  * Decides which texts are written in quotes when [ContractMapper] writes YAML.
  *
- * Quoted are the texts Jackson quotes anyway, and every other text that the YAML 1.2 core schema, which
- * [ContractMapper] reads with, would not read back as the same text: without quotes `0x1F` is the number 31.
+ * Jackson already quotes some texts by default. This class also quotes every text that [ContractMapper] would otherwise
+ * read back as something else. For example: without quotes, `0x1F` is read as the number 31.
  */
 internal class YamlQuoting : StringQuotingChecker.Default() {
     override fun needToQuoteName(name: String): Boolean = super.needToQuoteName(name) || isRead(name)
 
     override fun needToQuoteValue(value: String): Boolean = super.needToQuoteValue(value) || isRead(value)
 
-    /** Whether [text] without quotes reads back as something else: another type, or without one of [DROPPED]. */
+    /**
+     * Checks whether [text] without quotes is read back as something else.
+     *
+     * That happens when the text is read as another type, or when the parser drops one of the [DROPPED] characters.
+     */
     private fun isRead(text: String): Boolean = !JsonYaml.isPlainString(text) || text.any { it in DROPPED }
 
     private companion object {
-        /** The next line and byte order mark characters, which the parser takes for layout. */
+        /** The next line and byte order mark characters, which the parser treats as layout. */
         const val DROPPED = "\u0085\uFEFF"
     }
 }

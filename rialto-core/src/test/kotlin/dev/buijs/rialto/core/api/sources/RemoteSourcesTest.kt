@@ -115,6 +115,19 @@ class RemoteSourcesTest {
     }
 
     @Test
+    fun `reads JSON that YAML does not, from a URL that does not say it serves JSON`() {
+        // given: tabs before the keys
+        val bare = "https://api.example.com/v3/api-docs"
+        val tabbed = served!!.decodeToString().replace("  ", "\t").encodeToByteArray()
+        contract.writeText(contract.readText().replace(url, bare))
+        fetch = { tabbed }
+
+        // expect
+        assertThat(codes()).isEmpty()
+        assertThat(codes(RemoteMode.OFFLINE)).isEmpty()
+    }
+
+    @Test
     fun `rejects a changed source until it is updated on purpose (K4_2)`() {
         // given
         codes()
@@ -308,13 +321,29 @@ class RemoteSourcesTest {
     }
 
     @ParameterizedTest(name = "[{0}]")
-    @ValueSource(strings = ["", "# nothing yet\n", "other: 1\n", "sources:\n"])
+    @ValueSource(strings = ["", "# nothing yet\n", "sources:\n"])
     fun `an empty lock, one with only a comment and one without sources are valid`(text: String) {
         // given
         lockFile.writeText(text)
 
         // expect
         assertThat(codes()).isEmpty()
+    }
+
+    @Test
+    fun `a lock with keys of a newer version is RIALTO-K010 when a source must be pinned, and stays as it is`() {
+        // given
+        val text = "generators: {fabrio: \"1.0.0\"}\n"
+        lockFile.writeText(text)
+
+        // when
+        val error = ContractValidator.validate(contract, access = access).diagnostics.single()
+
+        // then
+        assertThat(error.code).isEqualTo(Code.LOCK_UNUSABLE)
+        assertThat(error.message).contains("it was written by a newer Rialto, which also locks generators")
+        assertThat(error.hint).startsWith("Run a version of Rialto")
+        assertThat(lockFile.readText()).isEqualTo(text)
     }
 
     @Test

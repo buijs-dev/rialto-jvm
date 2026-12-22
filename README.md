@@ -94,8 +94,8 @@ The command line; `rialto` without arguments prints the usage:
 twice, or one without its value is wrong usage; after `--` every argument is a contract, also one that starts with
 `-`. A finding names its file relative to the directory of the root, such as `x/types.yaml:3:7`.
 
-Exit codes: `0` on success, `1` when a contract has errors or a file cannot be written, `64` on wrong usage and `70`
-when rialto itself fails.
+Exit codes: `0` on success, `1` when a contract has errors or a file cannot be written, `64` on wrong usage, `70`
+when rialto itself fails, and `130` when `rialto conformance` is interrupted.
 
 The Gradle plugin `dev.buijs.rialto` ([Gradle plugin](#gradle-plugin)):
 
@@ -228,6 +228,8 @@ rialto {
 }
 ```
 
+The plugin needs Java 25 or later to run Gradle, and so Gradle 9.1 or later, the first that runs on it.
+
 The Gradle plugin adds tasks for managing the contract:
 
 ```shell
@@ -329,7 +331,7 @@ FAIL invalid/map-key.yaml: missing RIALTO-K006
   another status and its output names every expected code.
 - `--jobs <n>` runs `<n>` test contracts at a time; `--verbose` prints the output of each failing run.
 - The exit code is `0` when every test contract passes, and `1` otherwise. An interrupt, such as Ctrl+C, stops the
-  commands that are running, and what they started.
+  commands that are running, and what they started, and exits with `130`.
 
 ### Library
 
@@ -391,7 +393,7 @@ one pipeline in `ContractValidator.validate`. Each step starts only when the ste
 file ──► ContractFiles.read ──► version ──► ContractSchema ──► model (Contract)
             (bundles include)                                       │
                                                                     ▼
-   Outcome<ValidContract> ◄── ContractChecks (FormatChecks, …) ◄── Sources.load
+   Outcome<ValidContract> ◄── ContractChecks (FormatChecks, …) ◄── Sources.open
    (Ok: contract, Nok: findings)                                     (local, remote, SQL)
 ```
 
@@ -464,7 +466,7 @@ rialto="$PWD/rialto-cli/build/install/rialto/bin/rialto"
   under the `api` package of its module; everything else is `internal` or `private` (see [Public API](#public-api)). Code that a second module of
   this repository needs, and that is no part of the purpose of its module, goes into a module of its own (such as
   `rialto-io`) rather than being made public. Names group by feature: `Operation`, `OperationRest`,
-  `OperationListPaging`. See `plans/code-conventies.md` in the rialto workspace.
+  `OperationListPagination`. See `plans/code-conventies.md` in the rialto workspace.
 - **Report, never throw.** Every problem with a contract becomes a `Diagnostic` with a standard code and a location.
   New codes come from the specification first.
 - **Keep the CLI and the plugin thin.** Behavior belongs in `rialto-core`, or for the export in `rialto-export`, so

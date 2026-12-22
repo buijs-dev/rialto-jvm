@@ -29,10 +29,10 @@ public data class MappingConverter(
 )
 
 /**
- * The `source` of a mapped property: the path on the source side that corresponds to the target property (M2.8).
+ * The `source` of a mapped property, which is the corresponding path on the source side of the mapping (M2.8).
  *
- * The path is on the source side whatever the direction of the mapping. A property carried as `[identity, command]`
- * has a path per form instead (L1.7).
+ * The path is always on the source side, whatever the direction of the mapping. A property that a command carries as
+ * `[identity, command]` has one path for each form (L1.7).
  */
 public sealed interface MappingSourcePath {
     public data class Path(
@@ -45,7 +45,7 @@ public sealed interface MappingSourcePath {
         val command: String,
     ) : MappingSourcePath
 
-    /** Every source path: the one path, or that of each form. */
+    /** All source paths. This is the one path, or the path of each form. */
     @get:JsonIgnore
     public val paths: List<String> get() =
         when (this) {
@@ -65,11 +65,17 @@ public sealed interface MappingSourcePath {
     }
 }
 
-/** The entry of one target property under `properties` of a mapping: where its value comes from, and how (M2.8). */
+/**
+ * How one property of the target corresponds to the source (M2.8).
+ *
+ * It is declared under `properties` of a mapping, by the name of the target property.
+ */
 public data class MappingProperty(
     val source: MappingSourcePath? = null,
 
-    /** Only ever written as `true` (the schema has no `custom: false`). */
+    /**
+     * Whether the entry declares `custom: true`. The schema does not allow `custom: false`, so only true is written.
+     */
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     val custom: Boolean = false,
 
@@ -81,7 +87,12 @@ public data class MappingProperty(
     val onDuplicate: String? = null,
     /** With `stored`, the property carries the stored version of the entity on the other side (M2.9). */
     val version: String? = null,
-    /** The name of a boolean flag that is true when this source property was present in the input (M3.11). */
+    /**
+     * The source property whose presence in the input is recorded by this target property, a boolean flag (M3.11).
+     *
+     * The flag is true when the source property was present, even when its value was null. For example:
+     * `scoreSet: {presence: score}` sets `scoreSet` to true when the input contains `score`.
+     */
     val presence: String? = null,
 ) {
     /** Whether the property carries the stored version (`version: stored`, M2.9). */
@@ -92,16 +103,17 @@ public data class MappingProperty(
     @get:JsonIgnore
     val keepsUnknown: Boolean get() = unknown == ContractValues.KEEP
 
-    /** The path of [source] in its path form; null without [source] or for `{identity, command}`. */
+    /** The path of [source], or null when there is no [source] or when it has a path for each form. */
     @get:JsonIgnore
     val sourcePath: String? get() = (source as? MappingSourcePath.Path)?.path
 }
 
 /**
- * A mapping under `mappings` (mapping profile, M): how one type or external schema converts into another.
+ * How one type or external schema converts into another, declared under `mappings` (mapping profile, M).
  *
- * An example is a domain type converted into the schema of an OpenAPI body, property by property. Stating the
- * correspondence in the contract lets it be checked and generated instead of written by hand in each code base.
+ * For example, a mapping converts a domain type into the schema of an OpenAPI body, property by property. Because the
+ * contract states which properties correspond, the conversion can be checked and generated. Otherwise it would be
+ * written by hand in each code base.
  */
 public data class Mapping(
     val source: String,

@@ -12,7 +12,6 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.api.model.Mapping
 import dev.buijs.rialto.core.api.model.MappingProperty
 import dev.buijs.rialto.core.api.model.MappingSourcePath
@@ -20,29 +19,37 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
 import dev.buijs.rialto.core.validation.Pointer
 
-/** One end of a pair: the property at [path] of [side]. */
+/** One end of a pair, which is the property at [path] of [side]. */
 internal class MappingEnd(
     val side: MappingSide,
     val path: String,
 )
 
-/** The values of a pair in one [direction] (`toTarget` or `toSource`): they go from [input] to [output]. */
+/**
+ * One direction of a pair, in which the values go from [input] to [output].
+ *
+ * @property direction `toTarget` or `toSource`
+ */
 internal class MappingValueFlow(
     val direction: String,
     val input: MappingEnd,
     val output: MappingEnd,
-    /** The function that converts the values in this direction, or null. */
+    /** The name of the function that converts the values in this direction, or null when there is none. */
     val converter: String?,
     private val nulls: String?,
 ) {
-    /** Whether the converter is called with null itself (`nulls: pass`, M3.9), and so decides what null becomes. */
+    /** Whether the converter also receives null (`nulls: pass`) and so decides what null becomes (M3.9). */
     val converterHandlesNull: Boolean
         get() = converter != null && nulls == ContractValues.PASS
 }
 
 /**
- * One pair of a mapping entry (M3.12): the target path [name] and the source path [sourceName] whose values correspond,
- * declared at [pointer]. Its [flows] are the directions the entry declares: toward the target first.
+ * Two properties whose values correspond in a mapping entry (M3.12).
+ *
+ * @property name the path on the target
+ * @property sourceName the path on the source
+ * @property flows the directions that the entry declares, with the one toward the target first
+ * @property pointer the place in the contract that declares the pair
  */
 internal class MappingPair(
     val name: String,
@@ -52,18 +59,23 @@ internal class MappingPair(
 ) {
     companion object {
         /**
-         * Returns the pairs of the mapping of [entry]: each key, also a path key, with its `source` path, and each property of the
-         * target mapped by its name alone. A property that path keys lead into is covered by them (M2.10), not by name. A pair names a property of each side, neither is ignored, and it is no
-         * constant of a variant. An entry whose value authored code gives, a presence flag, a stored version and a
-         * `source` per form are no pair.
+         * Returns the pairs of the mapping [entry].
+         *
+         * Each key forms a pair with its `source` path, or with the property of the same name when it has no `source`.
+         * Each target property without a key forms a pair with the source property of the same name.
+         *
+         * The following are not pairs:
+         * - a property that path keys lead into, because those keys fill it (M2.10)
+         * - a path whose first name is missing on its side
+         * - a path that the entry ignores
+         * - the discriminator of a variant, because its value is a constant
+         * - an entry with `custom: true`, `presence`, `version: stored` or a `source` per form
          */
-        fun of(
-            contract: Contract,
-            entry: MappingEntry,
-        ): List<MappingPair> {
+        fun of(entry: MappingEntry): List<MappingPair> {
             val (mapping, source, target) = Triple(entry.mapping, entry.source, entry.target)
             val at = entry.at
-            val constants = contract.discriminatorsOf(source) + contract.discriminatorsOf(target)
+            val sourceConstants = entry.sourceConstants
+            val targetConstants = entry.targetConstants
             val built = mapping.properties.keys.map { it.substringBefore('.') }
             val keys = mapping.properties.keys + target.names.filter { it !in built }
             return keys.mapNotNull { name ->
@@ -71,7 +83,7 @@ internal class MappingPair(
                 val sourceName = property.sourcePath ?: name
                 val named = sourceName.substringBefore('.') in source.names && name.substringBefore('.') in target.names
                 val ignored = listOf(name, sourceName).any { it in mapping.ignore }
-                val constant = sourceName in constants || name in constants
+                val constant = sourceName in sourceConstants || name in targetConstants
                 val pointer = if (name in mapping.properties) at / ContractKeys.PROPERTIES / name else at
                 val paired =
                     when {
@@ -118,7 +130,7 @@ internal class MappingPair(
             }
         }
 
-        /** Whether authored code, a presence flag, a stored version or a `source` per form gives the value. */
+        /** Whether the value comes from custom code, a presence flag, a stored version or a `source` per form. */
         private val MappingProperty.decided: Boolean
             get() = custom || presence != null || storedVersion || source is MappingSourcePath.Forms
     }

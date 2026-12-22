@@ -14,24 +14,26 @@
 package dev.buijs.rialto.core.sources.sql
 
 /**
- * How one SQL dialect writes what [SqlLexer] reads as a whole: comments, texts, quoted names and bodies.
+ * The settings that tell [SqlLexer] how one SQL dialect writes comments, texts, quoted names and bodies.
  *
- * These are the settings in which dialects differ, so that one lexer serves them all; only [POSTGRESQL] exists so far.
+ * One lexer can thus serve every dialect. Only [POSTGRESQL] exists so far.
  */
 internal class SqlDialect(
-    /** The character around a quoted name; doubled, it stands for itself. */
+    /** The character around a quoted name. Inside the name it is written twice. */
     val nameQuote: String,
-    /** The characters a span can open with, so every other character is passed over at once. */
+    /** Matches the name of a column, with or without quotes. */
+    val name: Regex,
+    /** Every character that can open a span. The lexer passes over any other character at once. */
     val opening: String,
-    /** The spans; the first that opens at a place is the one there. */
+    /** The kinds of span. When several can open at the same place, the first one in this list is used. */
     val spans: List<SqlSpan>,
-    /** Matches a statement whose data follows it in the script itself, such as `COPY ... FROM stdin`. */
+    /** Matches a statement that is followed by its data in the script itself, such as `COPY ... FROM stdin`. */
     val readsData: Regex,
     /** Matches the line that ends such data. */
     val dataEnd: Regex,
 ) {
     companion object {
-        /** A character of a name without quotes; right after one, `E'` and `$` open nothing. */
+        /** A character of a name without quotes. Directly after such a character, `E'` and `$` do not open a span. */
         private const val IN_NAME = """[A-Za-z0-9_$\u0080-￿]"""
 
         private val NESTED = Regex("""/\*|\*/""")
@@ -39,6 +41,7 @@ internal class SqlDialect(
         val POSTGRESQL =
             SqlDialect(
                 nameQuote = "\"",
+                name = Regex("""(?:[A-Za-z_]|[^\x00-\x7F])$IN_NAME*|"(?:[^"]|"")+""""),
                 opening = "-/'\"eE$",
                 spans =
                     listOf(
@@ -69,7 +72,11 @@ internal class SqlDialect(
                 dataEnd = Regex("""(?m)^\\\.$"""),
             )
 
-        /** Returns the end of the comment that opens at [start], with the comments nested in it, or null if none. */
+        /**
+         * Returns the end of the comment that opens at [start], or null when the comment does not end.
+         *
+         * Comments can be nested, so the end is where every comment opened inside it is closed too.
+         */
         private fun nestedEnd(
             sql: String,
             start: Int,
@@ -86,10 +93,11 @@ internal class SqlDialect(
         }
 
         /**
-         * Returns the end of what [quote] closes, reading [from] just after the opening quote, or null when it does not
-         * end.
+         * Returns the position after the closing [quote], or null when there is none.
          *
-         * A doubled [quote], or any character after [escape], closes nothing.
+         * A doubled [quote] does not close the text, and neither does a [quote] right after an [escape].
+         *
+         * @param from the position right after the opening quote
          */
         private fun quotedEnd(
             sql: String,
@@ -114,10 +122,12 @@ internal class SqlDialect(
 }
 
 /**
- * A part of a script that is read as a whole, whatever it holds, such as a comment or a text.
+ * A part of a script that is read as a whole, such as a comment or a text.
  *
- * It starts where [opens] matches, and [end] tells where it ends, or null when it does not; [what] names it in the
- * error for a span that does not end. A [comment] is replaced by a space in the statements.
+ * @property what the name of this kind of span, for the error when one does not end
+ * @property opens matches the start of the span
+ * @property comment whether the span is a comment, which is replaced by a space in the statements
+ * @property end returns the position after the span, or null when the span does not end
  */
 internal class SqlSpan(
     val what: String,

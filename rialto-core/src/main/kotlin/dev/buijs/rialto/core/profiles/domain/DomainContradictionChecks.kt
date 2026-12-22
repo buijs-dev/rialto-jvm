@@ -23,16 +23,17 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Reports a property that contradicts itself (D3.1, `RIALTO-P047`).
  *
- * That is a property whose lower and upper bound leave no value that fits, or whose default is rejected by its own
- * type, nullability or declarative constraints (see [DomainDefaultChecks]). An authored `invariant` is not checked, since
- * the tool cannot run it.
+ * A property does so when no value can lie between its lower and upper bound. It also does so when its default does not
+ * fit its type, nullability or declarative constraints, see [DomainDefaults].
+ *
+ * An authored `invariant` is not checked, because the tool cannot run it.
  */
 internal class DomainContradictionChecks(
     private val context: CheckContext,
 ) {
-    private val values = DomainDefaultChecks(context.contract)
+    private val values = DomainDefaults(context.contract)
 
-    /** Checks the bounds and the default of the type property [name] at [at]. */
+    /** Checks the bounds and the default of the property [name] of a type, located at [at]. */
     fun check(
         name: String,
         property: Property,
@@ -52,10 +53,12 @@ internal class DomainContradictionChecks(
     }
 
     /**
-     * Checks the bounds the shape property [name] declares at [at], combined with those of its [source] (D3.5).
+     * Checks the bounds of the shape property [name] together with those of its [source] property (D3.5).
      *
-     * A value must meet both, so a bound of the shape replaces the same bound of the source and the other source
-     * bounds still hold. Only contradictions that involve a bound of the shape are reported, at that bound.
+     * A bound of the shape replaces the same bound of the source. The other bounds of the source still apply.
+     *
+     * Only contradictions that involve a bound of the shape are reported. The finding points at the lower bound when
+     * the shape declares it, and otherwise at the upper bound.
      */
     fun check(
         name: String,

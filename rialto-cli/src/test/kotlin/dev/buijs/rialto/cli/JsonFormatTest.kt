@@ -15,10 +15,12 @@ package dev.buijs.rialto.cli
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Path
+import kotlin.io.path.writeText
 
 class JsonFormatTest {
     private val contracts = Path.of(javaClass.getResource("/rialto-spec/examples/contracts")!!.toURI())
@@ -71,6 +73,42 @@ class JsonFormatTest {
     }
 
     @Test
+    fun `a finding names its file relative to the directory of the root, and one outside it by its absolute path`() {
+        // given
+        val root = contracts.resolve("invalid/fragment-duplicate/contract.rialto.yaml")
+
+        // when
+        val (_, output) = run("validate", "--format", "json", root.toString())
+
+        // then
+        val contract = JsonMapper().readTree(output).at("/contracts/0")
+        assertThat(contract.path("file").asString()).isEqualTo(root.toString())
+        val files = contract.path("diagnostics").values().map { it.path("file").asString() }
+        assertThat(files).isNotEmpty().allMatch { it.endsWith(".yaml") && !Path.of(it).isAbsolute }
+    }
+
+    @Test
+    fun `the JSON is UTF-8, also on a terminal of another encoding`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val file = work.resolve("c.yaml")
+        file.writeText(
+            "rialto: '1.0.0'\ninfo: {name: x, version: 1.0.0}\n" +
+                "types:\n  A: {kind: value, properties: {a: {type: Pérson}}}\n",
+        )
+        val out = ByteArrayOutputStream()
+
+        // when
+        val ascii = PrintStream(out, false, Charsets.US_ASCII)
+        run(listOf("validate", "--format", "json", file.toString()), ascii, ascii)
+
+        // then
+        assertThat(out.toString(Charsets.UTF_8)).contains("Pérson")
+    }
+
+    @Test
     fun `an unknown format is wrong usage`() {
         // given
         val contract = contracts.resolve("valid/minimal.yaml").toString()
@@ -83,7 +121,7 @@ class JsonFormatTest {
     }
 
     @Test
-    fun `a missing file is an entry with valid false and a diagnostic without code, with every field`() {
+    fun `a missing file is an entry with valid false and RIALTO-K001, with every field`() {
         // given
         val valid = contracts.resolve("valid/minimal.yaml").toString()
 
@@ -99,8 +137,8 @@ class JsonFormatTest {
         assertThat(json.at("/contracts/1/valid").asBoolean()).isFalse()
         val diagnostic = json.at("/contracts/1/diagnostics/0")
         assertThat(diagnostic.path("severity").asString()).isEqualTo("error")
-        assertThat(diagnostic.path("code").isNull).isTrue()
-        assertThat(diagnostic.path("message").asString()).isEqualTo("missing.rialto.yaml not found")
+        assertThat(diagnostic.path("code").asString()).isEqualTo("RIALTO-K001")
+        assertThat(diagnostic.path("message").asString()).isEqualTo("No such file or directory")
         assertThat(json.propertyNames().asSequence().toList()).containsExactly("valid", "contracts")
         assertThat(diagnostic.propertyNames().asSequence().toList()).containsExactly(
             "severity",
@@ -114,7 +152,7 @@ class JsonFormatTest {
             "hint",
         )
         assertThat(diagnostic.path("file").asString()).isEqualTo("missing.rialto.yaml")
-        assertThat(diagnostic.path("requirement").isNull).isTrue()
+        assertThat(diagnostic.path("requirement").asString()).isEqualTo("K1.7")
     }
 
     @Test

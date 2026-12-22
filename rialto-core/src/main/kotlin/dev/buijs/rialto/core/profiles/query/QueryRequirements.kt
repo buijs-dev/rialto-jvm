@@ -23,7 +23,11 @@ import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Finds the query capabilities of list operations; both ends of a list need them, so they have no side. */
+/**
+ * Finds the query capabilities of list operations.
+ *
+ * The capabilities have no side, because both the client and the server of a list need them.
+ */
 internal fun queryRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.QUERY) {
         contract.operations.forEach { (name, operation) ->

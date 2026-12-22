@@ -32,25 +32,29 @@ import kotlin.io.path.name
  * Exclusive locks on files, across threads and processes, so that runs which change the same file take turns.
  *
  * Runs on different files do not wait for each other.
- * The lock of a file is `<locks>/<sha256 of its real path>.lck`, in a directory the caller names: not next to the
- * file, so no lock file appears in a source tree, and not on the file itself, which an atomic rename replaces. The
- * lock of a contract ([RialtoLock][dev.buijs.rialto.core.api.lock.RialtoLock]) keeps them in the cache of Rialto.
+ *
+ * The lock of a file is a separate file, `<locks>/<sha256 of its real path>.lck`, in a directory that the caller
+ * chooses. A lock file next to the original would clutter the source tree. A lock on the original itself would be lost
+ * when an atomic rename replaces that file.
+ *
+ * The lock of a contract, [RialtoLock][dev.buijs.rialto.core.api.lock.RialtoLock], keeps these lock files in the cache
+ * of Rialto.
  */
 internal object FileLocks {
     private const val RETRY_MILLIS = 20L
 
     /**
-     * The in-process lock per real path, so that threads of this class loader take turns per file.
+     * The lock within this process for each real path, so that threads of this class loader take turns per file.
      *
-     * Threads so never open two channels on the same lock file. Entries are never removed: one small object per file
-     * this class loader ever locked.
+     * This also ensures that these threads never have the same lock file open twice. Entries are never removed, which
+     * costs one small object for each file that was ever locked.
      */
     private val inProcess = ConcurrentHashMap<Path, ReentrantLock>()
 
     /** The locks the current thread holds, by real path. */
     private val heldByThread = ThreadLocal.withInitial { mutableSetOf<Path>() }
 
-    /** The usual timeout callers pass to [exclusive]: how long to wait for a lock another run holds. */
+    /** The usual time to wait for a lock that another run holds, which callers pass to [exclusive]. */
     val TIMEOUT: Duration = Duration.ofSeconds(60)
 
     /** Thrown when another run held a lock longer than the timeout of [exclusive]. */
@@ -61,14 +65,16 @@ internal object FileLocks {
     /**
      * Runs [action] while holding the lock of [file], and returns its result.
      *
-     * It takes the lock of this process first, then the lock file in [locks]. The wait for other threads and other
-     * processes together is bounded by [timeout]. Whatever [action] throws passes through, after the lock is released.
+     * The lock within this process is taken first, then the lock file in [locks]. Together, both waits take at most
+     * [timeout]. An exception from [action] is passed on after the lock is released.
      *
-     * Throws an [IOException] when the lock file cannot be created in [locks]: without it another process could change
-     * [file] at the same time, so [action] does not run. Throws [Timeout] when another run holds the lock longer than
-     * [timeout], and [IllegalStateException] when this thread already holds it: a change nested in another change of
-     * the same file would be overwritten by it. Throws [InterruptedException] when the thread is interrupted while it
-     * waits, without taking the lock.
+     * [action] only runs while the lock is held. Calls for the same file cannot be nested, because the outer change
+     * would overwrite the inner one.
+     *
+     * @throws IOException when the lock file cannot be created in [locks]
+     * @throws Timeout when another run holds the lock longer than [timeout]
+     * @throws IllegalStateException when this thread already holds the lock
+     * @throws InterruptedException when the thread is interrupted while it waits
      */
     fun <T> exclusive(
         file: Path,
@@ -99,7 +105,11 @@ internal object FileLocks {
         }
     }
 
-    /** Opens the lock file in [locks] of the file at [realPath] for writing; throws an [IOException] when it cannot. */
+    /**
+     * Opens the lock file in [locks] for the file at [realPath], and creates it when needed.
+     *
+     * @throws IOException when the lock file cannot be created or opened
+     */
     private fun openLockFile(
         realPath: Path,
         locks: Path,
@@ -112,26 +122,28 @@ internal object FileLocks {
         }
 
     /**
-     * Returns [file] with its links and the links of its directory resolved, so every path to the same file takes the
-     * same lock.
+     * Returns the real path of [file], with symbolic links resolved.
      *
-     * When that fails, such as for a loop of links, it returns the absolute path of [file] as given.
+     * Every path to the same file thus leads to the same lock. When the links cannot be resolved, for example because
+     * they form a loop, the result is the absolute path of [file].
      */
     private fun realPath(file: Path): Path =
         try {
             val target = file.followLinks()
             val directory = target.parent
-            val realDirectory = if (directory.exists()) directory.toRealPath() else directory
+            val realDirectory = if (directory.exists()) directory.toRealPath() else directory.normalize()
             realDirectory.resolve(target.name)
         } catch (_: IOException) {
             file.toAbsolutePath()
         }
 
     /**
-     * Takes the lock on [channel], retrying a moment later while another run holds it; null when [deadline] passes.
+     * Takes the lock on [channel], or returns null when [deadline] passes first.
      *
-     * Another run is another process, or another class loader in this JVM (a second plugin class path). [deadline] is
-     * in [System.nanoTime].
+     * While another run holds the lock, it is tried again every [RETRY_MILLIS] milliseconds. The other run can be
+     * another process, or another class loader in this JVM, such as a second plugin class path.
+     *
+     * @param deadline the last moment to try, on the clock of [System.nanoTime]
      */
     private fun acquire(
         channel: FileChannel,

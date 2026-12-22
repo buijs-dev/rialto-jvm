@@ -20,20 +20,28 @@ import kotlin.io.path.readSymbolicLink
 private const val MAX_LINKS = 40
 
 /**
- * Returns the absolute file this path names once its own symbolic links are followed.
+ * Returns the absolute path of the file that this path names after its symbolic links are followed.
  *
- * This also works when the last link points to a file that does not exist yet. Unlike [Path.toRealPath], the links of
- * its directories are kept. More than 40 links in a row throw a [FileSystemException].
+ * **Missing files.** The last link may point to a file that does not exist yet.
+ *
+ * **Directories.** Unlike [Path.toRealPath], this function only follows links of the file itself and keeps linked
+ * directories in the path.
+ *
+ * **Parent segments.** A `..` in a link is kept too. After a linked directory, `..` means the parent of the directory
+ * that the link points to, and only the file system knows that parent.
+ *
+ * @throws FileSystemException when there are more than 40 links in a row
  */
 public fun Path.followLinks(): Path {
     var path = toAbsolutePath()
-    repeat(MAX_LINKS) {
-        if (!path.isSymbolicLink()) {
-            return path
+    var followed = 0
+    while (path.isSymbolicLink()) {
+        if (followed++ == MAX_LINKS) {
+            throw FileSystemException(toString(), null, "Too many levels of symbolic links")
         }
 
-        path = path.resolveSibling(path.readSymbolicLink()).normalize()
+        path = path.resolveSibling(path.readSymbolicLink())
     }
 
-    throw FileSystemException(toString(), null, "Too many levels of symbolic links")
+    return path
 }

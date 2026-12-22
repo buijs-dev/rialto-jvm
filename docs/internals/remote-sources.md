@@ -93,7 +93,10 @@ nothing to the lock, as the guide says. `Sources.load` and `update` finish at on
 - `text(contract, content)` writes the header comment, `contract`, then `sources` sorted by URL, with both strings
   quoted as JSON strings. The same content always gives the same bytes, so a lock never changes without a change of
   content.
-- Other top-level keys are ignored on read, and not written back.
+- A lock with a top-level key other than `contract` and `sources` was written by a newer version. It reads, but a write
+  would drop that key, so `update` and `replace` throw `NewerVersion` as soon as they would change it (K4.5).
+- `replace(content)`, which an export writes the lock of its output with, replaces a lock that cannot be read, but not
+  one whose `contract` names another contract (K4.7): `shipment.yaml` and `shipment.rialto.yaml` have one lock.
 
 ## Concurrency and atomicity
 
@@ -108,7 +111,8 @@ class loaders in one JVM. `RialtoLock.update(change)` makes every change of the 
 2. **Read the lock again** under the file lock, so the change never starts from a stale copy.
 3. **Apply the change** and write only when the result differs.
 4. **Write atomically** (`writeAtomically`): a temporary file and a rename, so a reader never sees half a file. Where
-   the file system has no atomic rename, it falls back to a plain replace.
+   the file system has no atomic rename, it falls back to a plain replace: a reader outside the file lock may then find
+   no lock for a moment. The temporary file lies in the same directory, so this is rare.
 
 Why the file lock is not the lock file itself: the rename replaces the file, so a lock held on the old file no longer
 protects the new one. Why it lies in the cache and not next to the lock: no `.lck` file appears in a source tree. The
@@ -148,6 +152,7 @@ same time.
 | A fetch that takes longer than 2 minutes, or a body over 64 MiB | `S003` "Cannot fetch …: no complete answer within 120.0 s", or "… the body is larger than … bytes" |
 | The write fails and the run only drops unused entries | No error; the next run drops them |
 | The write fails with a new or changed hash | `K010` "Cannot write the lock", hint "Repair or remove …" |
+| The lock has keys of a newer version and must change | `K010` "it was written by a newer Rialto, …", with the hint to run that version |
 | `FileLocks.Timeout` | `K010` with the hint "Wait for the other run to finish, or stop it, then run again" |
 | A conflict in `rebase` | `K010` "Another run changed the lock …", hint "Run again …" |
 

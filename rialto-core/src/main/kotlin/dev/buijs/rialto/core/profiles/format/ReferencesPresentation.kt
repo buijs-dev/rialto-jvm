@@ -20,9 +20,11 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Returns the references of the `views` section.
  *
- * These are the operations a view loads, submits, edits, offers options, runs actions and lists with, the views it
- * links, opens and shows as tabs, and the events that refresh it. The context of a slot is a type expression, checked
- * by [FormatTypeExpressionChecks].
+ * - Operations load and submit a view, edit a field, supply its options, run an action and fill the list.
+ * - Other views are linked from a field, opened from the list or shown as tabs.
+ * - Events refresh the view.
+ *
+ * The context of a slot is a type expression, which [FormatTypeExpressionChecks] checks.
  */
 internal fun Contract.viewReferences(): List<Reference> =
     collectReferences {

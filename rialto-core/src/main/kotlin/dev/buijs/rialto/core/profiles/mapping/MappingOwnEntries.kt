@@ -18,24 +18,29 @@ import dev.buijs.rialto.core.validation.CheckContext
 import tools.jackson.databind.JsonNode
 
 /**
- * The entries of `mappings`, to find the mapping of its own between two values (M4.1).
+ * Looks up whether two values have a mapping of their own among the entries of `mappings` (M4.1).
  *
- * A mapping of its own from `X` toward `Y` is an entry with `X` as `source` and `Y` as `target` that declares
- * `toTarget` or `both`, or one with `Y` as `source` and `X` as `target` that declares `toSource` or `both`.
+ * A mapping from `X` toward `Y` is one of these entries:
+ * - `X` is the `source` and `Y` the `target`, with the direction `toTarget` or `both`.
+ * - `Y` is the `source` and `X` the `target`, with the direction `toSource` or `both`.
  */
 internal class MappingOwnEntries(
     private val context: CheckContext,
 ) {
-    /** A value that an entry maps: a type or shape of the contract, or a schema in a loaded source. */
+    /** One side of an entry, as a contract type or shape, or as a schema in a loaded source. */
     sealed interface End {
-        /** The type or shape [name]. */
+        /** The contract type or shape [name]. */
         data class Contract(
             val name: String,
         ) : End {
             override fun toString(): String = name
         }
 
-        /** The schema [node], at [reference]; two references to one schema are the same end. */
+        /**
+         * The schema [node], which [reference] names in findings.
+         *
+         * Two ends are equal when they hold the same schema, even when their references differ.
+         */
         class OfSchema(
             val node: JsonNode,
             private val reference: String,
@@ -48,7 +53,11 @@ internal class MappingOwnEntries(
         }
     }
 
-    /** Each pair of ends that an entry maps, from the first toward the second; read when first asked. */
+    /**
+     * Each pair of ends that an entry maps, from the first toward the second.
+     *
+     * The entries are read when the pairs are first needed.
+     */
     private val mapped: Set<Pair<End, End>> by lazy {
         context.contract.mappings.flatMapTo(HashSet()) { mapping ->
             val source = end(mapping.source)
@@ -71,7 +80,7 @@ internal class MappingOwnEntries(
         to: End,
     ): Boolean = (from to to) in mapped
 
-    /** Returns the end a side of an entry names; the format checks resolved each reference to a schema. */
+    /** Returns the end that [reference] names. The format checks already made sure that it resolves. */
     private fun end(reference: String): End =
         if ('#' in reference) {
             End.OfSchema(context.sources.element(reference)!!, reference)
@@ -80,7 +89,7 @@ internal class MappingOwnEntries(
         }
 
     companion object {
-        /** Returns the end of [schema], which a schema of the source of [side] points at. */
+        /** Returns the end for [schema], which a `$ref` in the document of [side] points at. */
         fun schema(
             side: MappingSide.External,
             schema: Schema.At,

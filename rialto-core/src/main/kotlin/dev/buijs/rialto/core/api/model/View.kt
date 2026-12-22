@@ -35,11 +35,11 @@ public data class ViewField(
     /** The view the value links to (U5.11). */
     val link: String? = null,
 
-    /** The elements the user chooses the referenced entity from (U2.11). */
+    /** The elements from which the user chooses the referenced entity (U2.11). */
     val options: ViewFieldOptions? = null,
 )
 
-/** A choice of elements of [operation], each shown by its [label] path (U2.11). */
+/** The elements of [operation] from which a user can choose, each shown by the value at its [label] path (U2.11). */
 public data class ViewFieldOptions(
     val operation: String,
     val label: String,
@@ -63,7 +63,7 @@ public data class ViewAction(
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val enabledWhen: Map<String, JsonNode> = emptyMap(),
 
-    /** For a row action: per operation parameter, the source of its value, `route.<name>` or `row.<path>` (U3.10). */
+    /** For a row action, the source of each operation parameter, written `route.<name>` or `row.<path>` (U3.10). */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val parameters: Map<String, String> = emptyMap(),
 )
@@ -89,7 +89,11 @@ public data class ViewList(
     val open: String? = null,
 )
 
-/** A filter a list view always sends, comparing [field] by [operator] with the signed-in actor (U6.5). */
+/**
+ * A filter that a list view always sends (U6.5).
+ *
+ * It compares [field] with the signed-in actor, by means of [operator].
+ */
 public data class ViewListWhere(
     val field: String,
     val operator: String,
@@ -102,10 +106,10 @@ public data class ViewListFilter(
 )
 
 /**
- * A view under `views` (presentation profile, U): one screen of the application.
+ * One screen of the application, declared under `views` (presentation profile, U).
  *
- * It names the operation that loads its data ([load]) or submits it ([submit]), and has [fields] and [actions], or a
- * [list] of rows.
+ * A view names the operation that loads its data ([load]) or the operation that submits it ([submit]). It has [fields]
+ * and [actions], or a [list] of rows.
  */
 public data class View(
     val route: String? = null,

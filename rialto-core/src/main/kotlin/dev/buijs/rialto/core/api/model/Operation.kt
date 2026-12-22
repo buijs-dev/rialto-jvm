@@ -24,7 +24,7 @@ import dev.buijs.rialto.core.model.ContractValues
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.convertValue
 
-/** The `rest` of an operation: one OpenAPI operation, or one per API source. */
+/** The `rest` of an operation, which refers to one OpenAPI operation or to one for each API source. */
 public sealed class OperationRest {
     public data class Single(
         @get:JsonValue
@@ -61,7 +61,7 @@ public data class OperationPrecondition(
     val version: String,
 )
 
-/** A conditional read, answered with 304 while the client has the current representation (R6). */
+/** A conditional read, which answers 304 when the client already has the current representation (R6). */
 public data class OperationConditional(
     val token: String,
     val version: String,
@@ -74,22 +74,27 @@ public data class OperationDeprecation(
 )
 
 /**
- * An operation under `operations`: one thing a client can ask of the service, such as creating or listing orders.
+ * One thing a client can ask of the service, such as creating or listing orders.
  *
- * It ties the HTTP operation in the OpenAPI source ([rest]) to the domain: what goes in ([input]) and comes out
- * ([output]), which entity it addresses ([subject]), and what it does to it ([lifecycle], [transitionRef], [link]).
- * Most properties belong to one profile and are checked by it.
+ * An operation is declared under `operations`. It connects the HTTP operation in the OpenAPI source ([rest]) to the
+ * domain:
+ *
+ * - [input] is what goes in, and [output] is what comes out.
+ * - [subject] is the entity that the operation addresses.
+ * - [lifecycle], [transitionRef] and [link] describe what the operation does to that entity.
+ *
+ * Most properties belong to one profile, which also checks them.
  */
 public data class Operation(
     val rest: OperationRest? = null,
     val input: String? = null,
     /**
-     * The type or shape of the response as written, or `list<T>` for a bare, unpaged array (R2.7).
+     * The type or shape of the response as written, or `list<T>` for a plain array without pages (R2.7).
      *
-     * [outputType] is the type or shape it names in both forms.
+     * In both forms, [outputType] is the type or shape that is named.
      */
     val output: String? = null,
-    /** For `output: list<T>`: the most elements the response holds (R2.7). */
+    /** For `output: list<T>`, the largest number of elements in the response (R2.7). */
     val maxItems: Int? = null,
     val precondition: OperationPrecondition? = null,
     val conditional: OperationConditional? = null,
@@ -100,24 +105,27 @@ public data class Operation(
     val errors: List<String> = emptyList(),
     /** `create`, `update`, `delete` or `restore` (L3). */
     val lifecycle: String? = null,
-    /** The entity the operation addresses (R1.7); with `by: actor`, the entity of the verified principal (R1.8). */
+    /**
+     * The entity that the operation addresses (R1.7). With `by: actor`, this is the entity of the verified principal
+     * (R1.8).
+     */
     val subject: OperationSubject? = null,
-    /** Which soft-deleted rows a read returns: `include` (live and deleted) or `only` (P6.3); null for live only. */
+    /** Which soft-deleted rows a read returns (P6.3). Null means that a read only returns live rows. */
     val deleted: OperationDeletedRows? = null,
     val idempotency: OperationIdempotency? = null,
     val batch: OperationBatch? = null,
 
     /**
-     * The transition this operation performs (L5): `<Type>.<rule>`, or a choice of rule by a value in the request
-     * body (L5.6).
+     * The transition that this operation performs (L5).
      *
-     * [transition] is the single rule of the first form.
+     * This is one rule, written `<Type>.<rule>`, or a choice of rule by a value in the request body (L5.6). In the
+     * first form, [transition] is that rule.
      */
     @param:JsonProperty(ContractKeys.TRANSITION)
     @get:JsonProperty(ContractKeys.TRANSITION)
     val transitionRef: TransitionRef? = null,
 
-    /** For a 'delete': the states in which the entity may be deleted (L5.9). */
+    /** For a delete, the states in which the entity can be deleted (L5.9). */
     val from: List<String> = emptyList(),
     /** The one link this operation adds or removes (L6). */
     val link: OperationLink? = null,
@@ -127,28 +135,37 @@ public data class Operation(
     val policy: String? = null,
     val description: String? = null,
 ) {
-    /** The single rule this operation performs, as `<Type>.<rule>`; null for a select (L5.6). */
+    /**
+     * The single rule that this operation performs, written `<Type>.<rule>`.
+     *
+     * Null when the operation has no transition, or when a value in the request body selects the rule (L5.6).
+     */
     @get:JsonIgnore
     val transition: String? get() = transitionRef?.rule
 
     /**
-     * The type or shape [output] names: `T` of `list<T>`, else [output] itself.
+     * The type or shape that [output] names.
      *
-     * Only a list of a named, non-nullable `T` counts as `list<T>`; any other [output] is returned unchanged.
+     * For `list<T>` this is `T`, provided that `T` is a named type and not nullable. Any other [output] is returned
+     * unchanged.
      */
     @get:JsonIgnore
     val outputType: String? get() = output?.let { listElementOf(it) ?: it }
 
-    /** Whether [output] is `list<T>` with a named, non-nullable `T`: a bare, unpaged array of [outputType] (R2.7). */
+    /**
+     * Whether [output] is `list<T>` with a named, non-nullable `T` (R2.7).
+     *
+     * The response is then a plain array of [outputType], without pages.
+     */
     @get:JsonIgnore
     val outputList: Boolean get() = output?.let(::listElementOf) != null
 
-    /** [output] when it is one value, not `list<T>`; null otherwise. */
+    /** The [output] when it is one value. Null when there is no output, or when [outputList] is true. */
     @get:JsonIgnore
     val singleOutput: String? get() = output?.takeUnless { outputList }
 
     private companion object {
-        /** The `T` of `list<T>` with a named, non-nullable `T`, or null for anything else. */
+        /** Returns the `T` of `list<T>` when `T` is a named, non-nullable type, or null for any other [text]. */
         fun listElementOf(text: String): String? {
             val list = TypeExpression.parse(text) as? TypeExpression.ListOf ?: return null
             return (list.element as? TypeExpression.Named)?.name?.takeUnless {
@@ -159,10 +176,10 @@ public data class Operation(
 }
 
 /**
- * The `subject` of an operation: the entity it addresses (R1.7).
+ * The entity that an operation addresses, declared as its `subject` (R1.7).
  *
- * Written as the entity [type] alone, or as `{type, by}`; with [by] `actor` the identity of the entity comes from the
- * verified principal (R1.8).
+ * The contract writes only the entity [type], or `{type, by}`. With `by: actor`, the identity of the entity comes from
+ * the verified principal (R1.8).
  */
 public data class OperationSubject(
     val type: String,
@@ -196,7 +213,11 @@ public data class OperationSubject(
     }
 }
 
-/** Which soft-deleted rows a read returns (P6.3). */
+/**
+ * Which soft-deleted rows a read returns (P6.3).
+ *
+ * With [INCLUDE] a read returns live and deleted rows, and with [ONLY] just the deleted rows.
+ */
 public enum class OperationDeletedRows {
     @JsonProperty(ContractValues.INCLUDE)
     INCLUDE,
@@ -205,7 +226,11 @@ public enum class OperationDeletedRows {
     ONLY,
 }
 
-/** Adds or removes one link of the to-many reference [to], written `<Type>.<property>` (L6). */
+/**
+ * The one link of a to-many reference that an operation adds or removes (L6).
+ *
+ * @property to the to-many reference, written `<Type>.<property>`
+ */
 public data class OperationLink(
     val to: String,
     val action: OperationLinkAction,
@@ -233,17 +258,20 @@ public data class OperationIdempotency(
     val header: String,
 )
 
-/**
- * The `batch` of an operation, which handles many items in one request (L4).
- *
- * [wire] holds a JSON Pointer per role: `items` in the request, `results` in the response, and `value`, `problem`,
- * `index` and `status` within one result. The pointer `""` stands for the body itself.
- */
+/** The `batch` of an operation that handles many items in one request (L4). */
 public data class OperationBatch(
     val atomic: Boolean,
     val maxItems: Int? = null,
 
-    /** The JSON Pointer per role; written with its `""` pointers, which an empty-value filter would drop. */
+    /**
+     * The JSON Pointer for each role, where the pointer `""` stands for the body itself:
+     *
+     * - `items` points into the request.
+     * - `results` points into the response.
+     * - `value`, `problem`, `index` and `status` point into one result.
+     *
+     * Entries with the pointer `""` are written too, although the YAML mapper normally leaves out empty values.
+     */
     @get:JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
     val wire: Map<String, String>,
 ) {

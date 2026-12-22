@@ -14,15 +14,22 @@
 package dev.buijs.rialto.core.api.diagnostics
 
 /**
- * The diagnostic codes of Rialto tooling, shared by every implementation (see docs/diagnostics.md).
+ * The diagnostic codes of Rialto tooling, see docs/diagnostics.md.
  *
- * Each code names the first specification requirement it enforces; a finding may name another one of its
- * requirements ([Diagnostic.requirement]). The codes are a public interface: every tool reports the same code for the
- * same mistake, CI and editors match on them, and the conformance tests of the specification check them.
+ * **Stability.** The codes are a public interface. Every tool reports the same code for the same mistake. CI and
+ * editors match on them, and the conformance tests of the specification check them.
  *
- * The prefix tells the kind: `K` the contract format, `S` the sources, `P` the rules of a profile, and `E` the
- * exporter, which belongs to this tooling. The tests require the [standard] codes to equal those of the
- * specification, so such a code is added there first.
+ * **Requirement.** Each code names one specification requirement that it enforces. A finding may name another
+ * requirement of the same code ([Diagnostic.requirement]).
+ *
+ * **Area.** The letter after `RIALTO-` tells what a code is about:
+ * - `K` is the contract format.
+ * - `S` is the sources.
+ * - `P` is the rules of a profile.
+ * - `E` is the exporter, which belongs to this tooling only.
+ *
+ * **New codes.** The tests require the [standard] codes to equal those of the specification, so add such a code there
+ * first.
  */
 public enum class Code(
     public val id: String,
@@ -481,7 +488,11 @@ public enum class Code(
     ),
     ;
 
-    /** Whether this is a standard code of the specification (K1.10): a `K`, `S` or `P` code, not an `E` code. */
+    /**
+     * Whether this is a standard code of the specification (K1.10).
+     *
+     * The `K`, `S` and `P` codes are standard, the `E` codes are not.
+     */
     internal val standard: Boolean
         get() = id[RIALTO_PREFIX.length] in STANDARD_AREAS
 

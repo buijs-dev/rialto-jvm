@@ -64,12 +64,13 @@ reference into a source that did not load resolves to `Unloaded`, which is not r
 
 - **The path.** `RemoteSources.isRemote` takes a path with `://` as remote. A local path is resolved against the
   directory of the contract file (`toAbsolutePath().parent`) and normalized. For a contract over several files that
-  is the root: `Sources.load` gets the bundled document, and only the root has `sources`.
+  is the root: `Sources.open` gets the bundled document, and only the root has `sources`.
 - **The location of `RIALTO-S001`** is `/sources/<name>/path` in the contract, with the name escaped as a JSON
   Pointer segment.
 - **A document source** is read by `LocatedDocument.read`: as JSON when the file name ends in `.json`, otherwise as
   YAML. A remote source is read from its cached copy, which keeps the file name of the URL (`sha256/<hash>/<name>`),
-  so the same rule applies. The text must be one document and a mapping, without a key used twice; anything else
+  so the same rule applies, and its text is also read as JSON when it starts with `{`, as many a URL does not say that
+  it serves JSON; text that then is no JSON is read as YAML. The text must be one document and a mapping, without a key used twice; anything else
   throws and is `S001` "cannot be read" with the message of the exception. An empty file is an empty mapping. YAML is
   read up to 64 MiB (`ContractMapper.yamlSettings`).
 - **An alias** in a YAML source is the node of the last anchor of its name before it, and is located at the alias.
@@ -132,8 +133,9 @@ reference up the way validation resolved it, without parsing it again.
   `^V(\d+(?:[._]\d+)*)__` on the file name: `.` and `_` separate parts, and each part is a `BigInteger`, so a
   timestamp such as `V20261120120000` is a version. Two versions compare part by part; when one is a prefix of the
   other, the shorter comes first. A file with a version comes before one without. Files without a version compare by
-  `Path.toString()` in `codePointOrder`, the code point order of the specification, and so do files of one version, such
-  as `V1__` and `V01__`. The directory of a file plays no part in the version, so `db/nested/V3__x.sql` comes between
+  their path, written with `/`, in `codePointOrder`, the code point order of the specification, and so do files of one
+  version, such as `V1__` and `V01__`. That path is relative to the directory the search starts from
+  (`Glob.directory`), not to the contract, so a bundle written elsewhere reads the files in the same order (K5.1). The directory of a file plays no part in the version, so `db/nested/V3__x.sql` comes between
   `db/V2__` and `db/V10__`.
 - **One schema.** `SqlSchema.read(files)` applies the files in that order to one map of tables. Each file is cut into
   statements on its own, without a byte order mark, so a comment or statement never runs on into the next file.

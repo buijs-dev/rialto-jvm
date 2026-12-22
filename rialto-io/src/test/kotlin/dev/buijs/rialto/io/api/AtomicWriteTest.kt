@@ -16,17 +16,27 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import java.io.FileInputStream
+import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileSystemException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import kotlin.io.path.createDirectories
 import kotlin.io.path.createDirectory
+import kotlin.io.path.fileSize
 import kotlin.io.path.getPosixFilePermissions
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.isSymbolicLink
@@ -35,7 +45,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.setPosixFilePermissions
 import kotlin.io.path.writeText
 
-/** Tests [writeAtomically]: one step where the file system allows it, through links, and keeping the rights. */
+/** Tests that [writeAtomically] writes in one step where possible, follows links and keeps the rights of a file. */
 class AtomicWriteTest {
     @TempDir
     lateinit var work: Path
@@ -140,23 +150,18 @@ class AtomicWriteTest {
         // given
         val file = work.resolve("out.yaml")
         file.writeText("old")
-        val original = moveFile
         val moves = mutableListOf<List<Any>>()
-        moveFile = { from, to, options ->
+        val moveFile: MoveFile = { from, to, options ->
             moves += options.toList()
             if (StandardCopyOption.ATOMIC_MOVE in options) {
                 throw AtomicMoveNotSupportedException(null, null, "no")
             }
 
-            original(from, to, options)
+            Files.move(from, to, *options)
         }
 
         // when
-        try {
-            file.writeAtomically("new".toByteArray())
-        } finally {
-            moveFile = original
-        }
+        file.writeAtomically("new".toByteArray(), moveFile)
 
         // then
         assertThat(moves).containsExactly(
@@ -185,6 +190,190 @@ class AtomicWriteTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a link with dots goes up from where a linked directory is, not from its name`() {
+        // given: a/b/link points up from b, which work/shortcut stands for
+        val directory = work.resolve("a/b").createDirectories()
+        Files.createSymbolicLink(work.resolve("shortcut"), directory)
+        Files.createSymbolicLink(directory.resolve("link.yaml"), Path.of("../out.yaml"))
+
+        // when
+        work.resolve("shortcut/link.yaml").writeAtomically("new".toByteArray())
+
+        // then
+        assertThat(work.resolve("a/out.yaml").readText()).isEqualTo("new")
+        assertThat(work.resolve("out.yaml")).doesNotExist()
+    }
+
+    @Test
+    fun `a move that the system denies is tried again, for a moment`() {
+        // given
+        val file = work.resolve("out.yaml")
+        var denials = 2
+        val moveFile: MoveFile = { from, to, options ->
+            if (denials-- > 0) {
+                throw AccessDeniedException(to.toString())
+            }
+
+            Files.move(from, to, *options)
+        }
+
+        // when
+        file.writeAtomically("new".toByteArray(), moveFile)
+
+        // then
+        assertThat(file.readText()).isEqualTo("new")
+
+        // given: denied for good
+        denials = Int.MAX_VALUE
+
+        // expect
+        assertThatThrownBy { file.writeAtomically("newer".toByteArray(), moveFile) }
+            .isInstanceOf(AccessDeniedException::class.java)
+        assertThat(file.readText()).isEqualTo("new")
+        assertThat(work.listDirectoryEntries()).containsExactly(file)
+    }
+
+    @Test
+    fun `a write that fails does not touch another at the same time`() {
+        // given: a move that fails only once the other write is done
+        val failing = work.resolve("failing.yaml")
+        val other = work.resolve("other.yaml")
+        val started = CountDownLatch(1)
+        val otherDone = CountDownLatch(1)
+        val failure = AtomicReference<Throwable>()
+        val writer =
+            thread {
+                val outcome =
+                    runCatching {
+                        failing.writeAtomically("x".toByteArray()) { _, _, _ ->
+                            started.countDown()
+                            otherDone.await(10, TimeUnit.SECONDS)
+                            throw IOException("disk gone")
+                        }
+                    }
+
+                failure.set(outcome.exceptionOrNull())
+            }
+
+        // when
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue()
+        other.writeAtomically("new".toByteArray())
+        otherDone.countDown()
+        writer.join()
+
+        // then
+        assertThat(failure.get()).hasMessage("disk gone")
+        assertThat(other.readText()).isEqualTo("new")
+        assertThat(work.listDirectoryEntries()).containsExactly(other)
+    }
+
+    @Test
+    fun `a failed write is reported as it is, with the failure to clean up after it`() {
+        // given: a move that puts a directory that is not empty in the place of the temporary file
+        val file = work.resolve("out.yaml").apply { writeText("old") }
+        val moveFile: MoveFile = { from, _, _ ->
+            Files.delete(from)
+            from.createDirectory().resolve("child").writeText("x")
+            throw IOException("disk gone")
+        }
+
+        // expect
+        assertThatThrownBy { file.writeAtomically("new".toByteArray(), moveFile) }
+            .hasMessage("disk gone")
+            .satisfies({ e -> assertThat(e.suppressed.single()).isInstanceOf(DirectoryNotEmptyException::class.java) })
+        assertThat(file.readText()).isEqualTo("old")
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `the temporary file of a replacement is for its owner only before it has any content`() {
+        // given
+        val file = work.resolve("out.yaml").apply { writeText("old") }
+        file.setPosixFilePermissions(PosixFilePermissions.fromString("rw-r-----"))
+        val plain = work.resolve("plain").apply { writeText("x") }
+
+        // when
+        val replacing = createTemporary(file)
+        val creating = createTemporary(work.resolve("new.yaml"))
+
+        // then
+        assertThat(PosixFilePermissions.toString(replacing.getPosixFilePermissions())).isEqualTo("rw-------")
+        assertThat(replacing.fileSize()).isZero()
+        assertThat(creating.getPosixFilePermissions()).isEqualTo(plain.getPosixFilePermissions())
+    }
+
+    @Test
+    fun `a file with the longest name there is can be replaced`() {
+        // given
+        val file = work.resolve("a".repeat(LONGEST_NAME))
+        file.writeText("old")
+
+        // when
+        file.writeAtomically("new".toByteArray())
+
+        // then
+        assertThat(file.readText()).isEqualTo("new")
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a link to a pipe is written to, and the pipe stays`() {
+        // given
+        val pipe = work.resolve("pipe")
+        assertThat(ProcessBuilder("mkfifo", pipe.toString()).start().waitFor()).isZero()
+        val link = Files.createSymbolicLink(work.resolve("link"), pipe)
+        val read = AtomicReference<String>()
+        val reader = thread { read.set(pipe.readText()) }
+
+        // when
+        link.writeAtomically("new".toByteArray())
+
+        // then
+        reader.join()
+        assertThat(read.get()).isEqualTo("new")
+        assertThat(pipe.isRegularFile()).isFalse()
+        assertThat(work.listDirectoryEntries()).containsExactlyInAnyOrder(pipe, link)
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a pipe of a process, as dev stdout is, is written to although its link names no file`() {
+        // given: /proc/<pid>/fd/0 links to a name such as pipe:[123]
+        val process = ProcessBuilder("cat").start()
+        val input = Path.of("/proc/${process.pid()}/fd/0")
+
+        // when
+        input.writeAtomically("new".toByteArray())
+        process.outputStream.close()
+
+        // then
+        assertThat(process.inputStream.bufferedReader().readText()).isEqualTo("new")
+        assertThat(process.waitFor()).isZero()
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `a file that another reads is replaced once it is closed`() {
+        // given: java.io opens a file so that Windows does not let it be replaced
+        val file = work.resolve("out.yaml")
+        file.writeText("old")
+        val reader = FileInputStream(file.toFile())
+        val closing =
+            thread {
+                Thread.sleep(50)
+                reader.close()
+            }
+
+        // when
+        file.writeAtomically("new".toByteArray())
+
+        // then
+        closing.join()
+        assertThat(file.readText()).isEqualTo("new")
+    }
+
+    @Test
     fun `a loop of links cannot be written`() {
         // given
         val file = work.resolve("out.yaml")
@@ -196,5 +385,10 @@ class AtomicWriteTest {
         assertThatThrownBy { file.writeAtomically("x".toByteArray()) }
             .isInstanceOf(FileSystemException::class.java)
             .hasMessageContaining("Too many levels of symbolic links")
+    }
+
+    private companion object {
+        /** The highest number of characters in a file name on the usual file systems of Linux, macOS and Windows. */
+        const val LONGEST_NAME = 255
     }
 }

@@ -26,7 +26,7 @@ class RialtoPluginFunctionalTest {
 
     private val contracts = testContracts()
 
-    /** Writes a project whose contract is the test contract [contract]; all test contracts are copied into it. */
+    /** Writes a project with all test contracts, of which [contract] is the contract of the project. */
     private fun setup(contract: String) {
         contracts.copyRecursively(project.resolve("contracts"), overwrite = true)
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
@@ -237,6 +237,75 @@ class RialtoPluginFunctionalTest {
     }
 
     @Test
+    fun `a finding of the export names its source from the project, also from the configuration cache`() {
+        // given: two files of one name
+        project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        listOf("billing", "shipping").forEach { name ->
+            project.resolve("src/main/kotlin/$name").mkdirs()
+            project.resolve("src/main/kotlin/$name/Address.kt").writeText(
+                "package $name\n\nimport dev.buijs.rialto.annotations.*\n\n@ValueObject\ndata class ${name.uppercase()}(val a: Missing)\n",
+            )
+        }
+
+        project.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("dev.buijs.rialto")
+            }
+
+            rialto {
+                exportSources.from("src/main/kotlin")
+            }
+            """.trimIndent(),
+        )
+
+        // expect
+        repeat(2) {
+            assertThat(runner("rialtoExport", "--configuration-cache").buildAndFail().output).contains(
+                " src/main/kotlin/billing/Address.kt:6:",
+                " src/main/kotlin/shipping/Address.kt:6:",
+            )
+        }
+    }
+
+    @Test
+    fun `a task of the build itself tracks the contract it names`() {
+        // given: a task on another contract than that of the extension
+        setup("valid/minimal.yaml")
+        project.resolve("build.gradle.kts").appendText(
+            """
+
+            tasks.register<dev.buijs.rialto.gradle.api.task.ValidateTask>("validateOther") {
+                contract.set(file("contracts/valid/fragments/contract.rialto.yaml"))
+                marker.set(layout.buildDirectory.dir("other"))
+            }
+            """.trimIndent(),
+        )
+        val fragment = project.resolve("contracts/valid/fragments/parts/thing.rialto.yaml")
+        assertThat(runner("validateOther").build().task(":validateOther")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(runner("validateOther").build().task(":validateOther")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+
+        // when
+        fragment.writeText(fragment.readText().replace("uuid", "Missing"))
+
+        // then
+        assertThat(runner("validateOther").buildAndFail().output).contains("error[RIALTO-K004]")
+    }
+
+    @Test
+    fun `works on the oldest Gradle it supports`() {
+        // given
+        setup("valid/fragments/contract.rialto.yaml")
+
+        // when
+        val result = runner("rialtoValidate", "rialtoBundle").withGradleVersion(OLDEST_GRADLE).build()
+
+        // then
+        assertThat(result.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":rialtoBundle")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+    }
+
+    @Test
     fun `exports an empty contract from sources without a Kotlin or Java file, also with the configuration cache`() {
         // given
         project.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
@@ -263,5 +332,10 @@ class RialtoPluginFunctionalTest {
         assertThat(second.output).contains("Reusing configuration cache.")
         assertThat(second.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
         assertThat(project.resolve("build/rialto/contract.rialto.yaml").readText()).contains("name: exported")
+    }
+
+    private companion object {
+        /** The oldest Gradle that runs on Java 25, the version the plugin is compiled for. The README names it too. */
+        const val OLDEST_GRADLE = "9.1.0"
     }
 }

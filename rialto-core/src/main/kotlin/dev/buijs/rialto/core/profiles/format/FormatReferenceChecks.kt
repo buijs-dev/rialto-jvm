@@ -25,10 +25,16 @@ import dev.buijs.rialto.core.validation.CheckContext
 /**
  * Checks that each [Reference] resolves (K1.2).
  *
- * A name must be declared (`RIALTO-K004`). A `<source>#<location>` must name a declared source (`RIALTO-K004`) of a
- * kind its key accepts (K1.13, `RIALTO-S007`) and a location that source has (`RIALTO-S002`). Once it resolves, a REST
- * binding must land on an operation (`RIALTO-S002`), a mapping side on a schema (`RIALTO-S007`), and what it reaches
- * may only contain `$ref`s a tool follows (K1.12, `RIALTO-S006`) that point at something (`RIALTO-S002`).
+ * A name must be declared (`RIALTO-K004`).
+ *
+ * An external reference `<source>#<location>` must meet these rules:
+ * - the source is declared (`RIALTO-K004`)
+ * - the key accepts that kind of source (K1.13, `RIALTO-S007`)
+ * - the source has the location (`RIALTO-S002`)
+ * - a REST binding points at an operation (`RIALTO-S002`)
+ * - a mapping side points at a schema (K1.13, `RIALTO-S007`)
+ * - a tool can follow every `$ref` that the reference reaches (K1.12, `RIALTO-S006`)
+ * - every `$ref` that the reference reaches points at something (`RIALTO-S002`)
  */
 internal class FormatReferenceChecks(
     private val context: CheckContext,
@@ -85,11 +91,12 @@ internal class FormatReferenceChecks(
     }
 
     /**
-     * Checks a `<source>#<location>` reference.
+     * Checks an external reference `<source>#<location>`.
      *
-     * A declared source that could not be loaded was reported when loading, so it is not reported again here. A
-     * source of a kind the key does not accept is reported once (K1.13) and its location is then not looked up. The
-     * further checks run only when the location resolves.
+     * When the key does not accept the kind of source, only that is reported and the location is not looked up (K1.13).
+     * When a declared source could not be loaded, nothing is reported here, because loading already reported it.
+     *
+     * The checks on what the reference points at run only when the location resolves.
      */
     private fun external(reference: Reference.External) {
         val ref = SourceRef.of(reference.reference)
@@ -150,8 +157,8 @@ internal class FormatReferenceChecks(
     /**
      * Checks that a mapping side points at a schema (K1.13, `RIALTO-S007`).
      *
-     * In an OpenAPI or AsyncAPI document that is an object directly under `#/components/schemas`, not a place inside
-     * one; in a JSON Schema document it is any object, the root included.
+     * In an OpenAPI or AsyncAPI document, a schema is an object directly under `#/components/schemas`. An element
+     * inside such a schema does not count. In a JSON Schema document, every object is a schema, including the root.
      */
     private fun schema(
         reference: Reference.External,
@@ -180,10 +187,11 @@ internal class FormatReferenceChecks(
     }
 
     /**
-     * Checks the `$ref`s that a document reference reaches in its document.
+     * Checks each `$ref` that a reference reaches in its document.
      *
-     * Each must be a form a tool follows (K1.12, `RIALTO-S006`) and must resolve in the document (K1.2,
-     * `RIALTO-S002`). SQL sources have no `$ref`s and are skipped.
+     * A tool must be able to follow the `$ref` (K1.12, `RIALTO-S006`), and it must point at something in the document
+     * (K1.2, `RIALTO-S002`). A `$dynamicRef`, a `$recursiveRef` and an `$id` below the root are also reported as
+     * `RIALTO-S006`. SQL sources have no `$ref` and are skipped.
      */
     private fun reached(
         reference: Reference.External,
@@ -215,7 +223,7 @@ internal class FormatReferenceChecks(
     }
 
     private companion object {
-        /** Where the schemas of an OpenAPI or AsyncAPI document are. */
+        /** The location of the schemas in an OpenAPI or AsyncAPI document. */
         const val SCHEMAS = "/components/schemas/"
     }
 }

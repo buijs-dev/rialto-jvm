@@ -13,10 +13,15 @@
 
 package dev.buijs.rialto.annotations
 
-/** The `phase` of a [Default]: when the default applies (D3.1). */
+/** Says when a [Default] applies, as its `phase` in the contract (D3.1). */
 public enum class Phase { DECODE, BUSINESS, STORAGE }
 
-/** `default`: a default with its [phase]; [value] is JSON text, such as `"\"standard\""` or `"3"`. */
+/**
+ * Sets the `default` of a property (D3.1).
+ *
+ * @property value the default as JSON text, such as `"\"standard\""` or `"3"`
+ * @property phase when the default applies
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
 public annotation class Default(

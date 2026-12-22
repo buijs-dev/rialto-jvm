@@ -14,9 +14,10 @@
 package dev.buijs.rialto.core.api.model
 
 /**
- * An event under `events` (events profile, A): a fact the service publishes.
+ * A fact that the service publishes, declared under `events` (events profile, A).
  *
- * [data] is the type of its payload and [channel] the channel in the AsyncAPI source it is published on.
+ * @property data the type of the payload
+ * @property channel the channel in the AsyncAPI source on which the event is published
  */
 public data class Event(
     val type: String,
@@ -28,7 +29,11 @@ public data class Event(
     val description: String? = null,
 )
 
-/** A stream under `streams`: [events] delivered to browsers and apps over one [channel] and [transport]. */
+/**
+ * A stream that delivers [events] to browsers and apps, declared under `streams`.
+ *
+ * All events of the stream use the same [channel] and [transport].
+ */
 public data class EventStream(
     val events: List<String>,
     val channel: String,
@@ -42,7 +47,11 @@ public data class EventDelivery(
     val deadLetter: String,
 )
 
-/** A subscription under `subscriptions`: the service consumes [event] in [handler], with its [delivery] rules. */
+/**
+ * An event that the service consumes, declared under `subscriptions`.
+ *
+ * The [handler] receives [event], and [delivery] holds the rules for its delivery.
+ */
 public data class EventSubscription(
     val event: String,
     val handler: String,

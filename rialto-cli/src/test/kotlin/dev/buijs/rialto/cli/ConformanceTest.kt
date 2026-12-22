@@ -21,26 +21,29 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.notExists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** Tests the conformance runner with test contracts written per test and [FakeTool] as the tool under test. */
+/** Tests the conformance runner on test contracts that each test writes, with [FakeTool] as the tool under test. */
 class ConformanceTest {
     @TempDir
     lateinit var spec: Path
 
     private val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
 
-    /** The command that runs [FakeTool]: this JVM with the class path of the tests. */
+    /** The command that runs [FakeTool] on this JVM with the class path of the tests. */
     private val tool =
         listOf(java, "-cp", System.getProperty("java.class.path"), FakeTool::class.java.name)
 
-    /** Writes the test contract [name], such as `valid/a.yaml`, with these leading [lines]. */
+    /** Writes the test contract [name], such as `valid/a.yaml`, which starts with [lines]. */
     private fun contract(
         name: String,
         vararg lines: String,
@@ -230,6 +233,74 @@ class ConformanceTest {
     }
 
     @Test
+    fun `an interrupted command line says so, and is no bug`() {
+        // given
+        val file = contract("valid/slow.yaml", "# tool: sleep")
+        val err = ByteArrayOutputStream()
+        var code = 0
+        val runner =
+            Thread {
+                val args = listOf("conformance", "--spec", spec.toString(), "--") + tool
+                code = run(args, PrintStream(ByteArrayOutputStream()), PrintStream(err))
+            }
+
+        // when
+        runner.start()
+        started(file)
+        runner.interrupt()
+        runner.join(10_000)
+
+        // then
+        assertThat(code).isEqualTo(130)
+        assertThat(err.toString().trim()).isEqualTo("error: interrupted")
+    }
+
+    @Test
+    fun `stopping a run stops its commands, starts no other, and gives no results`() {
+        // given
+        val file = contract("valid/a-slow.yaml", "# tool: sleep")
+        val processes = ConformanceProcesses()
+        val slow = processes.start(ProcessBuilder(tool + file.toString()))!!
+        started(file)
+
+        // when: as the shutdown hook does
+        val thrown = runCatching { processes.use { processes.stop() } }.exceptionOrNull()
+
+        // then
+        assertThat(slow.isAlive).isFalse()
+        assertThat(processes.start(ProcessBuilder(tool))).isNull()
+        assertThat(thrown).isInstanceOf(InterruptedException::class.java)
+        assertThatThrownBy { Conformance.run(spec, tool, ConformanceOptions(processes = processes)) }
+            .isInstanceOf(InterruptedException::class.java)
+    }
+
+    @Test
+    fun `a command line that is told to end stops the commands it started`() {
+        // given: a command line in a JVM of its own, which does not run its shutdown hooks on Windows when destroyed
+        assumeTrue(File.separatorChar == '/')
+        val file = contract("valid/a-slow.yaml", "# tool: sleep")
+        contract("valid/b-later.yaml", "# tool: sleep")
+        val main = tool.dropLast(1) + "dev.buijs.rialto.cli.MainKt"
+        val output = spec.resolve("output.txt")
+        val command =
+            ProcessBuilder(main + listOf("conformance", "--spec", spec.toString(), "--") + tool)
+                .redirectErrorStream(true)
+                .redirectOutput(output.toFile())
+                .start()
+        val pid = started(file)
+
+        // when
+        command.destroy()
+        val ended = command.waitFor(10, TimeUnit.SECONDS)
+
+        // then
+        assertThat(ended).isTrue()
+        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false)).isFalse()
+        assertThat(output.readText()).doesNotContain("bug in rialto")
+        assertThat(Path.of("${file.resolveSibling("b-later.yaml")}.started")).doesNotExist()
+    }
+
+    @Test
     fun `a command that cannot be started fails every test contract with the reason`() {
         // given
         contract("valid/a.yaml")
@@ -250,7 +321,7 @@ class ConformanceTest {
         contract("valid/slow.yaml", "# tool: sleep")
 
         // when
-        val result = Conformance.run(spec, tool, timeout = Duration.ofSeconds(1)).single()
+        val result = Conformance.run(spec, tool, ConformanceOptions(timeout = Duration.ofSeconds(1))).single()
 
         // then
         assertThat(result.failure).isEqualTo("timed out after 1 s")
@@ -270,8 +341,8 @@ class ConformanceTest {
         )
 
         // when
-        val parallel = Conformance.run(spec, tool, jobs = 3)
-        val serial = Conformance.run(spec, tool, jobs = 1)
+        val parallel = Conformance.run(spec, tool, ConformanceOptions(jobs = 3))
+        val serial = Conformance.run(spec, tool, ConformanceOptions(jobs = 1))
 
         // then
         assertThat(parallel).isEqualTo(serial)
@@ -289,10 +360,10 @@ class ConformanceTest {
         assertThatThrownBy { Conformance.run(spec, emptyList()) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("The command is empty")
-        assertThatThrownBy { Conformance.run(spec, tool, jobs = 0) }
+        assertThatThrownBy { Conformance.run(spec, tool, ConformanceOptions(jobs = 0)) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("jobs must be at least 1, but is 0")
-        assertThatThrownBy { Conformance.run(spec, tool, timeout = Duration.ZERO) }
+        assertThatThrownBy { Conformance.run(spec, tool, ConformanceOptions(timeout = Duration.ZERO)) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("timeout must be positive, but is PT0S")
     }
@@ -300,8 +371,8 @@ class ConformanceTest {
     /**
      * Waits until [FakeTool] runs for the test contract [file] and returns its process id.
      *
-     * The tool writes its id to `<contract>.started` before it sleeps. This waits at most [START_SECONDS], so a tool
-     * that never starts fails the test instead of hanging it.
+     * The tool writes its id to `<contract>.started` before it sleeps. The wait lasts at most [START_SECONDS], so a
+     * tool that never starts fails the test instead of hanging it.
      */
     private fun started(file: Path): Long {
         val started = Path.of("$file.started")
@@ -315,10 +386,10 @@ class ConformanceTest {
     }
 
     private companion object {
-        /** How many seconds [FakeTool] gets to start, as it runs in a JVM of its own. */
+        /** How many seconds [FakeTool] gets to start. It runs in its own JVM, which takes time. */
         const val START_SECONDS = 30L
 
-        /** How many milliseconds a test waits between looks whether [FakeTool] has started. */
+        /** How many milliseconds a test waits before it checks again whether [FakeTool] has started. */
         const val POLL_MILLIS = 20L
     }
 }

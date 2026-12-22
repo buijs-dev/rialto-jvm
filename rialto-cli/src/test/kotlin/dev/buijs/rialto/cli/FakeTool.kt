@@ -21,15 +21,17 @@ import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 
 /**
- * A stand-in for the tool under test, run as a program of its own.
+ * A stand-in for the tool under test, which runs as a separate program.
  *
- * It reads the test contract, its last argument, and does what each `# tool: <action> <value>` line of that contract
- * says, in order:
+ * The last argument is the path of the test contract. The tool reads the `# tool: <action> <value>` lines of that
+ * contract and performs their actions in order:
  *
- * - `print <text>` and `error <text>` write to stdout and stderr;
- * - `arguments` prints the arguments it was started with, and `directory` the real path of the directory it runs in;
- * - `sleep` writes its process id to `<contract>.started`, at once and whole, and waits longer than any test allows;
- * - `exit <status>` ends with that status.
+ * - `print <text>` writes the text to stdout.
+ * - `error <text>` writes the text to stderr.
+ * - `arguments` prints the arguments that the tool was started with.
+ * - `directory` prints the real path of the directory that the tool runs in.
+ * - `sleep` writes the process id to `<contract>.started` and then waits longer than any test allows.
+ * - `exit <status>` ends the tool with that status.
  */
 object FakeTool {
     private const val PREFIX = "# tool: "
@@ -61,8 +63,8 @@ object FakeTool {
     /**
      * Writes the process id of this tool to `<contract>.started`, then sleeps.
      *
-     * That tells a test the tool runs, so the runner is waiting for it. The id is written to a file next to it first
-     * and then moved, so a test never reads it half written.
+     * The file tells a test that the tool is running and that the runner is waiting for it. The id is first written to
+     * another file, which is then moved. A test therefore never reads a partly written id.
      */
     private fun sleep(contract: Path) {
         val written = Path.of("$contract.starting")

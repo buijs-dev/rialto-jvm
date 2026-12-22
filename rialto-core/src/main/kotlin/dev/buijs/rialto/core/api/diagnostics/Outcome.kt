@@ -14,11 +14,10 @@
 package dev.buijs.rialto.core.api.diagnostics
 
 /**
- * What a step returns: its value when it succeeded, and every finding either way.
+ * The result of a step, with a value when the step succeeded, and with its findings in both cases.
  *
- * A function that can find mistakes returns them here, so they are part of its signature. The value is only
- * reachable through [Ok], and a `when` over the outcome is the way to it: a caller cannot go on with the value of
- * a step that failed, nor overlook that it failed.
+ * A function that can find mistakes returns them in this class, so they are part of its signature. Only [Ok] has a
+ * value. A caller therefore has to handle a failure before it can use the value, usually with a `when`:
  *
  * ```
  * val document =
@@ -32,7 +31,7 @@ public sealed class Outcome<out T> {
     /** Every finding of the step, in the order it made them. */
     public abstract val diagnostics: List<Diagnostic>
 
-    /** The step succeeded: [value] can be used. [diagnostics] holds warnings only. */
+    /** The step succeeded and [value] can be used. [diagnostics] holds only warnings. */
     public data class Ok<T>(
         val value: T,
         override val diagnostics: List<Diagnostic> = emptyList(),
@@ -42,7 +41,7 @@ public sealed class Outcome<out T> {
         }
     }
 
-    /** The step failed: there is no value. [diagnostics] holds at least one error. */
+    /** The step failed and there is no value. [diagnostics] holds at least one error. */
     public data class Nok(
         override val diagnostics: List<Diagnostic>,
     ) : Outcome<Nothing>() {

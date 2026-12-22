@@ -16,7 +16,11 @@ package dev.buijs.rialto.core.api.model
 import com.fasterxml.jackson.annotation.JsonIgnore
 import dev.buijs.rialto.core.model.ContractKeys
 
-/** The menu of the application (U5.9): the view shown first ([home]) and the entries of both menus. */
+/**
+ * The menu of the application (U5.9).
+ *
+ * The view [home] is shown first. The menu entries are divided over a [primary] and a [secondary] menu.
+ */
 public data class Navigation(
     val home: String? = null,
     val primary: List<NavigationEntry> = emptyList(),
@@ -28,7 +32,13 @@ public data class Navigation(
         get() = listOf(ContractKeys.PRIMARY to primary, ContractKeys.SECONDARY to secondary)
 }
 
-/** One menu entry: a [view], references to its [icon] and [label], and a count operation as [badge]. */
+/**
+ * One menu entry, which opens a [view].
+ *
+ * @property icon a reference to the icon
+ * @property label a reference to the label
+ * @property badge the operation that supplies the count shown at the entry
+ */
 public data class NavigationEntry(
     val view: String,
     val icon: String? = null,

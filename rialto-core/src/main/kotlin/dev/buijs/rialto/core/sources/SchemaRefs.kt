@@ -18,17 +18,21 @@ import dev.buijs.rialto.core.utilities.JsonPointer
 import tools.jackson.databind.JsonNode
 
 /**
- * Follows the `$ref`s of a source document the way a tool does (K1.12), and finds the ones it cannot follow.
+ * Follows the `$ref`s of a source document as a tool does, and finds the ones it cannot follow (K1.12).
  *
- * Only a JSON Pointer from the root of the same document, `#` or `#/…`, is followed. Everything else (a reference to
- * another document or by the document's own `$id`, an anchor `#name`, a `$dynamicRef` or `$recursiveRef`) resolves
- * differently per dialect and resolver, so it is not followed. An `$id` below the root is rejected too.
+ * **What is followed.** Only a JSON Pointer from the root of the same document is followed, written as `#` or `#/…`.
  *
- * A contract only depends on the parts of a source it reaches: what is under the place a reference points at, and,
- * through each `$ref` that is followed, what is under the place that one points at. [reached] lists what a tool
- * rejects in those parts; parts no reference reaches are not checked, so an AsyncAPI document may well refer to Avro
- * schemas elsewhere. Data in a schema, such as a `default` or an `example`, is no schema: a `$ref` in it is not
- * followed.
+ * **What is rejected.** Dialects and resolvers disagree about every other form, so a contract may not depend on one:
+ * - a reference to another document, or to the document by its own `$id`
+ * - an anchor, such as `#name`
+ * - a `$dynamicRef` or `$recursiveRef`
+ * - an `$id` below the root
+ *
+ * **What is checked.** [reached] starts at the place a contract refers to. It checks everything under that place, and
+ * everything under the places its `$ref`s lead to. Other parts of the document are not checked, so an AsyncAPI document
+ * may refer to Avro schemas elsewhere.
+ *
+ * **Data.** A `$ref` inside data, such as a `default` or an `example`, is not a reference and is ignored.
  */
 internal object SchemaRefs {
     const val REF = $$"$ref"
@@ -39,14 +43,20 @@ internal object SchemaRefs {
     private val DATA = setOf("default", "example", "examples", "enum", "const")
 
     /**
-     * Keys whose value maps names onto schemas or other objects, such as the responses of an OpenAPI operation.
+     * Keys whose value maps names to schemas or other objects, such as the responses of an OpenAPI operation.
      *
-     * A key in such a map is a name, never a keyword, so a property named `default` is still walked as a schema.
+     * A key in such a map is a name, never a keyword. A property named `default` is therefore still read as a schema.
      */
     private val NAMED =
         setOf("properties", "patternProperties", $$"$defs", "definitions", "dependentSchemas", "schemas", "responses")
 
-    /** Something a tool rejects at [pointer] in the source: the [keyword] with its [value] as written. */
+    /**
+     * Something in the source that a tool rejects.
+     *
+     * @property pointer the place of the object that holds the [keyword]
+     * @property keyword the rejected keyword, such as `$ref`
+     * @property value the value of the [keyword], as written
+     */
     sealed interface Finding {
         val pointer: String
         val keyword: String
@@ -59,7 +69,7 @@ internal object SchemaRefs {
             override val value: String,
         ) : Finding
 
-        /** A `$ref` the tool follows, to a place the document lacks or with a wrong encoding (`RIALTO-S002`). */
+        /** A `$ref` of a form that a tool follows, but that points at nothing or is encoded wrong (`RIALTO-S002`). */
         data class Dangling(
             override val pointer: String,
             override val value: String,
@@ -69,29 +79,39 @@ internal object SchemaRefs {
     }
 
     /**
-     * Returns the pointer within the document that a `$ref` of [value] points at, percent-decoded as [value] is a URI.
+     * Returns the pointer that a `$ref` with this [value] refers to in the document.
      *
-     * It is null when the tool does not follow the `$ref`, or when it is encoded wrong and so points at nothing.
+     * [value] is a URI, so the pointer is percent-decoded. The result is null when a tool does not follow such a
+     * `$ref`, or when the percent-encoding is wrong. The place itself may still be missing from the document.
      */
     fun target(value: String): String? = if (follows(value)) JsonPointer.ofFragment(value.substring(1)) else null
 
-    /** Checks whether a tool follows a `$ref` of [value]: a pointer from the root of the same document. */
+    /**
+     * Checks whether a tool follows a `$ref` with this [value]. It only follows a pointer from the root of the
+     * document.
+     */
     private fun follows(value: String): Boolean = value == "#" || value.startsWith("#/")
 
-    /** Returns what a tool rejects in the parts of [document] that the place [pointer] reaches, in the order found. */
+    /**
+     * Returns what a tool rejects in everything that [pointer] reaches in [document], in the order found.
+     *
+     * The list is empty when nothing is rejected, and also when [pointer] does not exist in [document].
+     */
     fun reached(
         document: LocatedDocument,
         pointer: String,
     ): List<Finding> = Search(document).from(pointer)
 
-    /** One search through [document]: what a tool rejects in it so far, and the places still to visit. */
+    /** One search through [document], with the findings so far and the places still to visit. */
     private class Search(
         private val document: LocatedDocument,
     ) {
         private val found = mutableListOf<Finding>()
         private val pending = ArrayDeque<String>()
 
-        /** Returns the findings in everything the place [pointer] reaches, each place once, without repeats. */
+        /**
+         * Returns the findings, without duplicates, in everything that [pointer] reaches. Each place is visited once.
+         */
         fun from(pointer: String): List<Finding> {
             val visited = mutableSetOf<String>()
             pending += pointer

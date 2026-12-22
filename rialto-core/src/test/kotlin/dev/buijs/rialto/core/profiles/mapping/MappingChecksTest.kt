@@ -14,13 +14,15 @@
 package dev.buijs.rialto.core.profiles.mapping
 
 import dev.buijs.rialto.core.validation.InlineContract
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
 /**
- * Tests the checks of the mapping profile on small contracts, beside the shared test contracts.
+ * Tests the checks of the mapping profile on small contracts, in addition to the shared test contracts.
  *
  * Each case adds its `mappings` to the types, storage and OpenAPI document below.
  */
@@ -268,7 +270,7 @@ class MappingChecksTest {
             // Another property is one, also when it is mapped onto a property called as the discriminator.
             """
             - source: PK
-              target: api#/components/schemas/Kinded
+              target: api#/components/schemas/PlainKinded
               direction: toTarget
               properties:
                 kind: {source: level}
@@ -325,6 +327,102 @@ class MappingChecksTest {
         )
 
     @TestFactory
+    fun `on a side of the contract, a source or ignore path resolves all the way (M2_8)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: Holder
+              target: api#/components/schemas/Base
+              direction: toTarget
+              properties:
+                first: {source: name.nope}
+            - source: Holder
+              target: api#/components/schemas/Base
+              direction: toTarget
+              properties:
+                first: {source: id.nope}
+              ignore: [name.nope, name.first]
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/first/source",
+                    "RIALTO-P025 /mappings/1/properties/first/source",
+                    "RIALTO-P025 /mappings/1/ignore/0",
+                ),
+            // A property of a union is one of a variant; a schema need not declare every property it admits.
+            """
+            - source: Boxes
+              target: api#/components/schemas/Base
+              direction: toTarget
+              properties:
+                first: {source: name.first}
+              variants: {h: a, p: a}
+            - source: Boxes
+              target: api#/components/schemas/Base
+              direction: toTarget
+              properties:
+                first: {source: name.nope}
+              variants: {h: a, p: a}
+            - source: api#/components/schemas/Nested
+              target: Item
+              direction: toTarget
+              properties:
+                count: {source: inner.nope}
+              ignore: [inner.other]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/variants",
+                    "RIALTO-P050 /mappings/0/variants",
+                    "RIALTO-P025 /mappings/1/properties/first/source",
+                    "RIALTO-P050 /mappings/1/variants",
+                    "RIALTO-P050 /mappings/1/variants",
+                ),
+        )
+
+    @Test
+    fun `an open side names only the remedies that the mapping can declare (M3_5)`() {
+        // given
+        fun open(
+            source: String,
+            target: String,
+            direction: String,
+        ) = TYPES +
+            """
+            mappings:
+              - source: $source
+                target: $target
+                direction: $direction
+                properties: {open: {source: open}}
+                ignore: [state]
+            """.trimIndent()
+
+        val schema = "api#/components/schemas/Levels"
+        val closed = "ClosedOpen"
+
+        // when
+        val remedies =
+            listOf(
+                open(schema, closed, "toTarget"),
+                open(schema, "Levels", "toTarget"),
+                open(schema, "Levels", "both"),
+                open(schema, closed, "both"),
+                open(closed, schema, "both"),
+            ).map { sections ->
+                contract
+                    .messages(sections)
+                    .filter { "other values become" in it }
+                    .map { it.substringAfter("become: ") }
+            }
+
+        // then
+        assertThat(remedies).containsExactly(
+            listOf("fallback"),
+            listOf("fallback, or unknown: keep"),
+            listOf("unknown: keep", "unknown: keep"),
+            listOf("fallback"),
+            listOf("converter.toSource, as fallback applies toward the target only"),
+        )
+    }
+
+    @TestFactory
     fun `version stored names a property of the external side, toward an entity with a stored version (M2_9)`():
         List<DynamicTest> =
         cases(
@@ -355,7 +453,11 @@ class MappingChecksTest {
             """ to emptyList(),
         )
 
-    /** Returns one test per case: the mappings, as YAML list entries, give exactly the expected findings. */
+    /**
+     * Returns one test per case, which checks that the mappings give exactly the expected findings.
+     *
+     * The mappings are written as YAML list entries.
+     */
     @TestFactory
     fun `no entry fills a property without room for null from one that admits it (M3_12)`(): List<DynamicTest> {
         // given
@@ -443,6 +545,8 @@ types:
       child: {type: Child, relation: reference, nullable: true}
   Item: {kind: value, properties: {count: {type: int32, nullable: true}}}
   Holder: {kind: value, properties: {name: {type: Name}, id: {type: string}}}
+  Boxes: {kind: union, discriminator: kind, variants: {h: Holder, p: PA}}
+  ClosedOpen: {kind: value, properties: {open: {type: Status, nullable: true}}}
   ThingView: {kind: projection, source: Thing, properties: [id, count]}
   ViewOfView: {kind: projection, source: ThingView, properties: [id]}
   Level: {kind: enum, members: [a, b, c]}
@@ -532,7 +636,12 @@ storage:
       "C": {"type": "object", "properties": {"kind": {"type": "string"}}},
       "NullableThree": {"oneOf": [{"$ref": "#/components/schemas/Three"}, {"type": "null"}]},
       "OfThree": {"allOf": [{"$ref": "#/components/schemas/Three"}]},
+      "KindedUnion": {
+        "discriminator": {"propertyName": "kind"},
+        "oneOf": [{"$ref": "#/components/schemas/Kinded"}, {"$ref": "#/components/schemas/Variant"}]
+      },
       "Kinded": {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["k"]}}},
+      "PlainKinded": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["k"]}}},
       "Typed": {"type": "object", "properties": {"type": {"type": "string", "enum": ["k"]}}},
       "Base": {"type": "object", "properties": {"first": {"type": "string"}}},
       "Diamond": {"allOf": [{"$ref": "#/components/schemas/Base"}, {"$ref": "#/components/schemas/Base"}]},
@@ -591,7 +700,7 @@ storage:
 }
 """
 
-        /** The cases of M3.5: mappings, and the findings on their enum members. */
+        /** The mappings with enum members, each with the findings it must give (M3.5). */
         val ENUM_MEMBERS: Array<Pair<String, List<String>>> =
             arrayOf(
                 """
@@ -711,7 +820,9 @@ storage:
                   properties:
                     state: {members: {a: a, b: b, c: c}}
                     open: {fallback: a}
-                """ to emptyList(),
+                """ to
+                    // An integer is no enum, and corresponds to none (M3.13).
+                    listOf("RIALTO-P052 /mappings/3/properties/state"),
                 // From 2019-09 on, the keywords next to a $ref count: the state of Narrowed is only a.
                 """
                 - source: api#/components/schemas/Narrowed
@@ -756,7 +867,7 @@ storage:
                 """
                 - {source: api#/components/schemas/Levels, target: api#/components/schemas/Levels, direction: toTarget}
                 """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/0"),
-                // Only a string schema with enum is closed: an integer enum is no enum mapping, the null of a nullable
+                // Only a string schema with enum is closed: an integer enum has the form of an integer, the null of a nullable
                 // enum is no member, and a schema without type whose values are all strings is a string schema.
                 """
                 - source: api#/components/schemas/Enums
@@ -765,10 +876,10 @@ storage:
                   properties:
                     nullish: {members: {a: a, b: b, c: c}}
                     untyped: {members: {a: a, b: b, c: c}}
-                """ to emptyList(),
+                """ to listOf("RIALTO-P052 /mappings/0"),
                 """
                 - {source: api#/components/schemas/Enums, target: Enums, direction: toTarget, ignore: [nullish]}
-                """ to listOf("RIALTO-P050 /mappings/0"),
+                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P052 /mappings/0"),
                 // A shape has only the properties it selects: OpenOnly has no state to map onto that of the schema.
                 """
                 - source: OpenOnly
@@ -779,7 +890,7 @@ storage:
                 """ to emptyList(),
             )
 
-        /** The cases of M3.10: union mappings, and the findings on their variants. */
+        /** The union mappings, each with the findings on its variants (M3.10). */
         val UNION_VARIANTS: Array<Pair<String, List<String>>> =
             arrayOf(
                 """

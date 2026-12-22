@@ -15,12 +15,16 @@ package dev.buijs.rialto.core.document
 
 import tools.jackson.databind.JsonNode
 
-/** Returns this node as a finding writes it: a string in single quotes, any other value as JSON. */
+/**
+ * Returns this node as a finding shows it.
+ *
+ * A string is in single quotes, and any other value is JSON.
+ */
 internal fun JsonNode.shortText(): String = if (isString) "'${asString()}'" else toString()
 
 /**
  * Returns the text of a string node, or null for any other value.
  *
- * It also returns null where the schema only allows a string, since the schema may not have been checked yet.
+ * Other values can occur even where the schema only allows a string, because the schema may not have been checked yet.
  */
 internal fun JsonNode.textOrNull(): String? = if (isString) asString() else null

@@ -14,9 +14,12 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Marks a nullable property as holding a value while another enum property holds one of [members] (`requiredWhen`).
+ * Requires a nullable property to have a value while an enum property holds one of [members] (`requiredWhen`, D3.6).
  *
- * [property] names an enum property of the same type, such as `@RequiredWhen("winCondition", "score")` (D3.6).
+ * For example: with `@RequiredWhen("winCondition", "score")`, the property has a value while `winCondition` is `score`.
+ *
+ * @property property the name of an enum property of the same type
+ * @property members the enum values for which the annotated property needs a value
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)

@@ -34,9 +34,10 @@ import kotlin.io.path.readText
 /**
  * Tests [Requirements] against the specification.
  *
- * The `# capabilities:` line of every shared test contract must name exactly what [Requirements] detects, so that a
- * conformance runner selects the test contracts of a level correctly. The capabilities of each profile must also be
- * the ones of its capability table.
+ * The `# capabilities:` line of every shared test contract must name exactly what [Requirements] detects. A conformance
+ * runner uses that line to select the test contracts of a level.
+ *
+ * The capabilities of each profile must also be those of its capability table.
  */
 class RequirementsTest {
     @TestFactory
@@ -216,7 +217,7 @@ class RequirementsTest {
         return (ContractValidator.model(document) as Outcome.Ok).value
     }
 
-    /** One row of the capability table of a profile: a capability with its prerequisites and requirements. */
+    /** One row of the capability table of a profile, for one capability. */
     private data class Row(
         val identifier: String,
         val prerequisites: List<String>,
@@ -229,7 +230,7 @@ class RequirementsTest {
         val CONTRACTS: Path = SPEC.resolve("examples/contracts")
         val SHIPMENT: Path = Path.of(RequirementsTest::class.java.getResource("/shipment")!!.toURI())
 
-        /** The test contracts: single files and the roots of contracts over several files. */
+        /** The test contracts, which are single files and roots of contracts over several files. */
         val TEST_CONTRACTS: List<Path> =
             listOf("valid", "invalid")
                 .flatMap { kind ->
@@ -242,7 +243,7 @@ class RequirementsTest {
                     }
                 }.sorted()
 
-        /** The capability table of each profile in `spec/profiles`, paired with the requirement prefix of it. */
+        /** The capability table of each profile in `spec/profiles`, paired with the prefix of its requirements. */
         val TABLES: Map<String, Pair<String, List<Row>>> =
             SPEC.resolve("spec/profiles").listDirectoryEntries("*.md").associate { file ->
                 val text = file.readText()
@@ -356,7 +357,7 @@ mappings:
   - {source: Code, target: ThingView, direction: toTarget}
 """
 
-        /** A contract that uses almost nothing: auth without views, and a shape of an unknown type. */
+        /** A contract that uses almost nothing. It has auth without views, and a shape of an unknown type. */
         const val SMALL = "auth: {providers: {p: {issuer: x}}}\nviews: {}\nshapes: {S: {source: Nope, properties: {}}}"
     }
 }

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** The references of operations, events, streams, subscriptions and mappings. */
+/** Tests the references of operations, events, streams, subscriptions and mappings. */
 class ReferencesServicesTest {
     @TempDir
     lateinit var work: Path

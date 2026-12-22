@@ -17,7 +17,7 @@ import dev.buijs.rialto.core.api.model.Bounded
 import dev.buijs.rialto.core.model.ContractKeys
 import java.math.BigDecimal
 
-/** The bounds a property declares, by their key. */
+/** The bounds that a property declares, by their key in the contract. */
 internal typealias DomainBounds = Map<String, BigDecimal>
 
 internal val Bounded.bounds: DomainBounds
@@ -36,13 +36,18 @@ internal val Bounded.bounds: DomainBounds
 private fun boundsOf(vararg bounds: Pair<String, BigDecimal?>): DomainBounds =
     buildMap { bounds.forEach { (key, bound) -> bound?.let { put(key, it) } } }
 
-/** A [lower] and an [upper] bound, by their keys, between which no value fits (D3.1). */
+/**
+ * A lower and an upper bound between which no value fits (D3.1).
+ *
+ * @property lower the key of the lower bound
+ * @property upper the key of the upper bound
+ */
 internal data class DomainContradiction(
     val lower: String,
     val upper: String,
 )
 
-/** Returns every pair of a lower and an upper bound in these bounds between which no value fits. */
+/** Returns every pair of a lower and an upper bound between which no value fits. */
 internal fun DomainBounds.contradictions(): List<DomainContradiction> =
     PAIRS.filter { (lower, upper) ->
         val from =

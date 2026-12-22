@@ -23,6 +23,7 @@ import dev.buijs.rialto.io.api.writeAtomically
 import tools.jackson.core.JacksonException
 import tools.jackson.core.StreamReadFeature
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.MissingNode
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,77 +32,127 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 
 /**
- * The lock of a contract: the SHA-256 of every remote source (K4), in [file] next to the root and named after it.
+ * The lock of a contract, a file with the SHA-256 of every remote source (K4).
  *
- * The hashes stand under `sources`; the file name follows from the root ([of], K4.6). The lock names its root under
- * `contract` (K4.7), so contracts in one directory never share one, and a lock copied along with another contract is
- * not taken for its own. Each change goes through [update]: under a file lock ([FileLocks]), it reads the lock again,
- * changes it and replaces it atomically.
+ * The lock is committed with the contract and records which upstream versions were accepted. [RemoteSources] decides
+ * what to pin. This class only reads and writes the file.
  *
- * The lock is committed with the contract and is the record of which upstream versions were accepted. Builds may run
- * side by side (Gradle and the command line on the same checkout), so a change never starts from a stale copy, and a
- * reader never sees a half-written file. [RemoteSources] decides what to pin; this class only reads and writes the
- * file safely. From slice 10 it also holds the generator pins.
+ * **File.** [file] lies next to the root and is named after it ([of], K4.6). The hashes are under `sources`. From slice
+ * 10 the lock also holds the generator pins.
+ *
+ * **Owner.** The lock names its root under `contract` (K4.7), so contracts in one directory never share a lock. A lock
+ * that was copied along with another contract is rejected.
+ *
+ * **Changes.** Builds may run at the same time, such as Gradle and the command line on the same checkout. Every change
+ * therefore holds a file lock ([FileLocks]) and replaces the file atomically, so a reader never sees a half-written
+ * lock. [update] also reads the lock again first, so a change never starts from old content.
  */
-public class RialtoLock(
+public class RialtoLock internal constructor(
     public val file: Path,
     /** The file name of the root this lock belongs to, written under `contract` (K4.7). */
     public val contract: String,
     /** How long [update] and [replace] wait for another run that is changing the lock. */
     private val timeout: Duration = FileLocks.TIMEOUT,
 ) {
-    /** A lock that exists but cannot be used, such as a directory or a file that is no lock (K4.5); see [reason]. */
+    /**
+     * Thrown when the lock exists but cannot be used, with the [reason] (K4.5).
+     *
+     * Examples are a directory in its place and a file that is not a lock.
+     */
     public class Unreadable(
         public val reason: String,
     ) : IOException(reason)
 
-    /** What the lock holds: the hash of every remote source, by URL. */
+    /**
+     * Thrown when writing the lock would drop keys that a newer version of Rialto added.
+     *
+     * This version can still read such a lock.
+     */
+    internal class NewerVersion(
+        message: String,
+    ) : IOException(message)
+
+    /**
+     * The content of the lock.
+     *
+     * @property sources the hash of every remote source, by URL
+     */
     public data class Content(
         val sources: Map<String, String> = emptyMap(),
     )
 
     /**
-     * Returns the content of the lock, empty when there is no lock.
+     * Returns the content of the lock, which is empty when there is no lock.
      *
-     * Every reason the file cannot be used, from the file system or from its content, including a lock that belongs to
-     * another contract (K4.7), is thrown as [Unreadable], with a message an author can act on. A document that is
-     * empty, holds only comments or is `~` counts as an empty lock.
+     * A document that is empty, holds only comments or is `~` counts as an empty lock.
+     *
+     * @throws Unreadable when the file cannot be read, is not a lock, or belongs to another contract (K4.7). The
+     *   message tells an author what is wrong.
      */
-    public fun read(): Content {
+    public fun read(): Content = contentOf(document())
+
+    /**
+     * Returns the document of the lock, or the missing node when there is no lock.
+     *
+     * @throws Unreadable when the file is a directory, cannot be read or is not valid YAML
+     */
+    private fun document(): JsonNode {
         if (Files.isDirectory(file)) {
             throw Unreadable("it is a directory")
         }
 
         if (!file.exists()) {
-            return Content()
+            return MissingNode.getInstance()
         }
 
-        val root =
-            try {
-                // A URL twice, as a merge that keeps both lines leaves, would pin two versions: neither is chosen.
-                ContractMapper.yaml
-                    .reader()
-                    .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                    .readTree(file.readText())
-            } catch (e: JacksonException) {
-                throw Unreadable("not valid YAML: ${e.originalMessage}")
-            } catch (e: IOException) {
-                throw Unreadable(osMessage(e))
-            }
+        return try {
+            // A URL twice, as a merge that keeps both lines leaves, would pin two versions: neither is chosen.
+            ContractMapper.yaml
+                .reader()
+                .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .readTree(file.readText())
+        } catch (e: JacksonException) {
+            throw Unreadable("not valid YAML: ${e.originalMessage}")
+        } catch (e: IOException) {
+            throw Unreadable(osMessage(e))
+        }
+    }
 
-        return when {
+    /**
+     * Returns the content of [root], the document of the lock.
+     *
+     * @throws Unreadable when [root] is not a lock, or belongs to another contract (K4.7)
+     */
+    private fun contentOf(root: JsonNode): Content =
+        when {
             // An empty document, or one with only comments, is the missing node; `~` is null.
             root.isAbsent() -> Content()
             root.isObject -> Content(sources(root.path(SOURCES))).also { checkOwner(root.path(CONTRACT), it) }
             else -> throw Unreadable("not a mapping")
         }
+
+    /**
+     * Checks that writing the lock loses nothing of [root], its present document.
+     *
+     * A newer version of Rialto may have written top-level keys that this version does not know. A write would drop
+     * them.
+     *
+     * @throws NewerVersion when [root] has such a key
+     */
+    private fun checkWritable(root: JsonNode) {
+        val unknown = unknownKeys(root)
+        if (unknown.isNotEmpty()) {
+            throw NewerVersion("it was written by a newer Rialto, which also locks ${unknown.joinToString()}")
+        }
     }
 
     /**
-     * Checks that the lock belongs to this contract (K4.7), else throws [Unreadable].
+     * Checks that the lock belongs to this contract (K4.7).
      *
-     * A lock with entries must name the contract under `contract`. One without entries pins nothing, so it may name
-     * no contract, but one that names another contract, or a `contract` that is no string, is still rejected.
+     * A lock with entries must name the contract under `contract`. A lock without entries pins nothing, so there the
+     * name may be missing.
+     *
+     * @throws Unreadable when the name is missing but required, is not text, or is that of another contract
      */
     private fun checkOwner(
         owner: JsonNode,
@@ -123,17 +174,24 @@ public class RialtoLock(
     }
 
     /**
-     * Reads the lock, applies [change] to what it holds now and writes the result when it differs; returns the result.
+     * Applies [change] to the present content of the lock and returns the result.
      *
-     * No other writer, in this process or another, runs in between. Throws an [IOException] when the lock cannot be
-     * read or written, or the file lock is not had within the timeout ([FileLocks.Timeout]).
+     * The lock is only written when [change] makes a difference. No other thread or process can write the lock in
+     * between.
+     *
+     * @throws Unreadable when the lock cannot be used, as in [read]
+     * @throws NewerVersion when the lock has to be written but has keys of a newer version
+     * @throws FileLocks.Timeout when another run holds the file lock longer than the timeout
+     * @throws IOException when the lock or its file lock cannot be written
      */
-    public fun update(change: (Content) -> Content): Content =
+    internal fun update(change: (Content) -> Content): Content =
         FileLocks.exclusive(file, RialtoCache.locks(), timeout) {
-            val before = read()
+            val root = document()
+            val before = contentOf(root)
             val after = change(before)
             // Without a lock, before is empty: an empty result is no change and writes no lock.
             if (after != before) {
+                checkWritable(root)
                 file.writeAtomically(text(contract, after).toByteArray())
             }
 
@@ -141,15 +199,25 @@ public class RialtoLock(
         }
 
     /**
-     * Replaces what the lock holds with [content], without reading it first, so a lock that cannot be read is replaced.
+     * Replaces the content of the lock with [content], or removes the lock when [content] has no sources.
      *
-     * Without sources, the lock is removed. No other writer runs in between. Throws when the lock cannot be written or
-     * removed, and [Unreadable] when it is a directory.
+     * A lock that cannot be read is replaced too. A lock with keys of a newer version stays as it is when it already
+     * holds [content]. No other thread or process can write the lock in between.
+     *
+     * @throws Unreadable when the lock is a directory or belongs to another contract (K4.7). This also goes for a lock
+     *   with keys of a newer version whose content cannot be used.
+     * @throws NewerVersion when the lock has keys of a newer version and does not hold [content] yet
+     * @throws FileLocks.Timeout when another run holds the file lock longer than the timeout
+     * @throws IOException when the lock cannot be written or removed
      */
     public fun replace(content: Content) {
         FileLocks.exclusive(file, RialtoCache.locks(), timeout) {
             if (Files.isDirectory(file)) {
                 throw Unreadable("it is a directory")
+            }
+
+            if (keeps(content)) {
+                return@exclusive
             }
 
             if (content.sources.isEmpty()) {
@@ -160,22 +228,58 @@ public class RialtoLock(
         }
     }
 
+    /**
+     * Returns whether the lock must stay as it is instead of being replaced by [content].
+     *
+     * This is true when the lock has keys of a newer version and already holds [content]. It is false for a lock that
+     * cannot be read, which may be replaced.
+     *
+     * @throws Unreadable when the lock belongs to another contract, or has keys of a newer version and content that
+     *   cannot be used
+     * @throws NewerVersion when the lock has keys of a newer version and other content than [content]
+     */
+    private fun keeps(content: Content): Boolean {
+        val root =
+            try {
+                document()
+            } catch (_: Unreadable) {
+                return false
+            }
+
+        val owner = root.path(CONTRACT)
+        if (owner.isString && owner.asString() != contract) {
+            throw Unreadable("it belongs to ${owner.asString()}")
+        }
+
+        if (unknownKeys(root).isNotEmpty() && contentOf(root) == content) {
+            return true
+        }
+
+        checkWritable(root)
+        return false
+    }
+
+    /** Returns the top-level keys of [root], the document of the lock, that this version does not know. */
+    private fun unknownKeys(root: JsonNode): List<String> = root.properties().map { it.key }.filterNot { it in KEYS }
+
     /** The result of [merge]. */
     internal sealed interface Merge {
         /** The lock holds the change. */
         data object Merged : Merge
 
-        /** Another run pinned [urls] to other hashes since the change began; nothing was written. */
+        /** Another run changed the pins of [urls] too since the change began, so nothing was written. */
         data class Conflict(
             val urls: Set<String>,
         ) : Merge
     }
 
     /**
-     * Writes the change of a run, from [base] to [next], onto the lock as it is now.
+     * Applies the change of a run, from [base] to [next], to the lock as it is now.
      *
-     * [base] is the sources as the run read them at its start; another run may have written the lock since, so the
-     * change is rebased onto it ([rebase]). Nothing is written on a conflict. Throws like [update].
+     * [base] holds the sources as the run read them at its start. Another run may have written the lock since then, so
+     * [rebase] combines both changes. Nothing is written when they conflict.
+     *
+     * @throws IOException in the same cases as [update]
      */
     internal fun merge(
         base: Map<String, String>,
@@ -213,18 +317,25 @@ public class RialtoLock(
     private fun JsonNode.isAbsent(): Boolean = isMissingNode || isNull
 
     public companion object {
-        /** The result of [rebase]: the sources to lock, and the URLs both runs pinned differently. */
+        /**
+         * The result of [rebase].
+         *
+         * @property sources the sources to lock
+         * @property conflicts the URLs that both runs changed in different ways
+         */
         internal data class Rebased(
             val sources: Map<String, String>,
             val conflicts: Set<String>,
         )
 
         /**
-         * Applies our change from [base] to [ours] onto [theirs], the lock another run wrote since [base] was read.
+         * Combines our change from [base] to [ours] with [theirs], the lock that another run wrote in the meantime.
          *
-         * A source only we changed takes our hash; one only they changed keeps theirs. One we dropped but they changed
-         * stays: their contract still uses it. One we pinned to a new hash while they pinned it to another, or
-         * dropped it, is a conflict.
+         * The result per source depends on who changed it since [base]:
+         * - When only we changed the source, our change is applied.
+         * - When only they changed the source, their change stays.
+         * - When we dropped the source and they changed its hash, it stays, because their contract still uses it.
+         * - When we pinned a new hash and they pinned another hash or dropped the source, it is a conflict.
          */
         internal fun rebase(
             base: Map<String, String>,
@@ -249,12 +360,13 @@ public class RialtoLock(
 
         private const val CONTRACT = "contract"
         private const val SOURCES = "sources"
+        private val KEYS = setOf(CONTRACT, SOURCES)
         private const val SUFFIX = ".rialto.lock"
 
         /**
-         * Returns the lock of the contract whose root is [root]: next to it and named after it (K4.6).
+         * Returns the lock of the contract at [root], a file next to the root and named after it (K4.6).
          *
-         * A change waits at most [timeout] for another run that is changing it.
+         * A change to the lock waits at most [timeout] for another run that is changing it.
          */
         public fun of(
             root: Path,
@@ -267,9 +379,11 @@ public class RialtoLock(
         /**
          * Returns the file name of the lock of a root named [root] (K4.6).
          *
-         * A trailing `.yaml`, `.yml` or `.json` is removed, then a trailing `.rialto`, and `.rialto.lock` is appended.
-         * `shipment.rialto.yaml` and `shipment.yaml` both give `shipment.rialto.lock`; a root without either suffix
-         * keeps its whole name before `.rialto.lock`.
+         * A trailing `.yaml`, `.yml` or `.json` is removed, and then a trailing `.rialto`. The suffix `.rialto.lock` is
+         * added to what remains.
+         *
+         * For example: `shipment.rialto.yaml` and `shipment.yaml` both give `shipment.rialto.lock`, and `api.txt` gives
+         * `api.txt.rialto.lock`.
          */
         internal fun fileName(root: String): String {
             val base =
@@ -283,8 +397,8 @@ public class RialtoLock(
         /**
          * Returns the text of the lock of [contract] with [content].
          *
-         * After a header comment come `contract`, then `sources` sorted by URL, so the same content always gives the
-         * same bytes.
+         * The text has a header comment, then `contract`, and then `sources` sorted by URL. The same content therefore
+         * always gives the same bytes.
          */
         internal fun text(
             contract: String,
@@ -306,7 +420,7 @@ public class RialtoLock(
                 }
             }
 
-        /** Returns [text] as a YAML string in double quotes, so any file name or URL reads back as itself. */
+        /** Returns [text] as a YAML string in double quotes, so that any file name or URL is read back unchanged. */
         private fun quoted(text: String): String = ContractMapper.json.writeValueAsString(text)
     }
 }

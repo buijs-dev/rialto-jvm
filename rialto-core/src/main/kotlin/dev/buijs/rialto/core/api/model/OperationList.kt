@@ -26,7 +26,9 @@ public data class OperationList(
     val sort: OperationListSort? = null,
     val pagination: OperationListPagination,
     val count: OperationListCount? = null,
-    /** How the list maps onto the request and response; absent for a local list, one without `rest` (Q1.6). */
+    /**
+     * How the list maps onto the request and response. Null for a local list, which is a list without `rest` (Q1.6).
+     */
     val wire: OperationListWire? = null,
 )
 
@@ -45,8 +47,8 @@ public data class OperationListFilter(
 /**
  * The `sort` of a list (Q1.3, Q3.1).
  *
- * Either the client sorts, in [encoding], with a [default] order, or the list has a [fixed] order the client cannot
- * change. The [tiebreaker] comes last in either.
+ * When the client can sort, [encoding] is how it writes the order and [default] is the order when it does not choose
+ * one. Otherwise the list has a [fixed] order that the client cannot change. In both cases the [tiebreaker] comes last.
  */
 public data class OperationListSort(
     val encoding: String? = null,
@@ -55,16 +57,24 @@ public data class OperationListSort(
     val fixed: List<OperationListSortKey> = emptyList(),
 )
 
-/** The tiebreaker of a sort: a field, ascending when it declares no [direction] (Q1.3). */
+/**
+ * The field that decides the order of elements that are otherwise equal (Q1.3).
+ *
+ * @property direction `asc` or `desc`, or null when the contract does not declare a direction
+ */
 public data class OperationListTiebreaker(
     val field: String,
     val direction: String? = null,
 ) {
-    /** [direction], or `asc` when it is absent (Q1.3). */
+    /** The [direction], or `asc` when the contract does not declare one (Q1.3). */
     @get:JsonIgnore
     val effectiveDirection: String get() = direction ?: ContractValues.ASC
 
-    /** The tiebreaker as written: the field name alone, or `{field, direction}`. */
+    /**
+     * Returns the tiebreaker as a contract writes it.
+     *
+     * This is only the field name when [direction] is null, and `{field, direction}` otherwise.
+     */
     @JsonValue
     public fun json(): Any =
         if (direction == null) {

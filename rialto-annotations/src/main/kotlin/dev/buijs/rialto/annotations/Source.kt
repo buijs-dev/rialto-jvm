@@ -13,7 +13,13 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets the source path of a projection property, such as `destination.city`; without it, its own name (D2.5). */
+/**
+ * Sets the path in the source from which a projection property is read (D2.5).
+ *
+ * A property without this annotation is read from the source property with the same name.
+ *
+ * @property value the path, such as `destination.city`
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
 public annotation class Source(

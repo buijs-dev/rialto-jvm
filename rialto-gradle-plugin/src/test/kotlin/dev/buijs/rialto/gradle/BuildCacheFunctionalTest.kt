@@ -24,7 +24,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.HexFormat
 
-/** Tests the tasks with a real build cache: what it gives back is what the task would have written. */
+/** Tests that a result from a real build cache is the same as what the task would have written. */
 class BuildCacheFunctionalTest {
     @TempDir
     lateinit var project: File
@@ -164,7 +164,11 @@ class BuildCacheFunctionalTest {
         assertThat(ContractValidator.validate(exported)).isInstanceOf(Outcome.Ok::class.java)
     }
 
-    /** Runs [task] with the build cache of this test and the Rialto cache that [remote] fills; returns its outcome. */
+    /**
+     * Runs [task] and returns its outcome.
+     *
+     * The run uses the build cache of this test and the Rialto cache that [remote] fills.
+     */
     private fun run(
         task: String,
         vararg arguments: String,
@@ -183,7 +187,7 @@ class BuildCacheFunctionalTest {
         text: String,
     ) = project.resolve(name).also { it.parentFile.mkdirs() }.writeText(text)
 
-    /** Writes a build with a build cache of its own, the extension settings [rialto], and [more]. */
+    /** Writes a build with its own build cache, the settings [rialto] of the extension, and [more]. */
     private fun build(
         rialto: String,
         more: String = "",
@@ -205,7 +209,7 @@ class BuildCacheFunctionalTest {
     /** Puts the document at [URL] in the cache of Rialto, so no run needs the network. */
     private fun remote() = write("sources/sha256/$HASH/api.json", API)
 
-    /** Returns the text of a lock of [contract] that pins each of [urls] to the document [remote] caches. */
+    /** Returns the text of a lock of [contract] that pins each of [urls] to the document that [remote] caches. */
     private fun lock(
         contract: String,
         vararg urls: String,
