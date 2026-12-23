@@ -23,6 +23,7 @@ import dev.buijs.rialto.core.sources.remote.RialtoCache
 import dev.buijs.rialto.core.utilities.FileLocks
 import dev.buijs.rialto.core.utilities.sha256
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -235,6 +236,17 @@ class RemoteSourcesTest {
         assertThat(diagnostic.code).isEqualTo(Code.REMOTE_UNAVAILABLE)
         assertThat(diagnostic.message).startsWith("Cannot store $url in the cache: ")
         assertThat(diagnostic.hint).contains("RIALTO_CACHE")
+    }
+
+    @Test
+    fun `an interrupted fetch stops the run, and is no finding about the source`() {
+        // given
+        fetch = { throw InterruptedException("stop") }
+
+        // expect
+        assertThatThrownBy { ContractValidator.validate(contract, access = access) }
+            .isInstanceOf(InterruptedException::class.java)
+        assertThat(lockFile).doesNotExist()
     }
 
     @Test

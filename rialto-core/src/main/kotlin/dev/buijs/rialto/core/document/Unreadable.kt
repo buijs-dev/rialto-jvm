@@ -45,6 +45,8 @@ internal data class Unreadable(
             when (e) {
                 is JsonYaml.NotJson -> Unreadable(e.reason, e.line, e.column)
                 is JacksonException -> of(e)
+                // Thrown by the YAML parser itself, when it collects the anchors of a document.
+                is MarkedYamlEngineException -> of(e)
                 // The system's reason: the message of the exception is often only the path.
                 is IOException -> Unreadable(osMessage(e))
                 else -> Unreadable(e.message ?: "cannot be read")
@@ -58,13 +60,18 @@ internal data class Unreadable(
         private fun of(e: JacksonException): Unreadable =
             when (val yaml = e.cause) {
                 is MarkedYamlEngineException -> {
-                    val mark = yaml.problemMark.get()
-                    val reason = listOfNotNull(yaml.context, yaml.problem).joinToString(": ")
-                    Unreadable(reason, mark.line + 1, mark.column + 1)
+                    of(yaml)
                 }
                 else -> {
                     Unreadable(e.originalMessage.replace(START_MARKER, ""), e.location.lineNr, e.location.columnNr)
                 }
             }
+
+        /** Returns the reason and the place from [e], on one line. Its own message spans several lines. */
+        private fun of(e: MarkedYamlEngineException): Unreadable {
+            val mark = e.problemMark.get()
+            val reason = listOfNotNull(e.context, e.problem).joinToString(": ")
+            return Unreadable(reason, mark.line + 1, mark.column + 1)
+        }
     }
 }

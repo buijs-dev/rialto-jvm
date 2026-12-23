@@ -111,6 +111,21 @@ class SchemaTest {
     }
 
     @Test
+    fun `a nullable reference of OpenAPI 3_0 to a union is that union, and a schema that adds to it is not (M2_8)`() {
+        // given
+        val reference = schema("MaybePet")
+        val variant = schema("NullableCat")
+
+        // expect
+        assertThat(reference.union).isTrue()
+        assertThat(reference.nullable).isTrue()
+        assertThat(reference.discriminators).containsExactly("kind")
+        assertThat(variant.union).isFalse()
+        assertThat(variant.properties.keys).containsExactly("lives")
+        assertThat(variant.discriminatorValues()).containsExactlyInAnyOrder("cat", "dog")
+    }
+
+    @Test
     fun `the schema behind a nullable reference applies to a value that is not null only`() {
         // given
         val either = holder(SchemaDialect.DRAFT_2020_12).properties.getValue("either")
@@ -268,6 +283,18 @@ class SchemaTest {
                             {"properties": {"p": {"type": "string"}}}
                           ]},
                           "Pet": {"discriminator": {"propertyName": "kind", "mapping": {"cat": "x", "dog": "y"}}},
+                          "MaybePet": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "A pet or none",
+                            "x-note": 1,
+                            "allOf": [{"$ref": "#/$defs/Pet"}]
+                          },
+                          "NullableCat": {
+                            "nullable": true,
+                            "allOf": [{"$ref": "#/$defs/Pet"}],
+                            "properties": {"lives": {"type": "integer"}}
+                          },
                           "Cat": {
                             "allOf": [{"$ref": "#/$defs/Pet"}],
                             "discriminator": {"propertyName": "kind", "mapping": {"lion": "z"}}

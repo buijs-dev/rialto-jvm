@@ -42,6 +42,7 @@ internal sealed interface StringPart {
  *
  * @property text the source text, without the backticks when the token is a name in backticks
  * @property quoted whether the token is a Kotlin name in backticks, which is never a keyword
+ * @property attached whether the token is a Kotlin `@` right after a name, without a space. It then belongs to a label.
  * @property parts the content of a string or character literal with its escapes translated, or empty for any other
  *   token and for an empty Kotlin string
  */
@@ -50,6 +51,7 @@ internal data class Token(
     val text: String,
     val line: Int,
     val quoted: Boolean = false,
+    val attached: Boolean = false,
     val parts: List<StringPart> = emptyList(),
 )
 
@@ -94,20 +96,57 @@ internal val Token.shown: String
     }
 
 /**
- * Returns the annotation whose `@` is the token at [at], with only its name and line.
+ * Returns the annotations whose `@` is the token at [at], each with only its name and line.
  *
- * The name leaves out a use-site target, so `@field:A` has the name `A`.
+ * There is one annotation, or in Kotlin any number in brackets, as in `@[A B]`. The names leave out a use-site target,
+ * so `@field:A` has the name `A`.
  */
-internal fun List<Token>.annotationAt(at: Int): Annotation {
+internal fun List<Token>.annotationsAt(at: Int): List<Annotation> {
     val first = if (isSymbolAt(at + 2, ":")) at + 3 else at + 1
+    val names = if (isSymbolAt(first, "[")) bracketedNames(first + 1) else listOf(first)
+    return names.map { Annotation(qualifiedNameAt(it), this[at].line, emptyList()) }
+}
+
+/** Returns the name that starts at [first], with the parts after each `.`. */
+private fun List<Token>.qualifiedNameAt(first: Int): String {
     var end = first + 1
     while (isSymbolAt(end, ".")) {
         end += 2
     }
 
-    val name = subList(first.coerceAtMost(size), end.coerceAtMost(size)).joinToString("") { it.text }
-    return Annotation(name, this[at].line, emptyList())
+    return subList(first.coerceAtMost(size), end.coerceAtMost(size)).joinToString("") { it.text }
 }
+
+/**
+ * Returns the index of each annotation name from [from] up to the `]` that ends the list.
+ *
+ * Arguments are skipped, and so are type arguments and the later parts of a qualified name.
+ */
+private fun List<Token>.bracketedNames(from: Int): List<Int> {
+    val names = mutableListOf<Int>()
+    var depth = 0
+    var at = from
+    while (at < size && depth >= 0) {
+        when {
+            this[at].text in OPENS -> depth++
+            this[at].text in CLOSES -> depth--
+            depth == 0 && startsName(at) -> names += at
+        }
+
+        at++
+    }
+
+    return names
+}
+
+private fun List<Token>.startsName(at: Int): Boolean =
+    this[at].type == TokenType.IDENTIFIER && this[at - 1].text !in INSIDE_NAME
+
+private val OPENS = setOf("(", "[", "{")
+private val CLOSES = setOf(")", "]", "}")
+
+/** The symbols before a later part of a qualified name, or before a type argument. */
+private val INSIDE_NAME = setOf(".", "<", ",")
 
 private fun List<Token>.isSymbolAt(
     at: Int,

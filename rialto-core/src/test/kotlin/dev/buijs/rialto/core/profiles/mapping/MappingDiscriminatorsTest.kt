@@ -60,6 +60,24 @@ class MappingDiscriminatorsTest {
         )
 
     @TestFactory
+    fun `a nullable reference to a union is that union, in both forms (M2_8, M3_10)`(): List<DynamicTest> =
+        cases(
+            """
+            - {source: $NULLABLE_PET, target: $PET_DTO, direction: toTarget}
+            - {source: $FLAGGED_PET, target: $PET_DTO, direction: toTarget}
+            """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/1"),
+            // It is no variant either, so its discriminator needs a value.
+            """
+            - {source: Cat, target: $NULLABLE_PET, direction: toTarget}
+            - {source: Cat, target: $FLAGGED_PET, direction: toTarget}
+            """ to listOf("RIALTO-P025 /mappings/0", "RIALTO-P025 /mappings/1"),
+            // A schema that adds properties of its own is a variant, also with nullable.
+            """
+            - {source: Cat, target: $NULLABLE_VARIANT, direction: toTarget}
+            """ to emptyList(),
+        )
+
+    @TestFactory
     fun `an equal name makes no schema a variant`(): List<DynamicTest> =
         cases(
             // No union names it, although it requires a property that is called as a discriminator.
@@ -84,6 +102,9 @@ class MappingDiscriminatorsTest {
     private companion object {
         const val SCHEMAS = "api#/components/schemas"
         const val PET_DTO = "$SCHEMAS/PetDto"
+        const val NULLABLE_PET = "$SCHEMAS/NullablePet"
+        const val FLAGGED_PET = "$SCHEMAS/FlaggedPet"
+        const val NULLABLE_VARIANT = "$SCHEMAS/NullableVariant"
         const val CAT_DTO = "$SCHEMAS/CatDto"
         const val DOG_DTO = "$SCHEMAS/DogDto"
         const val LISTED = "$SCHEMAS/Listed"
@@ -121,6 +142,12 @@ types:
         }
       },
       "NullablePet": {"oneOf": [{"$ref": "#/components/schemas/PetDto"}, {"type": "null"}]},
+      "FlaggedPet": {"nullable": true, "allOf": [{"$ref": "#/components/schemas/PetDto"}]},
+      "NullableVariant": {
+        "nullable": true,
+        "allOf": [{"$ref": "#/components/schemas/PetDto"}],
+        "properties": {"name": {"type": "string"}}
+      },
       "CatDto": {
         "type": "object",
         "required": ["petType", "name"],

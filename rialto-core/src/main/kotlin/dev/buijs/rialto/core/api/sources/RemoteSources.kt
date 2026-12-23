@@ -111,6 +111,7 @@ public object RemoteSources {
      * - A hash changes but the lock cannot be written, or another run changed the same pin.
      *
      * @return the sources whose pinned hash changed
+     * @throws InterruptedException when the thread is interrupted while it waits for a remote source or for the lock
      */
     public fun update(
         contractFile: Path,
@@ -130,6 +131,7 @@ public object RemoteSources {
      * - In [RemoteMode.OFFLINE], a source is not pinned or not cached (`RIALTO-S003`).
      *
      * @return the sources whose pinned hash changed
+     * @throws InterruptedException when the thread is interrupted while it waits for a remote source or for the lock
      */
     public fun pin(
         contractFile: Path,

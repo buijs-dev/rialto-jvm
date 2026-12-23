@@ -447,6 +447,24 @@ class CommandsTest {
     }
 
     @Test
+    fun `a run that is interrupted while it fetches exits with 130, without a finding`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val contract = remote(work)
+        fetch = { throw InterruptedException() }
+
+        // when
+        val (code, out, err) = run("sources", "update", contract.toString())
+
+        // then
+        assertThat(code).isEqualTo(130)
+        assertThat(out).isEmpty()
+        assertThat(err.trim()).isEqualTo("error: interrupted")
+    }
+
+    @Test
     fun `sources update prints each change and the count, and exits with 1 on an error`(
         @TempDir
         work: Path,

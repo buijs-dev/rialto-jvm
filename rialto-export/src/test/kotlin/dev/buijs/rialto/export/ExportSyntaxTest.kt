@@ -419,6 +419,38 @@ class ExportSyntaxTest : ExportTestBase() {
     }
 
     @Test
+    fun `an annotation of Rialto inside code is found after a name and in brackets, and a label is none`() {
+        // given
+        val found =
+            listOf(
+                "@Deprecated @ValueObject class X",
+                "data @ValueObject class X(val a: Int)",
+                "@[ValueObject] class X",
+                "@[Suppress(\"a\", \"b\") ValueObject] class X",
+                "@[kotlin.Deprecated dev.buijs.rialto.annotations.ValueObject] class X",
+            )
+        val none =
+            listOf(
+                "listOf(1).forEach ValueObject@{ return@ValueObject }",
+                "listOf(1).forEach `a b`@{ return@`a b` }",
+                "@[Suppress(ValueObject.NAME) Other<ValueObject, ValueObject>] class X",
+            )
+
+        // expect
+        val finding = "RIALTO-E003 14 " + inCode("ValueObject")
+        found.forEach { code -> assertThat(lines("fun f() { $code }")).describedAs(code).containsExactly(finding) }
+
+        none.forEach { code -> assertThat(lines("fun f() { $code }")).describedAs(code).isEmpty() }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["fun f() { @[", "fun f() { @[A", "fun f() { @[A."])
+    fun `code that ends in a list of annotations is reported as not closed`(kotlin: String) {
+        // expect
+        assertThat(lines(kotlin)).containsExactly("RIALTO-E005 14 ']' expected, but the file ends")
+    }
+
+    @Test
     fun `the KDoc of a parameter may stand after its annotations`() {
         // when
         val types = types("@ValueObject\ndata class Box(@Length(maxLength = 2) /** Its code. */ val code: String)")

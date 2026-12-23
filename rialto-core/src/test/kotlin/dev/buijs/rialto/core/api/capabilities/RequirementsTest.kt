@@ -158,6 +158,37 @@ class RequirementsTest {
     }
 
     @Test
+    fun `a property needs a nested mapping when its type maps through a mapping of its own (M4_1)`() {
+        // given
+        fun needs(type: String): List<String> {
+            val contract =
+                contractOf(
+                    sections = """
+                    types:
+                      Tag: {kind: value, properties: {name: {type: string}}}
+                      Code: {kind: value, wraps: string}
+                      Thing: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
+                      ThingView: {kind: projection, source: Thing, properties: [id]}
+                      Label: {kind: union, discriminator: kind, variants: {tag: Tag}}
+                      Holder: {kind: value, properties: {held: {type: $type}}}
+                    mappings:
+                      - {source: Holder, target: 'api#/x', direction: toTarget}
+                    """,
+                )
+            return Requirements.of(contract).filter { it.profile == "mapping" }.map { it.identifier }
+        }
+
+        // expect
+        listOf("Tag", "Thing", "ThingView").forEach { type ->
+            assertThat(needs(type)).describedAs(type).containsExactly("mapping.nested")
+        }
+
+        assertThat(needs("Label")).containsExactlyInAnyOrder("mapping.nested", "mapping.union")
+        assertThat(needs("Code")).containsExactly("mapping.wrapper")
+        assertThat(needs("Missing")).isEmpty()
+    }
+
+    @Test
     fun `a mapping between projections needs what the properties they take from their source need`() {
         // given
         val contract =

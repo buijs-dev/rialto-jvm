@@ -196,10 +196,11 @@ public class Schema(
         }
 
         add(Applied(node, guarded))
-        // OpenAPI 3.0 writes a reference that admits null as `{nullable: true, allOf: [{$ref}]}`: as behind the form of a
-        // nullable reference, the one schema of that allOf applies to a value that is not null only (M2.8).
-        val nullableAllOf = guarded || isNullableAllOf(node)
-        node.path(ALL_OF).values().forEach { apply(it, nullableAllOf, seen) }
+        // The allOf of a nullable reference applies to a value that is not null only, so nonNull returns it below.
+        if (!isNullableAllOf(node)) {
+            node.path(ALL_OF).values().forEach { apply(it, guarded, seen) }
+        }
+
         nonNull(node)?.let { apply(it, guarded = true, seen = seen) }
     }
 
@@ -212,23 +213,32 @@ public class Schema(
             ?.let(document::at)
 
     /**
-     * Returns the schema that [node] combines with null, or null when [node] has another form.
+     * Returns the schema to which [node] is a nullable reference, or null when [node] has another form (M2.8).
      *
-     * The form is an `anyOf` or `oneOf` of exactly one schema and `{type: null}`.
+     * There are two forms:
+     * - an `anyOf` or `oneOf` of exactly one schema and `{type: null}`
+     * - `nullable: true` next to an `allOf`, as OpenAPI 3.0 writes it ([isNullableAllOf])
      */
     private fun nonNull(node: JsonNode): JsonNode? =
-        listOf(ANY_OF, ONE_OF).firstNotNullOfOrNull { keyword ->
-            val alternatives = node.path(keyword).values().toList()
-            alternatives.singleOrNull { it.path(TYPE).asString("") != NULL }?.takeIf { alternatives.size == 2 }
+        if (isNullableAllOf(node)) {
+            node.path(ALL_OF).values().single()
+        } else {
+            listOf(ANY_OF, ONE_OF).firstNotNullOfOrNull { keyword ->
+                val alternatives = node.path(keyword).values().toList()
+                alternatives.singleOrNull { it.path(TYPE).asString("") != NULL }?.takeIf { alternatives.size == 2 }
+            }
         }
 
     /**
      * Returns whether [node] is a nullable reference as OpenAPI 3.0 writes it.
      *
-     * That is `nullable: true` next to an `allOf` of exactly one schema.
+     * That is `nullable: true` next to an `allOf` of exactly one schema. Apart from a `type`, any other keyword may
+     * only annotate. A schema with more, such as `properties`, builds on the one in its `allOf`, as a variant does.
      */
-    private fun isNullableAllOf(node: JsonNode): Boolean =
-        node.path(NULLABLE).asBoolean(false) && node.path(ALL_OF).size() == 1
+    private fun isNullableAllOf(node: JsonNode): Boolean {
+        val nullableOfOne = node.path(NULLABLE).asBoolean(false) && node.path(ALL_OF).size() == 1
+        return nullableOfOne && node.propertyNames().all { it in NULLABLE_REFERENCE || annotates(it) }
+    }
 
     /**
      * Returns whether one of the [unguarded] schemas allows null and none of them excludes it.
@@ -286,8 +296,8 @@ public class Schema(
     /**
      * The schemas this was made of, and the schemas they refer to.
      *
-     * A reference is a `$ref`, or a nullable reference with `anyOf` or `oneOf`. The schemas in an `allOf` are not
-     * included, because they are only inherited.
+     * A reference is a `$ref` or a nullable reference ([nonNull]). The schemas in any other `allOf` are not included,
+     * because they are only inherited.
      */
     internal val itself: List<JsonNode> by lazy {
         val seen = IdentityHashMap<JsonNode, Unit>()
@@ -347,8 +357,9 @@ public class Schema(
      * Such a schema holds nothing but [ANNOTATIONS] and `x-` extensions. For example: a schema in an `allOf` declares
      * an inherited property again, only to add a `description`.
      */
-    private fun annotatesOnly(node: JsonNode): Boolean =
-        node.isObject && node.propertyNames().all { it in ANNOTATIONS || it.startsWith(EXTENSION) }
+    private fun annotatesOnly(node: JsonNode): Boolean = node.isObject && node.propertyNames().all(::annotates)
+
+    private fun annotates(keyword: String): Boolean = keyword in ANNOTATIONS || keyword.startsWith(EXTENSION)
 
     private fun pointedAt(node: JsonNode): At? {
         val schema = nonNull(node) ?: node.path(ALL_OF).values().singleOrNull() ?: node
@@ -393,6 +404,9 @@ public class Schema(
         private const val COMPONENTS = "components"
         private const val SCHEMAS = "schemas"
         private const val EXTENSION = "x-"
+
+        /** The keywords of a nullable reference as OpenAPI 3.0 writes it, next to those that only annotate. */
+        private val NULLABLE_REFERENCE = setOf(NULLABLE, ALL_OF, TYPE)
 
         /** The keywords that describe a value without constraining it. */
         private val ANNOTATIONS =

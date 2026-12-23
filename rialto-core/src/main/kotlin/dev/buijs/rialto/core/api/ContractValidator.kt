@@ -118,6 +118,7 @@ public object ContractValidator {
      * @param access how remote sources are fetched, and how long a run waits for the lock of the contract
      * @return [Outcome.Ok] with the valid contract and any warnings, or [Outcome.Nok] with every finding. The findings
      *   are in the order in which the steps made them.
+     * @throws InterruptedException when the thread is interrupted while it waits for a remote source or for the lock
      */
     public fun validate(
         file: Path,

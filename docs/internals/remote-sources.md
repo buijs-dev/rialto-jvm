@@ -149,6 +149,7 @@ same time.
 |---|---|
 | The lock cannot be read | `K010` from `checkLock`, with the sources left unpinned; the sources are not fetched; the lock is left as it is |
 | Any error in the run | Nothing is written: a failed run never pins a state that was only partly checked |
+| The thread is interrupted during a fetch | No finding: the run stops with an `InterruptedException`, and the command line exits with 130 |
 | A fetch that takes longer than 2 minutes, or a body over 64 MiB | `S003` "Cannot fetch …: no complete answer within 120.0 s", or "… the body is larger than … bytes" |
 | The write fails and the run only drops unused entries | No error; the next run drops them |
 | The write fails with a new or changed hash | `K010` "Cannot write the lock", hint "Repair or remove …" |

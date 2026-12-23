@@ -57,7 +57,12 @@ profiles.
   to a `$ref` per `SchemaDialect`.
 - `Schema` reads `{nullable: true, allOf: [<one schema>]}`, the way OpenAPI 3.0 writes a reference that admits
   null, as the form of a nullable reference (M2.8): the whole admits null, and the one schema applies to a value that
-  is not null. It admitted no null before, when that schema has a type.
+  is not null. It admitted no null before, when that schema has a type. Such a reference to a union is that union, so its
+  mapping declares `variants` (`RIALTO-P050`). A schema that adds more than a `type` and annotations, such as
+  `properties`, is a schema of its own.
+- A run that is interrupted while it fetches a remote source stops with an `InterruptedException`, and the command line
+  exits with 130. It no longer reports the source as `RIALTO-S003`.
+- `Requirements` finds `mapping.nested` for a property with a projection or a union as its type (M4.1).
 - The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.api.index.TypeIndex` in `rialto-core`: its model, where
   it is (`of`), how `rialto-export` writes it and how a generator reads it (`read`), in one place.
 - Each finding is a `Diagnostic` with a standard code (`RIALTO-K…`, `RIALTO-S…`), the requirement it enforces, a

@@ -439,9 +439,13 @@ internal class KotlinLexer(
      */
     private fun symbol(): Token {
         val symbol = SYMBOLS.firstOrNull { source.startsWith(it, index) } ?: codePoint(source, index)
+        val attached = symbol == "@" && endsName(index - 1)
         index += symbol.length
-        return Token(TokenType.SYMBOL, symbol, line)
+        return Token(TokenType.SYMBOL, symbol, line, attached = attached)
     }
+
+    /** Checks whether the character at [at] can be the last one of a name, which may be in backticks. */
+    private fun endsName(at: Int): Boolean = source.getOrNull(at)?.let { it == '`' || isNamePart(it) } ?: false
 
     /** Returns the number of times that [c] occurs in a row from index [from]. */
     private fun run(

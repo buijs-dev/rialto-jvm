@@ -1357,15 +1357,12 @@ internal class KotlinParser(
     }
 
     /**
-     * Checks whether [token], which is at [index], is the `@` of an annotation and not of a label.
+     * Checks whether [token] is the `@` of an annotation and not of a label.
      *
-     * The `@` of a label comes right after a name, as in `l@ {` or `this@A`. A keyword such as `in` or `else` does not
-     * count as a name here.
+     * The `@` of a label is attached to a name, as in `l@ {` or `this@A`. With a space between them, as in `data @A`,
+     * it opens an annotation.
      */
-    private fun opensAnnotation(token: Token): Boolean {
-        val label = isName(index - 1) && tokens[index - 1].word() !in CONTINUES_AFTER_WORDS
-        return token.text == "@" && !label
-    }
+    private fun opensAnnotation(token: Token): Boolean = token.text == "@" && !token.attached
 
     /** Skips an annotation in an expression, and the line breaks between it and what it annotates. */
     private fun skipAnnotation() {
@@ -1507,10 +1504,10 @@ internal class KotlinParser(
         } while (open.isNotEmpty())
     }
 
-    /** Adds the annotation at [index] to [inCode] when at least one of the [opened] brackets is a `{`. */
+    /** Adds the annotations at [index] to [inCode] when at least one of the [opened] brackets is a `{`. */
     private fun keepAnnotation(opened: List<Token>) {
         if (opensAnnotation(tokens[index]) && opened.any { it.text == "{" }) {
-            inCode += tokens.annotationAt(index)
+            inCode += tokens.annotationsAt(index)
         }
     }
 

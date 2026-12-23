@@ -102,6 +102,23 @@ class SourcesTest {
     }
 
     @Test
+    fun `a mistake in YAML is reported on one line, also in a document with an ampersand`() {
+        // given: an ampersand can start an anchor, so the anchors are collected before the document is read
+        val yaml = "  api: {kind: openapi, path: api.yaml, version: 1.0.0, status: current}\n"
+        val messages =
+            listOf("Plain", "Terms & more", "&title Terms").map { title ->
+                file("api.yaml", "openapi: 3.1.0\ninfo:\n  title: $title\n  x: [1, 2\n  y: 3\n")
+                validate(sources = yaml).single().message
+            }
+
+        // expect
+        assertThat(messages.distinct()).containsExactly(
+            "Source 'api' cannot be read: while parsing a flow sequence: " +
+                "expected ',' or ']', but got : at line 5, column 4",
+        )
+    }
+
+    @Test
     fun `a reference into a document resolves by JSON Pointer, else RIALTO-S002`() {
         // given
         file(

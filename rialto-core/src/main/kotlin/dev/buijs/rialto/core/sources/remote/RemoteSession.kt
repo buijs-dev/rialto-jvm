@@ -77,6 +77,8 @@ internal class RemoteSession(
      * call with the same URL returns the same result and reports nothing.
      *
      * When the lock cannot be read, the result is null and nothing is reported here. [checkLock] reports the URL later.
+     *
+     * @throws InterruptedException when the thread is interrupted while it waits for the document
      */
     fun resolve(
         url: String,
@@ -216,10 +218,17 @@ internal class RemoteSession(
         }
     }
 
-    /** Returns the body of [source], or null after reporting that it cannot be fetched (`RIALTO-S003`). */
+    /**
+     * Returns the body of [source], or null after reporting that it cannot be fetched (`RIALTO-S003`).
+     *
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
     private fun fetchBody(source: Remote): ByteArray? =
         try {
             access.fetch(URI.create(source.url))
+        } catch (e: InterruptedException) {
+            // The run has to stop. That says nothing about the source.
+            throw e
         } catch (e: Exception) {
             diagnostics.error(
                 code = Code.REMOTE_UNAVAILABLE,

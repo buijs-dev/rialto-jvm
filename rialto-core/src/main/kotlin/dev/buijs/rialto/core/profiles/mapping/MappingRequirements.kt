@@ -134,8 +134,13 @@ private fun RequirementCollector.side(
 /**
  * Returns the mapping capabilities that the type of [property] needs.
  *
- * A list needs `collection`, and a set or map also needs `collection.set`. Each enum, value object, entity or union in
- * the type adds the capability of its kind. A projection adds nothing, and neither does a type that cannot be parsed.
+ * A list needs `collection`, and a set or map also needs `collection.set`. Each named type in the type adds these:
+ * - an enum adds `enum`
+ * - a value object with `wraps` adds `wrapper`
+ * - any other type adds `nested`, because it maps through a mapping of its own (M4.1)
+ * - a union also adds `union`
+ *
+ * A type that cannot be parsed adds nothing.
  */
 private fun typeCapabilities(
     contract: Contract,
@@ -153,9 +158,9 @@ private fun typeCapabilities(
         when (val type = contract.types[name]) {
             is TypeDecl.Enum -> found += "enum"
             is TypeDecl.Value -> found += if (type.wraps != null) "wrapper" else "nested"
-            is TypeDecl.Entity -> found += "nested"
-            is TypeDecl.Union -> found += UNION
-            else -> Unit
+            is TypeDecl.Entity, is TypeDecl.Projection -> found += "nested"
+            is TypeDecl.Union -> found += setOf("nested", UNION)
+            null -> Unit
         }
     }
 

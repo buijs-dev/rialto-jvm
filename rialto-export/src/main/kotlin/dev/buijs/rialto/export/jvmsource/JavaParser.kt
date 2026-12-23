@@ -1079,7 +1079,7 @@ internal class JavaParser(
     /** Adds the annotation at [index] to [inCode] when at least one of the [open] brackets is a `{`. */
     private fun keepAnnotation(open: List<Token>) {
         if (open.any { it.text == "{" }) {
-            inCode += tokens.annotationAt(index)
+            inCode += tokens.annotationsAt(index)
         }
     }
 
