@@ -12,11 +12,12 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.Mapping
-import dev.buijs.rialto.core.api.model.MappingProperty
-import dev.buijs.rialto.core.api.model.MappingSourcePath
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.Mapping
+import dev.buijs.rialto.core.model.api.MappingConverterNulls
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.MappingProperty
+import dev.buijs.rialto.core.model.api.MappingSourcePath
 import dev.buijs.rialto.core.validation.Pointer
 
 /** One end of a pair, which is the property at [path] of [side]. */
@@ -28,35 +29,43 @@ internal class MappingEnd(
 /**
  * One direction of a pair, in which the values go from [input] to [output].
  *
- * @property direction `toTarget` or `toSource`
+ * @property direction toward the target or toward the source, and never both
  */
 internal class MappingValueFlow(
-    val direction: String,
+    val direction: MappingDirection,
     val input: MappingEnd,
     val output: MappingEnd,
     /** The name of the function that converts the values in this direction, or null when there is none. */
     val converter: String?,
-    private val nulls: String?,
+    private val nulls: MappingConverterNulls?,
 ) {
     /** Whether the converter also receives null (`nulls: pass`) and so decides what null becomes (M3.9). */
     val converterHandlesNull: Boolean
-        get() = converter != null && nulls == ContractValues.PASS
+        get() = converter != null && nulls == MappingConverterNulls.PASS
 }
 
 /**
  * Two properties whose values correspond in a mapping entry (M3.12).
  *
- * @property name the path on the target
- * @property sourceName the path on the source
+ * @property property what the entry declares for the pair, which is nothing when it is mapped by its name alone
+ * @property source the end on the source side, whatever the direction
+ * @property target the end on the target side, whatever the direction
  * @property flows the directions that the entry declares, with the one toward the target first
  * @property pointer the place in the contract that declares the pair
  */
 internal class MappingPair(
-    val name: String,
-    val sourceName: String,
+    val property: MappingProperty,
+    val source: MappingEnd,
+    val target: MappingEnd,
     val flows: List<MappingValueFlow>,
     val pointer: Pointer,
 ) {
+    val name: String get() = target.path
+    val sourceName: String get() = source.path
+
+    /** The directions in which no converter does the work. */
+    val unconverted: List<MappingValueFlow> get() = flows.filter { it.converter == null }
+
     companion object {
         /**
          * Returns the pairs of the mapping [entry].
@@ -67,7 +76,7 @@ internal class MappingPair(
          * The following are not pairs:
          * - a property that path keys lead into, because those keys fill it (M2.10)
          * - a path whose first name is missing on its side
-         * - a path that the entry ignores
+         * - a property without a key that the entry ignores
          * - the discriminator of a variant, because its value is a constant
          * - an entry with `custom: true`, `presence`, `version: stored` or a `source` per form
          */
@@ -82,7 +91,7 @@ internal class MappingPair(
                 val property = mapping.properties[name] ?: MappingProperty()
                 val sourceName = property.sourcePath ?: name
                 val named = sourceName.substringBefore('.') in source.names && name.substringBefore('.') in target.names
-                val ignored = listOf(name, sourceName).any { it in mapping.ignore }
+                val ignored = mapping.leavesOut(name)
                 val constant = sourceName in sourceConstants || name in targetConstants
                 val pointer = if (name in mapping.properties) at / ContractKeys.PROPERTIES / name else at
                 val paired =
@@ -92,8 +101,10 @@ internal class MappingPair(
                         else -> !property.decided
                     }
 
-                val flows = flows(mapping, property, MappingEnd(source, sourceName), MappingEnd(target, name))
-                MappingPair(name, sourceName, flows, pointer).takeIf { paired }
+                val sourceEnd = MappingEnd(source, sourceName)
+                val targetEnd = MappingEnd(target, name)
+                val flows = flows(mapping, property, sourceEnd, targetEnd)
+                MappingPair(property, sourceEnd, targetEnd, flows, pointer).takeIf { paired }
             }
         }
 
@@ -107,7 +118,7 @@ internal class MappingPair(
             val converter = entry.converter
             val toTarget =
                 MappingValueFlow(
-                    direction = ContractValues.TO_TARGET,
+                    direction = MappingDirection.TO_TARGET,
                     input = source,
                     output = target,
                     converter = converter?.toTarget,
@@ -116,7 +127,7 @@ internal class MappingPair(
 
             val toSource =
                 MappingValueFlow(
-                    direction = ContractValues.TO_SOURCE,
+                    direction = MappingDirection.TO_SOURCE,
                     input = target,
                     output = source,
                     converter = converter?.toSource,
@@ -124,14 +135,22 @@ internal class MappingPair(
                 )
 
             return when (mapping.direction) {
-                ContractValues.TO_TARGET -> listOf(toTarget)
-                ContractValues.TO_SOURCE -> listOf(toSource)
-                else -> listOf(toTarget, toSource)
+                MappingDirection.TO_TARGET -> listOf(toTarget)
+                MappingDirection.TO_SOURCE -> listOf(toSource)
+                MappingDirection.BOTH -> listOf(toTarget, toSource)
             }
         }
 
         /** Whether the value comes from custom code, a presence flag, a stored version or a `source` per form. */
         private val MappingProperty.decided: Boolean
-            get() = custom || presence != null || storedVersion || source is MappingSourcePath.Forms
+            get() = listOf(custom, presence != null, storedVersion, source is MappingSourcePath.Forms).any { it }
     }
 }
+
+/**
+ * Returns whether the target property [name] is not mapped because the entry ignores it.
+ *
+ * This only goes for a property that is mapped by its name alone. A key maps the property, and `ignore` then leaves out
+ * the property of that name on the other side.
+ */
+internal fun Mapping.leavesOut(name: String): Boolean = name !in properties && name in ignore

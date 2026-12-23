@@ -13,9 +13,8 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
@@ -58,11 +57,11 @@ internal class MappingUnionChecks(
 
         val sourceValues = discriminatorValues(source)
         val targetValues = discriminatorValues(target)
-        if (mapping.direction != ContractValues.TO_SOURCE) {
+        if (mapping.direction.towardTarget) {
             counterparts(source, sourceValues, mapping.variants.keys)
         }
 
-        if (mapping.direction != ContractValues.TO_TARGET) {
+        if (mapping.direction.towardSource) {
             counterparts(target, targetValues, mapping.variants.values.toSet())
             oneToOne()
         }
@@ -79,9 +78,9 @@ internal class MappingUnionChecks(
      */
     private fun betweenUnions(): Boolean {
         val sides = listOf(source, target)
-        val schemas = sides.filterIsInstance<MappingSide.External>()
-        return sides.any { it is MappingSide.Internal && it.union != null } ||
-            schemas.count { it.schema.union } == sides.size
+        val declared = sides.filterIsInstance<MappingSide.Internal>().any { it.union != null }
+        val schemas = sides.filterIsInstance<MappingSide.External>().filter { it.schema.union }
+        return declared || schemas.size == sides.size
     }
 
     /** Checks that each of the [values] of the input [side] occurs in [mapped]. */
@@ -169,11 +168,11 @@ internal class MappingUnionChecks(
         variant: MappingOwnEntries.End,
         counterpart: MappingOwnEntries.End,
     ) {
-        if (mapping.direction != ContractValues.TO_SOURCE && !own.maps(variant, counterpart)) {
+        if (mapping.direction.towardTarget && !own.maps(variant, counterpart)) {
             missing(from, variant, counterpart)
         }
 
-        if (mapping.direction != ContractValues.TO_TARGET && !own.maps(counterpart, variant)) {
+        if (mapping.direction.towardSource && !own.maps(counterpart, variant)) {
             missing(from, counterpart, variant)
         }
     }

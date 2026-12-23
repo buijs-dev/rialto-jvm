@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.ShapeCommand
-import dev.buijs.rialto.core.api.model.ShapeProperty
-import dev.buijs.rialto.core.api.model.StorageColumn
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeCommand
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.StorageColumn
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer

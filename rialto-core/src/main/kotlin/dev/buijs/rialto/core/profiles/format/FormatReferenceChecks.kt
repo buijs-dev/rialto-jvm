@@ -13,13 +13,13 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.SourceKind
-import dev.buijs.rialto.core.api.sources.OpenApiOperation
-import dev.buijs.rialto.core.api.sources.SourceContent
-import dev.buijs.rialto.core.api.sources.SourceRef
-import dev.buijs.rialto.core.api.sources.Sources
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.model.api.SourceKind
 import dev.buijs.rialto.core.sources.SchemaRefs
+import dev.buijs.rialto.core.sources.api.OpenApiOperation
+import dev.buijs.rialto.core.sources.api.SourceContent
+import dev.buijs.rialto.core.sources.api.SourceRef
+import dev.buijs.rialto.core.sources.api.Sources
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -29,8 +29,9 @@ import dev.buijs.rialto.core.validation.CheckContext
  *
  * An external reference `<source>#<location>` must meet these rules:
  * - the source is declared (`RIALTO-K004`)
+ * - a reference per source is under the name of its source (`RIALTO-K004`)
  * - the key accepts that kind of source (K1.13, `RIALTO-S007`)
- * - the source has the location (`RIALTO-S002`)
+ * - the source has the location (`RIALTO-S002`), and an SQL source has the table in one SQL schema only
  * - a REST binding points at an operation (`RIALTO-S002`)
  * - a mapping side points at a schema (K1.13, `RIALTO-S007`)
  * - a tool can follow every `$ref` that the reference reaches (K1.12, `RIALTO-S006`)
@@ -100,6 +101,16 @@ internal class FormatReferenceChecks(
      */
     private fun external(reference: Reference.External) {
         val ref = SourceRef.of(reference.reference)
+        if (reference.source != null && reference.source != ref.source) {
+            context.error(
+                code = Code.UNRESOLVED_REFERENCE,
+                message = "'${reference.reference}' points into '${ref.source}', but its key is '${reference.source}'",
+                pointer = reference.pointer.text,
+                hint = "Write the reference under the name of its source",
+            )
+            return
+        }
+
         val kind = contract.sources[ref.source]?.kind
         if (kind != null && kind !in reference.use.kinds) {
             context.error(
@@ -127,6 +138,16 @@ internal class FormatReferenceChecks(
                     code = Code.SOURCE_REFERENCE,
                     message = "'${ref.location}' does not exist in ${resolution.source.file.fileName}",
                     pointer = reference.pointer.text,
+                )
+            }
+            is Sources.Resolution.Ambiguous -> {
+                context.error(
+                    code = Code.SOURCE_REFERENCE,
+                    message = "'${ref.location}' is in more than one SQL schema of ${resolution.source.file.fileName}",
+                    pointer = reference.pointer.text,
+                    hint =
+                        "A reference cannot name an SQL schema, so leave all but one of these out of the source: " +
+                            resolution.tables.joinToString(),
                 )
             }
             Sources.Resolution.Resolved, Sources.Resolution.Unloaded -> {

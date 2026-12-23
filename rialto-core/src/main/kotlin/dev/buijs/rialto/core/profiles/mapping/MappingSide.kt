@@ -13,15 +13,15 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.ShapeUpdateStrategy
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.sources.Schema
-import dev.buijs.rialto.core.api.sources.SchemaDialect
-import dev.buijs.rialto.core.api.sources.SourceContent
-import dev.buijs.rialto.core.api.sources.Sources
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.sources.SchemaVariants
+import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.sources.api.SchemaDialect
+import dev.buijs.rialto.core.sources.api.SourceContent
+import dev.buijs.rialto.core.sources.api.Sources
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**

@@ -104,7 +104,7 @@ internal class KotlinLexer(
             c == '$' -> dollars()
             c == '\'' -> character()
             c == '`' -> quotedName()
-            c.isDigit() -> number()
+            isNumberStart(c) -> number()
             isNameStart(c) -> name()
             else -> symbol()
         }
@@ -392,7 +392,13 @@ internal class KotlinLexer(
         return token
     }
 
-    /** Reads a number literal and keeps it as written, such as `80`, `1_000L`, `0xFF`, `0b101`, `1.5e-3` or `2f`. */
+    /** Checks whether a number starts at [index] with the character [c], a digit or a `.` before a digit. */
+    private fun isNumberStart(c: Char): Boolean {
+        val first = if (c == '.') source.getOrNull(index + 1) else c
+        return first?.isDigit() == true
+    }
+
+    /** Reads a number literal and keeps it as written, such as `80`, `1_000L`, `0xFF`, `0b101`, `1.5e-3` or `.5f`. */
     private fun number(): Token {
         val start = index
         val prefixed = PREFIXES.any { source.startsWith(it, index, ignoreCase = true) }

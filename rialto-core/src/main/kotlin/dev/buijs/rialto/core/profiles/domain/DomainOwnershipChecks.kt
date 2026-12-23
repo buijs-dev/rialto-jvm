@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 

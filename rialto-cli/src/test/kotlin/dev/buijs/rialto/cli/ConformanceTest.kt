@@ -23,13 +23,19 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.stream.Stream
 import kotlin.io.path.createDirectories
 import kotlin.io.path.notExists
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 /** Tests the conformance runner on test contracts that each test writes, with [FakeTool] as the tool under test. */
@@ -124,6 +130,17 @@ class ConformanceTest {
             entry("invalid/missing.yaml", "missing RIALTO-K005"),
             entry("invalid/no-code.yaml", "names no expected code (# expect: RIALTO-…)"),
         )
+    }
+
+    @Test
+    fun `a test contract that is not UTF-8 is judged like any other`() {
+        // given
+        contract("invalid/latin.yaml", "# expect: RIALTO-K001", "# tool: print RIALTO-K001", "# tool: exit 1")
+        val file = spec.resolve("examples/contracts/invalid/latin.yaml")
+        file.writeBytes(file.readBytes() + "# café".toByteArray(Charsets.ISO_8859_1))
+
+        // expect
+        assertThat(failures()).containsExactly(entry("invalid/latin.yaml", null))
     }
 
     @Test
@@ -261,6 +278,7 @@ class ConformanceTest {
         val file = contract("valid/a-slow.yaml", "# tool: sleep")
         val processes = ConformanceProcesses()
         val slow = processes.start(ProcessBuilder(tool + file.toString()))!!
+        val other = processes.start(ProcessBuilder(tool + file.toString()))!!
         started(file)
 
         // when: as the shutdown hook does
@@ -268,10 +286,52 @@ class ConformanceTest {
 
         // then
         assertThat(slow.isAlive).isFalse()
+        assertThat(other.isAlive).isFalse()
         assertThat(processes.start(ProcessBuilder(tool))).isNull()
         assertThat(thrown).isInstanceOf(InterruptedException::class.java)
         assertThatThrownBy { Conformance.run(spec, tool, ConformanceOptions(processes = processes)) }
             .isInstanceOf(InterruptedException::class.java)
+    }
+
+    @Test
+    fun `a run that ends while the JVM shuts down is a stopped run`() {
+        // given: the JVM refuses to remove a hook once it shuts down
+        val processes = ConformanceProcesses(removeHook = { throw IllegalStateException("Shutdown in progress") })
+
+        // expect
+        assertThatThrownBy { processes.use {} }
+            .isInstanceOf(InterruptedException::class.java)
+            .hasMessage("The run was stopped")
+    }
+
+    @Test
+    fun `a run that starts while the JVM shuts down is a stopped run, and starts no command`() {
+        // given: the JVM refuses a new hook once it shuts down
+        val processes = ConformanceProcesses(addHook = { throw IllegalStateException("Shutdown in progress") })
+        var started: Process? = null
+
+        // expect
+        assertThatThrownBy { processes.use { started = processes.start(ProcessBuilder(tool)) } }
+            .isInstanceOf(InterruptedException::class.java)
+            .hasMessage("The run was stopped")
+        assertThat(started).isNull()
+    }
+
+    @Test
+    fun `a command is stopped only while it runs, also when its children cannot be listed`() {
+        // given
+        val ended = SandboxedProcess(alive = false)
+        val slow = SandboxedProcess(alive = true)
+        val processes = ConformanceProcesses()
+
+        // when
+        processes.end(ended)
+        processes.end(slow)
+
+        // then
+        assertThat(ended.listed).isFalse()
+        assertThat(slow.listed).isTrue()
+        assertThat(slow.isAlive).isFalse()
     }
 
     @Test
@@ -383,6 +443,49 @@ class ConformanceTest {
         }
 
         return started.readText().toLong()
+    }
+
+    /**
+     * A process whose children the system refuses to list, as in a sandbox on macOS.
+     *
+     * As on Windows, its exit is reported as soon as it is destroyed, while it only ends a moment later. Here that is
+     * when somebody waits for it.
+     *
+     * @property listed whether its children were asked for
+     */
+    private class SandboxedProcess(
+        private var alive: Boolean,
+    ) : Process() {
+        var listed = false
+            private set
+
+        private var destroyed = false
+
+        override fun descendants(): Stream<ProcessHandle> {
+            listed = true
+            throw RuntimeException("sysctl failed")
+        }
+
+        override fun destroy() {
+            destroyed = true
+        }
+
+        override fun isAlive(): Boolean = alive
+
+        override fun onExit(): CompletableFuture<Process> = CompletableFuture.completedFuture(this)
+
+        override fun waitFor(): Int {
+            alive = alive && !destroyed
+            return 0
+        }
+
+        override fun exitValue(): Int = 0
+
+        override fun getInputStream(): InputStream = InputStream.nullInputStream()
+
+        override fun getErrorStream(): InputStream = InputStream.nullInputStream()
+
+        override fun getOutputStream(): OutputStream = OutputStream.nullOutputStream()
     }
 
     private companion object {

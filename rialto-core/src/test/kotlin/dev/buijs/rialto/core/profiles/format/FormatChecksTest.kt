@@ -12,7 +12,7 @@
  */
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.diagnostics.api.Code
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

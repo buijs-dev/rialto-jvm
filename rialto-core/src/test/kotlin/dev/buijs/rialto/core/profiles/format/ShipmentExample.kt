@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.Contract
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.validation.Pointer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest

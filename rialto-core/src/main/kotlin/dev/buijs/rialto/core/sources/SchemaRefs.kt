@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.sources
 
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.utilities.JsonPointer
 import tools.jackson.databind.JsonNode
 

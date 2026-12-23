@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.TypeDecl
 
 /**
  * Returns the discriminators of the contract unions that [side] is a variant of.

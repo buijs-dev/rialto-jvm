@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.sources.remote
 
-import dev.buijs.rialto.core.api.lock.RialtoLock
+import dev.buijs.rialto.core.lock.api.RialtoLock
 import dev.buijs.rialto.core.utilities.sha256
 import dev.buijs.rialto.io.api.writeAtomically
 import java.io.IOException
@@ -34,9 +34,15 @@ import kotlin.io.path.readBytes
  * again without network (K4).
  *
  * **File locks.** These are in the directory `locks`. Runs that work on the same contract use them to take turns when
- * they change its lock ([RialtoLock]).
+ * they change its lock ([RialtoLock]). Runs only take turns when they use the same cache.
  */
 internal object RialtoCache {
+    /** The longest file name in the cache. File systems take 255 bytes, and a file that is being written needs more. */
+    private const val MAX_NAME = 100
+
+    /** The names that Windows keeps for devices, in either case and with any extension. */
+    private val DEVICE = Regex("(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?", RegexOption.IGNORE_CASE)
+
     /** Returns the root of the cache. */
     fun dir(): Path =
         dir(System.getProperty("rialto.cache"), System.getenv("RIALTO_CACHE"), System.getProperty("user.home"))
@@ -54,7 +60,7 @@ internal object RialtoCache {
     ): Path =
         listOfNotNull(property, environment)
             .firstOrNull { it.isNotBlank() }
-            ?.let { Path.of(it) }
+            ?.let { Path.of(it).toAbsolutePath() }
             ?: Path.of(home, ".cache", "rialto")
 
     /** Returns the directory of the file locks. */
@@ -100,7 +106,10 @@ internal object RialtoCache {
      * Returns the file name under which the cache stores the document at [url].
      *
      * This is the last path segment of [url], without query or fragment. Every character other than `A-Za-z0-9._-`
-     * becomes `_`, so the name is safe on any file system. A segment that is empty or has only dots becomes `source`.
+     * becomes `_`, so the name is safe on any file system. Of a long segment only the last [MAX_NAME] characters are
+     * kept, with the extension. A segment that is empty or has only dots becomes `source`.
+     *
+     * Windows keeps some names for devices, such as `con` and `nul.json`. Such a name starts with `_` in the cache.
      */
     internal fun nameOf(url: String): String {
         val segment =
@@ -109,7 +118,12 @@ internal object RialtoCache {
                 .substringBefore('?')
                 .substringAfterLast('/')
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return segment.takeUnless { it.isEmpty() || it.all { char -> char == '.' } } ?: "source"
+                .takeLast(MAX_NAME)
+        return when {
+            segment.all { it == '.' } -> "source"
+            DEVICE.matches(segment) -> "_$segment"
+            else -> segment
+        }
     }
 
     /** Returns the place of the document [name] with [hash] in the cache, which is `sha256/<hash>/<name>`. */

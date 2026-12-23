@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Location
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Location
 import dev.buijs.rialto.export.annotations.RialtoAnnotations
 import dev.buijs.rialto.export.jvmsource.Annotation
 import dev.buijs.rialto.export.jvmsource.SourceFile

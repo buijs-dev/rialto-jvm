@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -114,6 +114,27 @@ class UnionExportTest : ExportTestBase() {
         assertThat(findings(TWO_UNIONS)).containsExactly(
             "RIALTO-E003 X.id: @Identity does not go on a property of a value",
             "RIALTO-E003 Coin, a variant of A, is an enum class: a variant is an entity or a value",
+        )
+    }
+
+    @Test
+    fun `a value class as a variant is reported, as it is written as the value it wraps`() {
+        // expect
+        assertThat(
+            findings(
+                """
+                @Union("kind")
+                sealed interface Owner
+
+                @JvmInline
+                value class UserId(val value: UUID) : Owner
+
+                data class Team(val name: String) : Owner
+                """,
+            ),
+        ).containsExactly(
+            "RIALTO-E003 UserId, a variant of Owner, is a value class: a variant is an object, and a value class is " +
+                "written as the value it wraps",
         )
     }
 

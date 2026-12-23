@@ -12,25 +12,25 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.BINARY
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.BOOLEAN
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.BYTES
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.DATE
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.DECIMAL
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.DURATION
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.FLOAT64
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INSTANT
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INT32
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.INT64
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.LOCAL_DATE_TIME
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.LOCAL_TIME
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.OFFSET_DATE_TIME
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.PERIOD
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.STRING
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.UUID
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar.Companion.ZONED_DATE_TIME
-import dev.buijs.rialto.core.api.sources.Schema
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.BINARY
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.BOOLEAN
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.BYTES
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.DATE
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.DECIMAL
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.DURATION
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.FLOAT64
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.INSTANT
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.INT32
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.INT64
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.LOCAL_DATE_TIME
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.LOCAL_TIME
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.OFFSET_DATE_TIME
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.PERIOD
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.STRING
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.UUID
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.ZONED_DATE_TIME
 import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm.Companion.withSchema
+import dev.buijs.rialto.core.sources.api.Schema
 
 /** The JSON form of the values of one side of a pair (M3.13). */
 internal sealed interface MappingJsonForm {
@@ -87,26 +87,34 @@ internal sealed interface MappingJsonForm {
     ) : MappingJsonForm
 
     companion object {
+        /**
+         * Returns the form of [schema], which is [Enumerated] for a string schema with `enum`.
+         *
+         * A schema with `enum` and another type, such as `integer`, has the form of that type.
+         */
+        fun of(schema: Schema): MappingJsonForm =
+            if (schema.enum != null && schema.types == setOf(STRING_TYPE)) Enumerated else OfSchema(schema)
+
         /** Returns whether the values of [a] and [b] correspond (M3.13). */
         fun correspond(
             a: MappingJsonForm,
             b: MappingJsonForm,
         ): Boolean =
             when {
-                a is Anything || b is Anything -> true
                 a is Reference -> correspond(a.identity, b) || correspond(Composite, b)
                 b is Reference -> correspond(b, a)
                 a is OfSchema && b is OfSchema -> schemas(a.schema, b.schema)
                 a is OfSchema -> withSchema(b, a.schema)
                 b is OfSchema -> withSchema(a, b.schema)
+                a is Anything || b is Anything -> true
                 else -> contract(a, b)
             }
 
         /**
          * Returns whether [a] and [b] correspond when each reference is sent as its identity (M3.13).
          *
-         * The entities behind the references then need no mapping of their own. The result is false when neither form
-         * holds a reference.
+         * The values then need no mapping of their own. The result is false when neither form holds a reference, and when
+         * an identity is a value object, which does need such a mapping.
          */
         fun byIdentity(
             a: MappingJsonForm,
@@ -115,8 +123,17 @@ internal sealed interface MappingJsonForm {
             val left = identityOf(a)
             val right = identityOf(b)
             val referenced = left != a || right != b
-            return referenced && correspond(left, right)
+            val scalar = listOf(left, right).none(::isComposite)
+            return referenced && scalar && correspond(left, right)
         }
+
+        /** Returns whether the values of [form], or the content of its collection, are objects of a contract type. */
+        private fun isComposite(form: MappingJsonForm): Boolean =
+            when (form) {
+                is ListOf -> isComposite(form.element)
+                is MapOf -> isComposite(form.value)
+                else -> form is Composite
+            }
 
         /** Returns [form] with each reference it holds replaced by the form of its identity. */
         private fun identityOf(form: MappingJsonForm): MappingJsonForm =
@@ -145,6 +162,9 @@ internal sealed interface MappingJsonForm {
                 is Enumerated -> {
                     "an enum"
                 }
+                is Anything -> {
+                    "any JSON value"
+                }
                 is Reference -> {
                     "a reference to ${form.entity}, sent as ${describe(form.identity)} or as an object"
                 }
@@ -154,13 +174,12 @@ internal sealed interface MappingJsonForm {
             }
 
         /**
-         * Returns how a finding names [schema], which must declare a `type`.
+         * Returns how a finding names [schema].
          *
-         * A schema without a `type` corresponds to every value, so no finding names it. A schema whose types contradict
-         * each other admits no value other than null.
+         * A schema whose types contradict each other admits no value other than null.
          */
         private fun describe(schema: Schema): String {
-            val types = schema.types!!.sorted()
+            val types = schema.types?.sorted() ?: return "a schema without a declared type"
             if (types.isEmpty()) {
                 return "a schema that admits no value other than null"
             }
@@ -179,7 +198,7 @@ internal sealed interface MappingJsonForm {
          * Returns whether the contract value [form] corresponds to [schema].
          *
          * Scalars are compared by the table of M3.13, and other values by their structure. A schema that admits no
-         * value other than null corresponds only when it does admit null.
+         * value other than null corresponds only when it does admit null, also to `json`.
          */
         private fun withSchema(
             form: MappingJsonForm,
@@ -196,6 +215,7 @@ internal sealed interface MappingJsonForm {
                 is MapOf -> OBJECT in types && nested(form.value, schema.additionalProperties)
                 is Scalar -> scalar(form.name, types, schema.formats)
                 is Enumerated -> scalar(STRING, types, schema.formats)
+                is Anything -> true
                 else -> OBJECT in types
             }
         }
@@ -215,7 +235,7 @@ internal sealed interface MappingJsonForm {
         private fun nested(
             form: MappingJsonForm,
             schema: Schema?,
-        ): Boolean = schema == null || correspond(form, OfSchema(schema))
+        ): Boolean = schema == null || correspond(form, of(schema))
 
         /**
          * Returns whether two contract values correspond.
@@ -259,27 +279,42 @@ internal sealed interface MappingJsonForm {
         private fun schemas(
             a: Schema,
             b: Schema,
+            compared: List<Pair<Schema, Schema>> = emptyList(),
         ): Boolean {
-            val left = a.types ?: return true
-            val right = b.types ?: return true
-            if (left.isEmpty() || right.isEmpty()) {
-                return listOf(a, b).filter { it.types!!.isEmpty() }.all { it.nullable }
+            if (compared.any { (first, second) -> first.isSame(a) && second.isSame(b) }) {
+                return true
             }
 
-            return left.any { type -> right.any { other -> types(type, a, other, b) } }
+            // Before a schema without types, which every other schema corresponds to.
+            val valueless = listOf(a, b).filter { it.types?.isEmpty() == true }
+            if (valueless.isNotEmpty()) {
+                return valueless.all { it.nullable }
+            }
+
+            val left = a.types ?: return true
+            val right = b.types ?: return true
+            val pairs = compared + (a to b)
+            val equal = left.intersect(right)
+            return equal.any { sameType(it, a, b, pairs) } || crossesNumbers(left, right)
         }
 
-        private fun types(
+        /** Returns whether one side may be an `integer` and the other a `number`, which correspond. */
+        private fun crossesNumbers(
+            left: Set<String>,
+            right: Set<String>,
+        ): Boolean = left.any { type -> right.any { setOf(type, it) == NUMBERS } }
+
+        /** Returns whether the values of [type], which both schemas admit, correspond. */
+        private fun sameType(
             type: String,
             a: Schema,
-            other: String,
             b: Schema,
+            compared: List<Pair<Schema, Schema>>,
         ): Boolean =
-            when {
-                type != other -> setOf(type, other) == NUMBERS
-                type == STRING_TYPE -> formats(a.formats, b.formats)
-                type == ARRAY -> nestedSchemas(a.items, b.items)
-                type == OBJECT -> nestedSchemas(a.additionalProperties, b.additionalProperties)
+            when (type) {
+                STRING_TYPE -> formats(a.formats, b.formats)
+                ARRAY -> nestedSchemas(a.items, b.items, compared)
+                OBJECT -> nestedSchemas(a.additionalProperties, b.additionalProperties, compared)
                 else -> true
             }
 
@@ -302,11 +337,13 @@ internal sealed interface MappingJsonForm {
         private fun nestedSchemas(
             a: Schema?,
             b: Schema?,
+            compared: List<Pair<Schema, Schema>>,
         ): Boolean =
             when {
                 a == null -> true
                 b == null -> true
-                else -> schemas(a, b)
+                of(a) is OfSchema && of(b) is OfSchema -> schemas(a, b, compared)
+                else -> correspond(of(a), of(b))
             }
 
         private const val ARRAY = "array"

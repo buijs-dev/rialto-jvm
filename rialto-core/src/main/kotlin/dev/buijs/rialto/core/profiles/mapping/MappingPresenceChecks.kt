@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
@@ -46,7 +46,7 @@ internal class MappingPresenceChecks(
             return
         }
 
-        if (mapping.direction == ContractValues.TO_SOURCE) {
+        if (mapping.direction == MappingDirection.TO_SOURCE) {
             error(
                 message = "A presence flag is made toward the target, but this mapping is toSource",
                 pointer = at / ContractKeys.DIRECTION,

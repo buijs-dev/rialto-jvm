@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.core.capabilities
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.capabilities.RequirementSide
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.capabilities.api.Requirement
+import dev.buijs.rialto.core.capabilities.api.RequirementSide
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 

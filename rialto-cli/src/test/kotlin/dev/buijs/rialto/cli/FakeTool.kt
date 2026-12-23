@@ -16,7 +16,7 @@ package dev.buijs.rialto.cli
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import kotlin.io.path.moveTo
-import kotlin.io.path.readLines
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 
@@ -41,7 +41,9 @@ object FakeTool {
         val actions =
             Path
                 .of(args.last())
-                .readLines()
+                // Without failing on bytes that are not UTF-8, which a test contract may hold.
+                .readText()
+                .lines()
                 .filter { it.startsWith(PREFIX) }
                 .map { it.removePrefix(PREFIX) }
 

@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.document.LocatedDocument
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.sources.Sources
+import dev.buijs.rialto.core.contract.api.ContractValidator
 import dev.buijs.rialto.core.diagnostics.Diagnostics
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.profiles.format.FormatChecks
+import dev.buijs.rialto.core.sources.api.Sources
 
 /**
  * What a set of checks reads, and where it reports its findings.

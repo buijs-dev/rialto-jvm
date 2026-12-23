@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.MappingProperty
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.MappingProperty
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
@@ -56,26 +56,26 @@ internal class MappingCoverageChecks(
     )
 
     fun run() {
-        if (mapping.direction != ContractValues.TO_SOURCE) {
+        if (mapping.direction.towardTarget) {
             check(
                 Direction(
                     input = source,
                     output = target,
                     constants = targetConstants,
-                    label = ContractValues.TO_TARGET,
+                    label = MappingDirection.TO_TARGET.label,
                     produces = ::producedInTarget,
                     fills = { key, _ -> listOf(key) },
                 ),
             )
         }
 
-        if (mapping.direction != ContractValues.TO_TARGET) {
+        if (mapping.direction.towardSource) {
             check(
                 Direction(
                     input = target,
                     output = source,
                     constants = sourceConstants,
-                    label = ContractValues.TO_SOURCE,
+                    label = MappingDirection.TO_SOURCE.label,
                     produces = ::producedInSource,
                     fills = { key, entry -> entry.source?.paths ?: listOf(key) },
                 ),

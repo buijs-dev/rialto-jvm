@@ -66,6 +66,11 @@ class HttpFetchTest {
             exchange.close()
         }
 
+        server.createContext("/failing") { exchange ->
+            exchange.sendResponseHeaders(500, 0)
+            exchange.responseBody.use { out -> repeat(8) { out.write(ByteArray(1024)) } }
+        }
+
         server.start()
     }
 
@@ -111,6 +116,14 @@ class HttpFetchTest {
     @Test
     fun `throws on any other status`() {
         // expect
-        assertThatThrownBy { httpFetch(uri("/missing")) }.hasMessage("HTTP 404")
+        assertThatThrownBy { httpFetch(uri("/missing")) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("HTTP 404")
+    }
+
+    @Test
+    fun `does not read the body of any other status`() {
+        // expect: a body that is read would be larger than the limit
+        assertThatThrownBy { httpFetch(uri("/failing"), FetchLimits(maxBytes = 4096)) }.hasMessage("HTTP 500")
     }
 }

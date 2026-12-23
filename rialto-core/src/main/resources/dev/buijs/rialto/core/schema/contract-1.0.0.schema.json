@@ -2003,6 +2003,7 @@
               ]
             },
             "discriminator": {
+              "description": "The column that tells the variants apart, in the table of the union, for each strategy (K1.2).",
               "type": "string",
               "minLength": 1
             },

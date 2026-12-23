@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.gradle
 
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.diagnostics.Outcome
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.diagnostics.api.Outcome
 import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
@@ -47,6 +47,37 @@ class BuildCacheFunctionalTest {
         assertThat(json).isEqualTo(TaskOutcome.SUCCESS)
         assertThat(again).isEqualTo(TaskOutcome.FROM_CACHE)
         assertThat(project.resolve("build/rialto/bundled.json").readText()).startsWith("{")
+    }
+
+    @Test
+    fun `a bundle comes from the cache with its lock, and under another name it gets a lock of its own`() {
+        // given
+        remote()
+        write("contract.rialto.yaml", REMOTE)
+        write("contract.rialto.lock", lock("contract.rialto.yaml", URL))
+        build("contract.set(file(\"contract.rialto.yaml\"))")
+        run("rialtoBundle")
+        val bundled = project.resolve("build/rialto/bundled.rialto.lock").readText()
+        project.resolve("build").deleteRecursively()
+
+        // when
+        val again = run("rialtoBundle")
+
+        // then
+        assertThat(again).isEqualTo(TaskOutcome.FROM_CACHE)
+        assertThat(bundled).contains("bundled.rialto.yaml", URL)
+        assertThat(project.resolve("build/rialto/bundled.rialto.lock").readText()).isEqualTo(bundled)
+
+        // when
+        build(
+            "contract.set(file(\"contract.rialto.yaml\"))",
+            "tasks.rialtoBundle { output.set(layout.buildDirectory.file(\"rialto/other.yaml\")) }",
+        )
+        val renamed = run("rialtoBundle")
+
+        // then
+        assertThat(renamed).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(project.resolve("build/rialto/other.rialto.lock").readText()).contains("other.yaml", URL)
     }
 
     @Test
@@ -147,6 +178,67 @@ class BuildCacheFunctionalTest {
     }
 
     @Test
+    fun `files with the same name that swap their contents are other inputs`() {
+        // given: the contract refers to a path that only the first document has
+        val sources =
+            listOf("a", "b").joinToString("") {
+                "  $it: {kind: openapi, path: $it/api.json, version: 1.0.0, status: current}\n"
+            }
+
+        val contract = CONTRACT + "sources:\n${sources}operations:\n  ping: {rest: 'a#/paths/~1ping/get'}\n"
+        write("a/api.json", PING)
+        write("b/api.json", API)
+        write("contract.rialto.yaml", contract)
+        write("base.rialto.yaml", contract)
+        write("src/Thing.kt", THING)
+        build("contract.set(file(\"contract.rialto.yaml\"))")
+        assertThat(run("rialtoValidate")).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(run("rialtoValidate")).isEqualTo(TaskOutcome.UP_TO_DATE)
+
+        // when
+        write("a/api.json", API)
+        write("b/api.json", PING)
+
+        // then
+        assertThat(runner("rialtoValidate").buildAndFail().output).contains("error[RIALTO-S002]")
+
+        // given: the same for the base of an export
+        write("a/api.json", PING)
+        write("b/api.json", API)
+        export("contract.rialto.yaml")
+        assertThat(run("rialtoExport")).isEqualTo(TaskOutcome.SUCCESS)
+
+        // when
+        write("a/api.json", API)
+        write("b/api.json", PING)
+
+        // then
+        assertThat(runner("rialtoExport").buildAndFail().output).contains("error[RIALTO-S002]")
+    }
+
+    @Test
+    fun `a result comes from the cache in another directory`() {
+        // given
+        write("contract.rialto.yaml", CONTRACT)
+        build("contract.set(file(\"contract.rialto.yaml\"))")
+        run("rialtoValidate")
+        val elsewhere = project.resolve("elsewhere").apply { mkdirs() }
+        listOf("contract.rialto.yaml", "build.gradle.kts").forEach {
+            project.resolve(it).copyTo(elsewhere.resolve(it))
+        }
+
+        elsewhere.resolve("settings.gradle.kts").writeText(
+            "rootProject.name = \"other\"\nbuildCache { local { directory = file(\"../build-cache\") } }\n",
+        )
+
+        // when
+        val result = runner("rialtoValidate").withProjectDir(elsewhere).build()
+
+        // then
+        assertThat(result.task(":rialtoValidate")?.outcome).isEqualTo(TaskOutcome.FROM_CACHE)
+    }
+
+    @Test
     fun `an export that changed nothing comes from the cache and is valid`() {
         // given
         write("src/Thing.kt", THING)
@@ -172,15 +264,15 @@ class BuildCacheFunctionalTest {
     private fun run(
         task: String,
         vararg arguments: String,
-    ): TaskOutcome? =
+    ): TaskOutcome? = runner(task, *arguments).build().task(":$task")?.outcome
+
+    /** Returns a runner of a build with [arguments], see [run]. */
+    private fun runner(vararg arguments: String): GradleRunner =
         GradleRunner
             .create()
             .withProjectDir(project)
             .withPluginClasspath()
-            .withArguments(task, "--build-cache", "-Drialto.cache=${project.resolve("sources")}", *arguments)
-            .build()
-            .task(":$task")
-            ?.outcome
+            .withArguments("--build-cache", "-Drialto.cache=${project.resolve("sources")}", *arguments)
 
     private fun write(
         name: String,
@@ -218,6 +310,8 @@ class BuildCacheFunctionalTest {
     private companion object {
         const val URL = "https://x.example/api.json"
         const val API = """{"openapi": "3.1.0"}"""
+        const val PING =
+            """{"openapi": "3.1.0", "paths": {"/ping": {"get": {"responses": {"200": {"description": "ok"}}}}}}"""
         const val CONTRACT = "rialto: '1.0.0'\ninfo: {name: x, version: 1.0.0}\n"
         const val REMOTE =
             CONTRACT + "sources:\n  api: {kind: openapi, path: '$URL', version: 1.0.0, status: current}\n"

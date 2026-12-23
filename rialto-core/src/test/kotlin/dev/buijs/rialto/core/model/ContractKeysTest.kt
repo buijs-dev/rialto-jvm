@@ -45,18 +45,6 @@ class ContractKeysTest {
     /** Keywords of JSON Schema whose value is a mapping of names to schemas, not a schema itself. */
     private val named = setOf("properties", $$"$defs", "patternProperties")
 
-    /** Returns every key that [schema] declares under a `properties`, at any depth. */
-    private fun declared(schema: JsonNode): Set<String> =
-        schema
-            .properties()
-            .flatMap { (keyword, value) ->
-                when {
-                    keyword == "properties" -> value.propertyNames().toSet() + value.flatMap(::declared)
-                    keyword in named || value.isArray -> value.flatMap(::declared)
-                    else -> declared(value)
-                }
-            }.toSet()
-
     @Test
     fun `every key is a key the JSON Schema of the specification declares`() {
         // expect
@@ -69,4 +57,16 @@ class ContractKeysTest {
         // expect
         assertThat(keys.values).doesNotHaveDuplicates()
     }
+
+    /** Returns every key that [schema] declares under a `properties`, at any depth. */
+    private fun declared(schema: JsonNode): Set<String> =
+        schema
+            .properties()
+            .flatMap { (keyword, value) ->
+                when {
+                    keyword == "properties" -> value.propertyNames().toSet() + value.flatMap(::declared)
+                    keyword in named || value.isArray -> value.flatMap(::declared)
+                    else -> declared(value)
+                }
+            }.toSet()
 }

@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.sources
 
-import dev.buijs.rialto.core.api.document.LocatedDocument
-import dev.buijs.rialto.core.api.sources.Schema
-import dev.buijs.rialto.core.api.sources.SchemaDialect
+import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.sources.api.SchemaDialect
 import tools.jackson.databind.JsonNode
 
 /**

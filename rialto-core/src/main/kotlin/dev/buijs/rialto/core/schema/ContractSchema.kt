@@ -18,11 +18,11 @@ import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SchemaRegistryConfig
 import com.networknt.schema.SpecificationVersion
 import com.networknt.schema.path.PathType
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.diagnostics.Severity
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Severity
 import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.utilities.pointerOrder
@@ -88,6 +88,22 @@ internal object ContractSchema {
     }
 
     /**
+     * The schema of only the `sources` of a contract. Other sections are not checked, and `sources` may be missing.
+     */
+    private val sources: Schema by lazy {
+        val properties = ContractMapper.json.createObjectNode()
+        properties.set(ContractKeys.SOURCES, tree.path("properties").get(ContractKeys.SOURCES))
+        val sources =
+            ContractMapper.json.createObjectNode().apply {
+                put($$"$schema", tree.path($$"$schema").asString())
+                set($$"$defs", tree.get($$"$defs"))
+                set("properties", properties)
+            }
+
+        registry.getSchema(sources)
+    }
+
+    /**
      * The schema of a fragment (K5.2).
      *
      * It has the definitions of the contract schema, with `$defs/fragment` as its root.
@@ -111,10 +127,28 @@ internal object ContractSchema {
      *
      * A validation starts with these checks. The bundled form must also pass them before it is written (K5.6).
      */
-    fun checkContract(document: LocatedDocument): List<Diagnostic> {
+    fun checkContract(document: LocatedDocument): List<Diagnostic> =
+        checkVersion(document).ifEmpty { check(contract, document.root, document) }
+
+    /**
+     * Checks the format version of [document] and then its `sources`, and no other section.
+     *
+     * A run that only reads the sources needs no more than this. The rest of the contract may still have errors.
+     */
+    fun checkSources(document: LocatedDocument): List<Diagnostic> =
+        checkVersion(document).ifEmpty { check(sources, document.root, document) }
+
+    /**
+     * Checks the format version of [document], and returns a `RIALTO-K003` when this tool does not read it (K1.1).
+     *
+     * This check goes before any other, because the schema only describes [VERSION].
+     */
+    fun checkVersion(document: LocatedDocument): List<Diagnostic> {
         val version = document.root.path(ContractKeys.RIALTO).asString("")
-        if (version != VERSION) {
-            return listOf(
+        return if (version == VERSION) {
+            emptyList()
+        } else {
+            listOf(
                 Diagnostic(
                     severity = Severity.ERROR,
                     code = Code.UNSUPPORTED_VERSION,
@@ -124,8 +158,6 @@ internal object ContractSchema {
                 ),
             )
         }
-
-        return check(contract, document.root, document)
     }
 
     /**
@@ -207,7 +239,7 @@ internal object ContractSchema {
         val findings =
             try {
                 ofItsKind(schema.validate(node), node)
-                    .map { it.instanceLocation.toString() to it.message }
+                    .map { it.instanceLocation.toString() to messageOf(it) }
                     .distinct()
                     .sortedWith(compareBy(pointerOrder) { it.first })
             } catch (e: JsonNodeException) {
@@ -225,6 +257,21 @@ internal object ContractSchema {
             )
         }
     }
+
+    /**
+     * Returns the message of [finding].
+     *
+     * The validator only says that a `pattern` is no regular expression. When [Ecma262] knows the reason, the message
+     * gives that instead.
+     */
+    private fun messageOf(finding: SchemaError): String {
+        val regex = finding.schemaNode.asString("") == REGEX
+        val refusal = if (regex) Ecma262.refusal(finding.instanceNode.asString("")) else null
+        return refusal ?: finding.message
+    }
+
+    /** The `format` of a regular expression in the schema of the contract. */
+    private const val REGEX = "regex"
 
     /**
      * Returns the pointer of [wanted] within [root].

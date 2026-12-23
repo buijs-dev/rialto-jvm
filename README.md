@@ -91,11 +91,11 @@ The command line; `rialto` without arguments prints the usage:
 | `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...` | Runs a tool against the test contracts of the specification ([Conformance](#conformance)) |
 
 `rialto --help` prints the usage and `rialto --version` the version. An option a command does not know, one given
-twice, or one without its value is wrong usage; after `--` every argument is a contract, also one that starts with
+twice, or one without its value is wrong usage, and the first line names it; after `--` every argument is a contract, also one that starts with
 `-`. A finding names its file relative to the directory of the root, such as `x/types.yaml:3:7`.
 
 Exit codes: `0` on success, `1` when a contract has errors or a file cannot be written, `64` on wrong usage, `70`
-when rialto itself fails, and `130` when `rialto conformance` is interrupted.
+when rialto itself fails, and `130` when it is interrupted.
 
 The Gradle plugin `dev.buijs.rialto` ([Gradle plugin](#gradle-plugin)):
 
@@ -132,7 +132,8 @@ line has no `export` command.
 3. the sources the contract refers to;
 4. every reference: to types, shapes, operations, events and views, and into the sources (`api#/paths/…`,
    `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`);
-5. the rules of the domain and mapping profiles, when steps 1–4 found no error.
+5. the rules of the domain and mapping profiles, when every reference and type expression is right. A source that
+   cannot be loaded skips only the rules that read the sources, which are those of the mapping profile.
 
 Each later profile adds its own rules to this list (see [Roadmap](#roadmap)).
 
@@ -175,6 +176,12 @@ document and rewrites local source paths so that they still resolve from the new
 first, as `rialto validate` does, and writes nothing when there are errors. `--offline` reads remote sources from the
 cache only; `--no-validate` checks the structure only (the JSON Schema), and reads no sources.
 
+Write a bundle where no `include` matches it. With `include: ["**/*.rialto.yaml"]` a bundle in `build/` below the root is a
+fragment in the next run, which is `RIALTO-K008`. A pattern that names a directory, such as `parts/**`, prevents this.
+
+A bundle with remote sources gets a lock of its own with the same pins, such as `bundled.rialto.lock`. Publish the two
+together, so that a reader gets the same documents.
+
 ### Sources
 
 | Kind | Referenced as | Example |
@@ -185,7 +192,9 @@ cache only; `--no-validate` checks the structure only (the JSON Schema), and rea
 
 A SQL source can be a single schema file or a glob over migrations (`db/migration/*.sql`). The migrations are applied
 in version order (`V1__`, `V2__`, `V1.10__`). The schema is read from the DDL itself, so no database is needed. Only the SQL of
-PostgreSQL is read so far; `dialect` does not change that.
+PostgreSQL is read so far; `dialect` does not change that. Commands of psql, such as `\set`, are skipped. A
+reference names a table without its SQL schema, so a table that is in two of them cannot be named. The
+columns that a table takes from another one are not read: `INHERITS (…)` and `PARTITION OF`.
 
 A `jsonschema` source is draft-07, 2019-09 or 2020-12, as its `$schema` names it, and 2020-12 without one; another
 dialect is `RIALTO-S008`.
@@ -193,8 +202,9 @@ dialect is `RIALTO-S008`.
 ### Remote sources
 
 A source path may be an `https` URL. The first run fetches it and pins its SHA-256 in the lock of the contract:
-`shipments.rialto.lock` next to `shipments.rialto.yaml`. **Commit that file.** Later runs read the pinned copy from the cache (`~/.cache/rialto`, or `RIALTO_CACHE`).
-When the upstream document changes, the build fails until someone accepts the new version on purpose:
+`shipments.rialto.lock` next to `shipments.rialto.yaml`. **Commit that file.** Later runs read the pinned copy from the cache (`~/.cache/rialto`, or `RIALTO_CACHE`), so a
+change upstream does not break them. A run without that copy, such as one on a new machine, fetches the document again. When it
+has changed since, the build fails until someone accepts the new version on purpose:
 
 ```shell
 rialto validate shipments.rialto.yaml
@@ -249,7 +259,7 @@ commit.
 | Setting | Meaning |
 |---|---|
 | `contract` | The contract, or the root of a contract over several files; by default `exportOutput` when there are export sources |
-| `exportSources` | Annotated Kotlin or Java sources to export the contract from |
+| `exportSources` | Annotated Kotlin or Java sources to export the contract from; not together with a `contract` of your own |
 | `exportBase` | Optional: the contract the export is merged into, with what the annotations do not describe (`info`, `sources`, `mappings`, …) |
 | `exportOutput` | Where the exported contract is written; by default `build/rialto/contract.rialto.yaml` |
 
@@ -379,15 +389,16 @@ type and shape, and the constant of each enum member, for generators that write 
 
 | Module | Role |
 |---|---|
-| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. What other modules use is under `dev.buijs.rialto.core.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`, and the subpackages `model`, `sources`, `diagnostics`, `document`, `capabilities`, `lock`, `index`); the rest is internal: `document`, `schema`, `sources`, `validation`, `capabilities`, `profiles.*` (the checks and requirements per profile) and `utilities`. |
+| `rialto-core` | Everything that matters: the contract model, reading, bundling, sources, the checks and the diagnostics. Each feature has its own package under `dev.buijs.rialto.core`, and what other modules use is in the `api` package of the feature: `contract.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`), `model.api`, `sources.api`, `diagnostics.api`, `document.api`, `capabilities.api`, `lock.api` and `index.api`. The rest is internal, such as `schema`, `validation`, `profiles.*` (the checks and requirements per profile) and `utilities`. |
 | `rialto-io` | File helpers that several modules share and that know nothing of Rialto: atomic writes, following links, paths relative to a directory, OS messages. Package `dev.buijs.rialto.io.api`. |
 | `rialto-export` | The contract from annotated code (code-first), on top of `rialto-core`. `ContractExporter` is in `dev.buijs.rialto.export.api`; the rest is internal: `dev.buijs.rialto.export` (the export) and `dev.buijs.rialto.export.jvmsource` (strict lexers and parsers of Kotlin and Java declarations). |
 | `rialto-annotations` | The annotations of the export, with source retention: no runtime dependency for the annotated code. |
 | `rialto-cli` | The `rialto` command; a thin layer that parses arguments and prints results, and the conformance runner behind `rialto conformance`. |
-| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. The plugin, its extension and its tasks are in `dev.buijs.rialto.gradle.api`. |
+| `rialto-gradle-plugin` | Plugin `dev.buijs.rialto`; the rialto-cli commands as Gradle tasks, with their inputs tracked, and the export from annotated code. The plugin, its extension and its tasks are in `dev.buijs.rialto.gradle`, without an `api` package. |
 
 The CLI and the plugin hold no rules of their own, so they always give the same verdict. All validation flows through
-one pipeline in `ContractValidator.validate`. Each step starts only when the steps before it found no error:
+one pipeline in `ContractValidator.validate`. Each step starts only when the steps before it found no error. A source that
+cannot be loaded is the exception: every check that does not read the sources still runs, so one run shows more mistakes:
 
 ```text
 file ──► ContractFiles.read ──► version ──► ContractSchema ──► model (Contract)
@@ -403,7 +414,7 @@ file ──► ContractFiles.read ──► version ──► ContractSchema ─
 | `ContractFiles` | Reads a root with its fragments as one document; bundling; build inputs |
 | `ContractSchema` | The JSON Schema of the format (equal byte for byte to the specification's) |
 | `LocatedDocument` | A YAML/JSON tree that remembers file, line and column per JSON Pointer |
-| `Contract` (`api.model`) | The typed model, one to one with the document, in one file per section, each type named after its section (`Operation*`, `Storage*`, `View*`, …) |
+| `Contract` (`model.api`) | The typed model, one to one with the document, in one file per section, each type named after its section (`Operation*`, `Storage*`, `View*`, …) |
 | `Sources`, `SqlSchema` | Loading sources and resolving `<source>#<location>` references |
 | `RemoteSources`, `RialtoLock`, `RialtoCache` | Fetching, pinning and caching remote sources |
 | `ContractChecks`, `FormatChecks` | Rule sets over the model; each profile adds one |
@@ -420,10 +431,10 @@ keeps it so in every module:
 - **Explicit API mode:** every declaration states its visibility; what is not public is `internal` or `private`.
 - **ABI dump:** `<module>/api/<module>.api` lists the public API and is checked by `check`. A change that is meant is
   written with `./gradlew updateKotlinAbi`, and shows in the diff of the pull request.
-- **Packages:** every public class of the dump is in an `api` package (`dev.buijs.rialto.core.api…`,
-  `dev.buijs.rialto.export.api`, `dev.buijs.rialto.gradle.api`, `dev.buijs.rialto.io.api`), checked by
-  `checkApiPackages`. The exceptions are `main` of the CLI and the annotations, whose package is in the code of their
-  users.
+- **Packages:** every public class of the dump is in an `api` package (`dev.buijs.rialto.core.<feature>.api`,
+  `dev.buijs.rialto.export.api`, `dev.buijs.rialto.io.api`), checked by `checkApiPackages`. The exceptions are `main`
+  of the CLI, the Gradle plugin (`dev.buijs.rialto.gradle`), and the annotations, whose package is in the code of
+  their users.
 
 Code that another module of this repository needs, and that is no part of the purpose of its own module, goes into a
 module of its own (such as `rialto-io`) rather than being made public.
@@ -448,7 +459,7 @@ rialto="$PWD/rialto-cli/build/install/rialto/bin/rialto"
 "$rialto" conformance --spec ../rialto-spec --jobs 8 -- "$rialto" validate {contract}
 ```
 
-- **Tests:** JUnit 6 and AssertJ; MockK only where a JDK call has to fail.
+- **Tests:** JUnit 6 and AssertJ; MockK only where something has to fail that no input can make fail, such as a JDK call.
 - **Coverage:** `check` requires 100% of lines and branches in every module (Kover). The only exclusion is `main` of
   the CLI, which just exits with the code of `run`.
 - **Build:** the `dev.buijs.conventions.settings` and `dev.buijs.kotlin-style` plugins, resolved from Maven Local or
@@ -463,7 +474,7 @@ rialto="$PWD/rialto-cli/build/install/rialto/bin/rialto"
   `ContractValidator.checks`. They read the model through `CheckContext` and report through it. They never throw and
   never read files.
 - **Keep the public API small.** Only what another module or a consumer such as fabrio uses is public, and it lives
-  under the `api` package of its module; everything else is `internal` or `private` (see [Public API](#public-api)). Code that a second module of
+  under the `api` package of its feature; everything else is `internal` or `private` (see [Public API](#public-api)). Code that a second module of
   this repository needs, and that is no part of the purpose of its module, goes into a module of its own (such as
   `rialto-io`) rather than being made public. Names group by feature: `Operation`, `OperationRest`,
   `OperationListPagination`. See `plans/code-conventies.md` in the rialto workspace.

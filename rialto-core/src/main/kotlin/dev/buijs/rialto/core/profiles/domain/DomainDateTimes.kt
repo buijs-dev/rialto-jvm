@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar
 import java.math.BigInteger
 import java.time.DateTimeException
 import java.time.LocalDate

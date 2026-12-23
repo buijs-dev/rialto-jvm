@@ -275,7 +275,7 @@ class RialtoPluginFunctionalTest {
         project.resolve("build.gradle.kts").appendText(
             """
 
-            tasks.register<dev.buijs.rialto.gradle.api.task.ValidateTask>("validateOther") {
+            tasks.register<dev.buijs.rialto.gradle.ValidateTask>("validateOther") {
                 contract.set(file("contracts/valid/fragments/contract.rialto.yaml"))
                 marker.set(layout.buildDirectory.dir("other"))
             }

@@ -34,7 +34,7 @@ internal class SqlDialect(
 ) {
     companion object {
         /** A character of a name without quotes. Directly after such a character, `E'` and `$` do not open a span. */
-        private const val IN_NAME = """[A-Za-z0-9_$\u0080-￿]"""
+        private const val IN_NAME = """[A-Za-z0-9_$\u0080-\uFFFF]"""
 
         private val NESTED = Regex("""/\*|\*/""")
 
@@ -42,7 +42,7 @@ internal class SqlDialect(
             SqlDialect(
                 nameQuote = "\"",
                 name = Regex("""(?:[A-Za-z_]|[^\x00-\x7F])$IN_NAME*|"(?:[^"]|"")+""""),
-                opening = "-/'\"eE$",
+                opening = "-/'\"eE$\\",
                 spans =
                     listOf(
                         SqlSpan("comment", Regex("--"), comment = true) { sql, opened ->
@@ -50,6 +50,10 @@ internal class SqlDialect(
                         },
                         SqlSpan("comment", Regex("""/\*"""), comment = true) { sql, opened ->
                             nestedEnd(sql, opened.range.first)
+                        },
+                        // SQL has no backslash outside a text: it starts a command of psql, which runs to the line end.
+                        SqlSpan("command", Regex("""\\"""), comment = true) { sql, opened ->
+                            sql.indexOf('\n', opened.range.first).takeIf { it >= 0 } ?: sql.length
                         },
                         SqlSpan("text", Regex("""(?<!$IN_NAME)[eE]'""")) { sql, opened ->
                             quotedEnd(sql, from = opened.range.last + 1, quote = '\'', escape = '\\')
@@ -62,7 +66,7 @@ internal class SqlDialect(
                         },
                         SqlSpan(
                             what = "body",
-                            opens = Regex("""(?<!$IN_NAME)\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$"""),
+                            opens = Regex("""(?<!$IN_NAME)\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$"""),
                         ) { sql, opened ->
                             val closing = sql.indexOf(opened.value, opened.range.last + 1)
                             if (closing < 0) null else closing + opened.value.length

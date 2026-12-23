@@ -25,7 +25,6 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
-import kotlin.io.path.readLines
 import kotlin.io.path.readText
 
 /**
@@ -261,22 +260,16 @@ internal object Conformance {
                     return Execution.Unfinished("cannot start the command: ${e.message}")
                 }
 
-            val ended =
-                try {
-                    process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)
-                } catch (e: InterruptedException) {
-                    processes.stop(process)
-                    throw e
-                } finally {
-                    processes.ended(process)
+            return try {
+                if (process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                    Execution.Finished(process.exitValue(), output.readText())
+                } else {
+                    Execution.Unfinished("timed out after ${timeout.toSeconds()} s")
                 }
-
-            if (!ended) {
-                processes.stop(process)
-                return Execution.Unfinished("timed out after ${timeout.toSeconds()} s")
+            } finally {
+                // Also on a timeout and an interrupt, so the command no longer writes to the output that is deleted.
+                processes.end(process)
             }
-
-            return Execution.Finished(process.exitValue(), output.readText())
         } finally {
             Files.deleteIfExists(output)
         }
@@ -340,7 +333,9 @@ internal object Conformance {
     /** Returns the codes that the `# expect:` lines name, among the leading comment lines of [file]. */
     private fun expectedCodes(file: Path): List<String> =
         file
-            .readLines()
+            // A test contract may hold bytes that are not UTF-8, which `readLines` refuses.
+            .readText()
+            .lines()
             .takeWhile { it.startsWith("#") }
             .mapNotNull { EXPECT.find(it)?.groupValues?.get(1) }
 }

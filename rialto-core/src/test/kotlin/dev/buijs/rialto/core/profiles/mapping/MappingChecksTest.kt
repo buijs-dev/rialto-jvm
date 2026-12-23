@@ -253,6 +253,113 @@ class MappingChecksTest {
         )
 
     @TestFactory
+    fun `the members of an entry relate the content of a collection (M3_5)`(): List<DynamicTest> =
+        cases(
+            """
+            - {source: TextLists, target: Lists, direction: toTarget}
+            - {source: TextLists, target: api#/components/schemas/Lists, direction: toTarget}
+            - {source: api#/components/schemas/Lists, target: api#/components/schemas/Lists, direction: toTarget}
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/1",
+                    "RIALTO-P050 /mappings/1",
+                    "RIALTO-P050 /mappings/2",
+                    "RIALTO-P050 /mappings/2",
+                ),
+            """
+            - source: TextLists
+              target: Lists
+              direction: toTarget
+              properties:
+                items: {members: {a: a}, fallback: b}
+                unique: {members: {a: a, z: z}, fallback: b}
+                keyed: {converter: {toTarget: parseLevels}}
+            """ to listOf("RIALTO-P050 /mappings/0/properties/unique/members/z"),
+        )
+
+    @TestFactory
+    fun `members, fallback and unknown do nothing without an enum, so they are an error there (M3_5)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: api#/components/schemas/Nulls
+              target: NullsSource
+              direction: toTarget
+              properties:
+                id: {members: {a: b}}
+                text: {fallback: a}
+                x: {source: loose, unknown: keep}
+              ignore: [outer, inside]
+            - source: api#/components/schemas/Nulls
+              target: Thing
+              direction: toTarget
+              properties:
+                id: {source: inside.nope, members: {a: b}}
+                parent.nope: {source: text, members: {a: b}}
+              ignore: [outer]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0/properties/id/members",
+                    "RIALTO-P050 /mappings/0/properties/text/fallback",
+                    "RIALTO-P050 /mappings/0/properties/x/unknown",
+                    // A path that leads nowhere has no known values, and one of the contract is reported by its name.
+                    "RIALTO-P025 /mappings/1/properties/parent.nope",
+                ),
+            // A property that does not exist is reported once, and an enum onto another type is so by its type.
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: num, members: {a: a}}
+                open: {source: nope, members: {a: a}}
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/properties/open/source",
+                    "RIALTO-P052 /mappings/0/properties/state",
+                ),
+        )
+
+    @TestFactory
+    fun `a value object that wraps a string is an open string for an enum (M3_5, M3_13)`(): List<DynamicTest> =
+        cases(
+            """
+            - {source: Coded, target: Levels, direction: toTarget, ignore: [open]}
+            """ to listOf("RIALTO-P050 /mappings/0"),
+            """
+            - source: Coded
+              target: Levels
+              direction: toTarget
+              properties: {state: {members: {a: a}, fallback: b}}
+              ignore: [open]
+            """ to emptyList(),
+        )
+
+    @TestFactory
+    fun `a stored version is no enum mapping (M3_5)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: Thing
+              target: api#/components/schemas/Levels
+              direction: toTarget
+              properties: {state: {version: stored}}
+            """ to emptyList(),
+        )
+
+    @TestFactory
+    fun `a path through a list whose elements can be null can end in null (M3_12)`(): List<DynamicTest> =
+        cases(
+            """
+            - source: Stops
+              target: NullsTarget
+              direction: toTarget
+              properties: {id: {source: plain.name}, text: {source: holes.name}}
+            """ to listOf("RIALTO-P051 /mappings/0/properties/text"),
+        )
+
+    @TestFactory
     fun `union variants correspond only as declared (M3_10)`(): List<DynamicTest> = cases(*UNION_VARIANTS)
 
     @TestFactory
@@ -324,6 +431,94 @@ class MappingChecksTest {
               properties:
                 child: {source: {identity: id, command: nope}}
             """ to listOf("RIALTO-P025 /mappings/0/properties/child/source/command"),
+        )
+
+    @TestFactory
+    fun `a property is mapped or ignored, never both (M2_8)`(): List<DynamicTest> =
+        cases(
+            // Both sides have state, or only the source has loose: the entry maps the one that is ignored.
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {members: {a: a, b: b, c: c}}
+              ignore: [open, state]
+            - source: api#/components/schemas/Nulls
+              target: NullsTarget
+              direction: toTarget
+              properties:
+                text: {source: loose}
+              ignore: [loose]
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/ignore/1",
+                    "RIALTO-P025 /mappings/1/ignore/0",
+                ),
+            // The entry maps the state of the target only, so the state of the source may be left out. The entry is still
+            // checked as any other.
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: open, members: {a: a}, fallback: b}
+              ignore: [state]
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: num}
+              ignore: [state]
+            """ to
+                listOf(
+                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/1",
+                    "RIALTO-P052 /mappings/1/properties/state",
+                ),
+            // Authored code, a flag and a stored version give no value of the property itself.
+            """
+            - source: api#/components/schemas/Levels
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {custom: true}
+              ignore: [open, state]
+            - source: PatchName
+              target: api#/components/schemas/Flags
+              direction: toTarget
+              properties:
+                flag: {presence: first}
+              ignore: [flag]
+            - source: api#/components/schemas/Thing
+              target: Thing
+              direction: toTarget
+              properties:
+                count: {version: stored}
+              ignore: [count]
+            """ to emptyList(),
+        )
+
+    @TestFactory
+    fun `a property of which an entry maps a part is not ignored as well (M2_8)`(): List<DynamicTest> =
+        cases(
+            // The entry fills a part of parent, or reads a part of name.
+            """
+            - source: api#/components/schemas/Thing
+              target: Thing
+              direction: toTarget
+              properties: {parent.first: {source: id}}
+              ignore: [parent]
+            - source: Holder
+              target: api#/components/schemas/Base
+              direction: toTarget
+              properties: {first: {source: name.first}}
+              ignore: [name]
+            """ to
+                listOf(
+                    "RIALTO-P025 /mappings/0/ignore/0",
+                    "RIALTO-P025 /mappings/1/ignore/0",
+                ),
         )
 
     @TestFactory
@@ -559,7 +754,22 @@ types:
       nullish: {type: Level, nullable: true}
       untyped: {type: Level, nullable: true}
       mixed: {type: Level, nullable: true}
+  Stop: {kind: value, properties: {name: {type: string}}}
+  Stops: {kind: value, properties: {plain: {type: list<Stop>}, holes: {type: list<Stop?>}}}
+  Coded: {kind: value, properties: {state: {type: Code}}}
   Texts: {kind: value, properties: {state: {type: string, nullable: true}}}
+  Lists:
+    kind: value
+    properties:
+      items: {type: list<Level>, nullable: true}
+      unique: {type: set<Level>, nullable: true}
+      keyed: {type: "map<string, Level>", nullable: true}
+  TextLists:
+    kind: value
+    properties:
+      items: {type: list<string>, nullable: true}
+      unique: {type: set<string>, nullable: true}
+      keyed: {type: "map<string, string>", nullable: true}
   Nest: {kind: value, properties: {inner: {type: Levels, nullable: true}}}
   FlagView: {kind: value, properties: {set: {type: boolean, nullable: true}}}
   NullsTarget: {kind: value, properties: {id: {type: string}, text: {type: string}}}
@@ -670,6 +880,14 @@ storage:
           "three": {"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}]},
           "one": {"anyOf": [{"$ref": "#/components/schemas/StateEnum"}]},
           "num": {"type": "integer"}
+        }
+      },
+      "Lists": {
+        "type": "object",
+        "properties": {
+          "items": {"type": ["array", "null"], "items": {"$ref": "#/components/schemas/StateEnum"}},
+          "unique": {"type": ["array", "null"]},
+          "keyed": {"type": ["object", "null"], "additionalProperties": {"$ref": "#/components/schemas/StateEnum"}}
         }
       },
       "Enums": {
@@ -821,8 +1039,13 @@ storage:
                     state: {members: {a: a, b: b, c: c}}
                     open: {fallback: a}
                 """ to
-                    // An integer is no enum, and corresponds to none (M3.13).
-                    listOf("RIALTO-P052 /mappings/3/properties/state"),
+                    listOf(
+                        // Ignoring a property that is mapped is an error, and the entry is still checked.
+                        "RIALTO-P025 /mappings/0/ignore/0",
+                        "RIALTO-P050 /mappings/0/properties/state",
+                        // An integer is no enum, and corresponds to none (M3.13).
+                        "RIALTO-P052 /mappings/3/properties/state",
+                    ),
                 // From 2019-09 on, the keywords next to a $ref count: the state of Narrowed is only a.
                 """
                 - source: api#/components/schemas/Narrowed

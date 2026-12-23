@@ -13,15 +13,15 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.PropertyDefault
-import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
-import dev.buijs.rialto.core.api.model.PropertyRelation
-import dev.buijs.rialto.core.api.model.ShapeProperty
-import dev.buijs.rialto.core.api.model.ShapeRole
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefault
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.PropertyRelation
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.ShapeRole
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.export.annotations.AnnotationArguments
 import dev.buijs.rialto.export.annotations.AnnotationNames
 import dev.buijs.rialto.export.annotations.RialtoAnnotation

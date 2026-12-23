@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.export.names
 
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat
@@ -79,6 +79,67 @@ class JavaNamesTest : ExportTestBase() {
                 .diagnostics
                 .map { "${it.id} ${it.message}" },
         ).containsExactly("RIALTO-E001 Lost.missing: the type 'Sub.Missing' has no contract type")
+    }
+
+    @Test
+    fun `in Java a nested class that is private is not inherited, as javac passes over it`() {
+        // when
+        val types =
+            javaTypes(
+                """
+                enum Size { PACKAGE }
+
+                class Base {
+                    private enum Size { HIDDEN }
+                }
+
+                class Hides extends Base {
+                    @ValueObject
+                    record Box(Size size) {}
+                }
+                """,
+            )
+
+        // then
+        assertThat(types["Size"]).isEqualTo(TypeDecl.Enum(members = listOf("PACKAGE")))
+    }
+
+    @Test
+    fun `in Java a qualified name passes over a private class of a superclass, as javac does`() {
+        // when
+        val types =
+            javaTypes(
+                """
+                class Base {
+                    private enum Size { HIDDEN }
+                }
+
+                interface Sized {
+                    enum Size { INHERITED }
+                }
+
+                class Sub extends Base implements Sized {}
+
+                @ValueObject
+                record Box(Sub.Size size) {}
+                """,
+            )
+
+        // then
+        assertThat(types["Size"]).isEqualTo(TypeDecl.Enum(members = listOf("INHERITED")))
+    }
+
+    @Test
+    fun `Java sees a private class of Kotlin in its own package, as its class file is package private`() {
+        // when
+        val outcome =
+            buildJava(
+                java = "@ValueObject\nrecord Box(Size size) {}",
+                kotlin = "private enum class Size { SMALL }",
+            )
+
+        // then
+        assertThat(outcome.valueOrFail().types["Size"]).isEqualTo(TypeDecl.Enum(members = listOf("SMALL")))
     }
 
     @Test

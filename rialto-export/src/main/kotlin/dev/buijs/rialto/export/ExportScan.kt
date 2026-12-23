@@ -13,12 +13,12 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.annotations.AnnotationArguments
 import dev.buijs.rialto.export.annotations.AnnotationNames
 import dev.buijs.rialto.export.annotations.AnnotationPlace
@@ -152,7 +152,7 @@ internal class ExportScan(
         val declared = owners?.get(segments.getOrNull(1)) ?: return null
         val property = segments.getOrNull(PROPERTY_AT).takeIf { segments.getOrNull(PROPERTY_AT - 1) == "properties" }
         val owned = properties.of(declared).firstOrNull { it.parameter.name == property }
-        return owned?.let { it.owner.location(property) } ?: declared.location
+        return owned?.owner?.location(property) ?: declared.location
     }
 
     fun run() {
@@ -322,7 +322,9 @@ internal class ExportScan(
         if (owner !== declared && conflicting.add(declared)) {
             diagnostics.error(
                 code = Code.EXPORT_CONFLICT,
-                message = "'${declared.name}' is exported as $what by two classes, here and at ${owner.location}",
+                message =
+                    "'${declared.name}' is exported as $what by two classes, ${declared.located.qualified} here and " +
+                        "${owner.located.qualified} at ${owner.location}",
                 location = declared.location,
                 hint = "The contract names $what by its simple name: rename one of them",
             )
@@ -667,7 +669,8 @@ internal class ExportScan(
      * Exports a variant of [union] as a value, unless it has `@Entity` or `@ValueObject`.
      *
      * The variant must be a class with a primary constructor, a record or an `object`. An `object` or a record without
-     * components is a variant without properties. A variant that is abstract, sealed or an enum class is reported.
+     * components is a variant without properties. A variant that is abstract, sealed, an enum class or a value class is
+     * reported.
      *
      * A variant whose annotations do not fit its place is skipped, because it has already been reported.
      */
@@ -696,6 +699,17 @@ internal class ExportScan(
                 declared = variant,
                 message =
                     "${variant.name}, a variant of ${union.name}, is an enum class: a variant is an entity or a value",
+            )
+            return
+        }
+
+        if (isValueClass(variant)) {
+            diagnostics.invalid(
+                declared = variant,
+                message =
+                    "${variant.name}, a variant of ${union.name}, is a value class: a variant is an object, and a " +
+                        "value class is written as the value it wraps",
+                hint = "Declare a data class to hold the value as a property",
             )
             return
         }

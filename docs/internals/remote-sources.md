@@ -3,8 +3,8 @@
 How rialto-jvm implements remote sources and the lock of a contract. What a tool must do, and why, is in the guide
 [Remote sources and the lock](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/remote-sources.md) and
 in [K4](https://github.com/buijs-dev/rialto-spec/blob/develop/spec/contract.md#k4-remote-sources); this document is
-about the code. The classes are in `rialto-core`: what other modules use in package `dev.buijs.rialto.core.api.sources`
-(`RemoteSources`, `RemoteAccess`, `RemoteMode`, `RemoteChange`) and `dev.buijs.rialto.core.api.lock` (`RialtoLock`), the
+about the code. The classes are in `rialto-core`: what other modules use in package `dev.buijs.rialto.core.sources.api`
+(`RemoteSources`, `RemoteAccess`, `RemoteMode`, `RemoteChange`) and `dev.buijs.rialto.core.lock.api` (`RialtoLock`), the
 rest in `dev.buijs.rialto.core.sources.remote`; `FileLocks` and `httpFetch` know nothing of Rialto and are in
 `dev.buijs.rialto.core.utilities`.
 
@@ -12,7 +12,7 @@ rest in `dev.buijs.rialto.core.sources.remote`; `FileLocks` and `httpFetch` know
 
 | Class | Role |
 |---|---|
-| `RemoteSources` (`RemoteSources.kt`) | The entry point: `update` (the command) and `isRemote` |
+| `RemoteSources` (`RemoteSources.kt`) | The entry point: `update` (the command), `pin` (for a contract that is not validated, such as the base of an export), `isPinned` and `isRemote` |
 | `RemoteAccess` (`RemoteSources.kt`) | How a run reaches remote sources: `fetch` and `lockTimeout`, passed to `validate`, `update` and the CLI's `run`; tests pass their own instead of the network |
 | `RemoteMode` (`RemoteSources.kt`) | `LOCKED` (a normal run), `OFFLINE`, `UPDATE`; each mode is a policy (see below) |
 | `RemoteSession` (`RemoteSession.kt`) | One run: resolves each remote source, then pins the result in the lock and reports what failed |
@@ -59,7 +59,7 @@ ContractValidator.validate / RemoteSources.update
        └─ finish(failed)                    once, at the end of the run, after every check
             ├─ LockState.Unreadable         → checkLock: nothing more when it was reported
             ├─ failed: any error in the run → write nothing
-            ├─ changesSince(pins)           → the SourceChanges to return
+            ├─ changesSince(pins)           → the RemoteChanges to return
             ├─ !mode.writesLock, or accepted = pins → write nothing
             └─ writeLock(base = pins, next = accepted) → RialtoLock.merge, which is update { rebase(...) }
                  ├─ WriteResult.Written     → the changes
@@ -68,7 +68,8 @@ ContractValidator.validate / RemoteSources.update
 ```
 
 `update` (the command) reads the contract, takes its remote sources with `remoteSourcesOf`, resolves each in an
-`UPDATE` session and returns what `finish` gives.
+`UPDATE` session and returns what `finish` gives. It first checks the format version and the `sources` with
+`ContractSchema.checkSources`. Sources that cannot be read would otherwise count as removed, and lose their pins.
 
 The new state is exactly the sources of this run: an entry the contract no longer uses is dropped. That is only
 correct because every contract has its own lock (K4.6); `RialtoLock` refuses a lock that names another contract
@@ -84,7 +85,8 @@ nothing to the lock, as the guide says. `Sources.load` and `update` finish at on
 
 - `RialtoLock.of(root)` gives the lock of a contract: `RialtoLock.fileName` removes a trailing `.yaml`, `.yml` or
   `.json`, then `.rialto`, and adds `.rialto.lock`. The path is next to the root as given (`toAbsolutePath`), not
-  its real path.
+  its real path. The name is that of the root as its directory lists it, so `shop.yaml` for `Shop.yaml` gives the same
+  lock on a file system that ignores case.
 - `read()` throws `RialtoLock.Unreadable` for every reason the lock is no lock: a directory, an IO error (message from
   `osMessage`, without the path), invalid YAML, not a mapping, `sources` not a mapping, a hash that is not a
   lowercase SHA-256, a key twice (`STRICT_DUPLICATE_DETECTION`: a merge that keeps two lines of one URL), entries
@@ -95,8 +97,13 @@ nothing to the lock, as the guide says. `Sources.load` and `update` finish at on
   content.
 - A lock with a top-level key other than `contract` and `sources` was written by a newer version. It reads, but a write
   would drop that key, so `update` and `replace` throw `NewerVersion` as soon as they would change it (K4.5).
-- `replace(content)`, which an export writes the lock of its output with, replaces a lock that cannot be read, but not
-  one whose `contract` names another contract (K4.7): `shipment.yaml` and `shipment.rialto.yaml` have one lock.
+- `RialtoLock.copy(from, to)` gives an export or a bundle the pins of the contract it comes from. It reports a lock that
+  cannot be read or written, or that both would share, as `RIALTO-K010`.
+- `replace(content)`, which `copy` writes with, leaves a lock that cannot be read as it is, just as one whose
+  `contract` names another contract (K4.5, K4.7): `shipment.yaml` and `shipment.rialto.yaml` have one lock, and a lock
+  with a merge conflict may be the only copy of the pins of the other.
+- An output that has the same lock file as its contract is `RIALTO-K010` when that lock has pins or names the contract,
+  because the output could not read it.
 
 ## Concurrency and atomicity
 
@@ -109,7 +116,7 @@ class loaders in one JVM. `RialtoLock.update(change)` makes every change of the 
    The wait is bounded by `RemoteAccess.lockTimeout` (`FileLocks.TIMEOUT`, 60 s), after which it throws
    `FileLocks.Timeout`.
 2. **Read the lock again** under the file lock, so the change never starts from a stale copy.
-3. **Apply the change** and write only when the result differs.
+3. **Apply the change** and write only when the result differs. A lock without sources is removed.
 4. **Write atomically** (`writeAtomically`): a temporary file and a rename, so a reader never sees half a file. Where
    the file system has no atomic rename, it falls back to a plain replace: a reader outside the file lock may then find
    no lock for a moment. The temporary file lies in the same directory, so this is rare.
@@ -150,6 +157,7 @@ same time.
 | The lock cannot be read | `K010` from `checkLock`, with the sources left unpinned; the sources are not fetched; the lock is left as it is |
 | Any error in the run | Nothing is written: a failed run never pins a state that was only partly checked |
 | The thread is interrupted during a fetch | No finding: the run stops with an `InterruptedException`, and the command line exits with 130 |
+| An answer that is not `200` | `S003` "Cannot fetch …: HTTP 404"; the body is not read |
 | A fetch that takes longer than 2 minutes, or a body over 64 MiB | `S003` "Cannot fetch …: no complete answer within 120.0 s", or "… the body is larger than … bytes" |
 | The write fails and the run only drops unused entries | No error; the next run drops them |
 | The write fails with a new or changed hash | `K010` "Cannot write the lock", hint "Repair or remove …" |

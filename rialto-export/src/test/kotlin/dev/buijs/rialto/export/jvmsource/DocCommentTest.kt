@@ -105,7 +105,50 @@ class DocCommentTest {
         assertThat(doc.properties).containsExactlyEntriesOf(mapOf("real" to "The real one."))
     }
 
+    @Test
+    fun `an inline tag opens in a code block of a classic comment, but not of a Markdown one, as javadoc reads them`() {
+        // when
+        val classic = DocComment.parse(TAG_IN_FENCE, javadoc = true)
+        val markdown = DocComment.parse(MARKDOWN_TAG_IN_FENCE, javadoc = true)
+        val fence = DocComment.parse(FENCE_IN_MARKDOWN_TAG, javadoc = true)
+
+        // then
+        assertThat(classic.properties).isEmpty()
+        assertThat(markdown.properties).containsExactlyEntriesOf(mapOf("id" to "The identity."))
+        assertThat(fence.properties).containsExactlyEntriesOf(mapOf("id" to "The identity."))
+    }
+
     private companion object {
+        /** A tag that no brace closes. In a classic comment, the javadoc tool of JDK 25 reads it up to the end. */
+        val TAG_IN_FENCE =
+            """
+            /**
+             * Text.
+             * ```
+             * {@code open
+             * ```
+             * @param id The identity.
+             */
+            """.trimIndent()
+
+        val MARKDOWN_TAG_IN_FENCE =
+            """
+            /// Text.
+            /// ```
+            /// {@code open
+            /// ```
+            /// @param id The identity.
+            """.trimIndent()
+
+        /** An inline tag around the characters of a fence, which then open no code block. */
+        val FENCE_IN_MARKDOWN_TAG =
+            """
+            /// Text {@code
+            /// ```
+            /// @Entity }
+            /// @param id The identity.
+            """.trimIndent()
+
         val MARKDOWN =
             """
             ///  A shipment from

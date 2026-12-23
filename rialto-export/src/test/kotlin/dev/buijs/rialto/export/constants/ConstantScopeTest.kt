@@ -14,8 +14,8 @@
 package dev.buijs.rialto.export.constants
 
 import dev.buijs.rialto.annotations.Entity
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -429,6 +429,109 @@ class ConstantScopeTest : ExportTestBase() {
                                 "@ValueObject\ndata class A(@Length(maxLength = Inner.MAX) val x: String) : Base()",
                         ),
                 ),
+                Case(
+                    name = "k34: a private constant of another file of the package is passed over",
+                    expected = "2",
+                    files =
+                        mapOf(
+                            "p/A.kt" to "package p\n$KT\nimport q.*\n$A",
+                            "p/Hidden.kt" to "package p\nprivate const val MAX = 1",
+                            "q/Q.kt" to "package q\nconst val MAX = 2",
+                        ),
+                ),
+                Case(
+                    name = "k35: each file sees its own private constant",
+                    expected = "1",
+                    files =
+                        mapOf(
+                            "p/A.kt" to "package p\n$KT\nprivate const val MAX = 1\n$A",
+                            "p/Other.kt" to "package p\nprivate const val MAX = 2",
+                        ),
+                ),
+                Case(
+                    name = "k36: a private constant of another file is not in scope",
+                    expected = "$MISSING p.MAX",
+                    files =
+                        mapOf(
+                            "p/A.kt" to "package p\n$KT\n$A",
+                            "p/Hidden.kt" to "package p\nprivate const val MAX = 1",
+                        ),
+                ),
+                Case(
+                    name = "k37: a private constant that an import with * would bring is passed over",
+                    expected = "2",
+                    files =
+                        mapOf(
+                            "p/A.kt" to "package p\n$KT\nimport q.*\nimport r.*\n$A",
+                            "q/Q.kt" to "package q\nprivate const val MAX = 1",
+                            "r/R.kt" to "package r\nconst val MAX = 2",
+                        ),
+                ),
+                Case(
+                    name = "k38: the class sees a private constant of its companion",
+                    expected = "1",
+                    files =
+                        mapOf(
+                            "p/A.kt" to
+                                "package p\n$KT\nconst val MAX = 2\n$A {\n" +
+                                "    companion object { private const val MAX = 1 }\n}",
+                        ),
+                ),
+                Case(
+                    name = "k39: a private constant in the companion of a superclass is not inherited",
+                    expected = "2",
+                    files =
+                        mapOf(
+                            "p/A.kt" to
+                                "package p\n$KT\nconst val MAX = 2\nopen class Base {\n" +
+                                "    companion object { private const val MAX = 1 }\n}\n$A : Base()",
+                        ),
+                ),
+                Case(
+                    name = "k40: a private companion of a superclass is not inherited",
+                    expected = "2",
+                    files =
+                        mapOf(
+                            "p/A.kt" to
+                                "package p\n$KT\nconst val MAX = 2\nopen class Base {\n" +
+                                "    private companion object { const val MAX = 1 }\n}\n$A : Base()",
+                        ),
+                ),
+                Case(
+                    name = "k41: a class inside its superclass sees what is private there",
+                    expected = "1",
+                    files =
+                        mapOf(
+                            "p/A.kt" to
+                                "package p\n$KT\nopen class Base {\n" +
+                                "    companion object { private const val MAX = 1 }\n    class Mid {\n" +
+                                "        companion object { const val MAX = 2 }\n        $A : Base()\n    }\n" +
+                                "}",
+                        ),
+                ),
+                Case(
+                    name = "k42: a private object of another file is passed over",
+                    expected = "2",
+                    files =
+                        mapOf(
+                            "p/A.kt" to
+                                "package p\n$KT\nimport q.*\n@ValueObject\n" +
+                                "data class A(@Length(maxLength = Limits.MAX) val x: String)",
+                            "p/Hidden.kt" to "package p\nprivate object Limits { const val MAX = 1 }",
+                            "q/Q.kt" to "package q\nobject Limits { const val MAX = 2 }",
+                        ),
+                ),
+                Case(
+                    name = "k43: a Java field that is not visible is passed over",
+                    expected = "3",
+                    files =
+                        mapOf(
+                            "p/A.kt" to "package p\n$KT\nimport q.Hidden.*\nimport q.Internal.*\nimport r.*\n$A",
+                            "q/Hidden.java" to "package q;\npublic class Hidden { private static final int MAX = 1; }",
+                            "q/Internal.java" to "package q;\npublic class Internal { static final int MAX = 2; }",
+                            "r/R.kt" to "package r\nconst val MAX = 3",
+                        ),
+                ),
             )
 
         /** The Java cases, each expecting whether javac compiles it and what the export reads. */
@@ -680,6 +783,66 @@ class ConstantScopeTest : ExportTestBase() {
                         mapOf(
                             "p/Outer.java" to "package p;\n$JV\npublic class Outer extends q.Base {\n$JA\n}",
                             "q/Base.java" to "package q;\npublic class Base { public static final int MAX = 1; }",
+                        ),
+                ),
+                Case(
+                    name = "j24: a private field is not inherited, also within one top-level class",
+                    expected = "compiles 2",
+                    files =
+                        mapOf(
+                            "p/Outer.java" to
+                                "package p;\n$JV\npublic interface Outer {\n    int MAX = 2;\n" +
+                                "    class Base { private static final int MAX = 1; }\n" +
+                                "    class Sub extends Base {\n        $JA\n    }\n}",
+                        ),
+                ),
+                Case(
+                    name = "j25: a private field of a class in the same top-level class is seen by its name",
+                    expected = "compiles 1",
+                    files =
+                        mapOf(
+                            "p/Outer.java" to
+                                "package p;\n$JV\npublic class Outer {\n" +
+                                "    static class Limits { private static final int MAX = 1; }\n" +
+                                "    @ValueObject\n" +
+                                "    public record A(@Length(maxLength = Limits.MAX) String x) {}\n}",
+                        ),
+                ),
+                Case(
+                    name = "j26: static imports with * pass over what they cannot see",
+                    expected = "compiles 4",
+                    files =
+                        mapOf(
+                            "p/A.java" to
+                                "package p;\n$JV\nimport static q.Hidden.*;\nimport static q.Internal.*;\n" +
+                                "import static q.Guarded.*;\nimport static q.Open.*;\n$JA",
+                            "q/Hidden.java" to "package q;\npublic class Hidden { private static final int MAX = 1; }",
+                            "q/Internal.java" to "package q;\npublic class Internal { static final int MAX = 2; }",
+                            "q/Guarded.java" to
+                                "package q;\npublic class Guarded { protected static final int MAX = 3; }",
+                            "q/Open.java" to "package q;\npublic class Open { public static final int MAX = 4; }",
+                        ),
+                ),
+                Case(
+                    name = "j27: a field without visibility is inherited in its own package only",
+                    expected = "compiles 2",
+                    files =
+                        mapOf(
+                            "p/Outer.java" to
+                                "package p;\n$JV\npublic class Outer {\n    static final int MAX = 2;\n" +
+                                "    static class Sub extends q.Base {\n        $JA\n    }\n}",
+                            "q/Base.java" to "package q;\npublic class Base { static final int MAX = 1; }",
+                        ),
+                ),
+                Case(
+                    name = "j28: a protected field is inherited in every package",
+                    expected = "compiles 1",
+                    files =
+                        mapOf(
+                            "p/Outer.java" to
+                                "package p;\n$JV\npublic class Outer {\n    static final int MAX = 2;\n" +
+                                "    static class Sub extends q.Base {\n        $JA\n    }\n}",
+                            "q/Base.java" to "package q;\npublic class Base { protected static final int MAX = 1; }",
                         ),
                 ),
             )

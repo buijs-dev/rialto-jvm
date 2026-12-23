@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export.names
 
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.export.BIG_DECIMAL
 import dev.buijs.rialto.export.Dialect
 import dev.buijs.rialto.export.jvmsource.TypeRef

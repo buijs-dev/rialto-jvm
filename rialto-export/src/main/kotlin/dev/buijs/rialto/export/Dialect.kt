@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.TypeExpression.Scalar
+import dev.buijs.rialto.core.model.api.TypeExpression.Scalar
 import dev.buijs.rialto.export.constants.ConstantType
 import dev.buijs.rialto.export.jvmsource.SourceLanguage
 import dev.buijs.rialto.export.jvmsource.TypeRef

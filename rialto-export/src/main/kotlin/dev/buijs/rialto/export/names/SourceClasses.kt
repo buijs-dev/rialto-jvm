@@ -14,6 +14,7 @@
 package dev.buijs.rialto.export.names
 
 import dev.buijs.rialto.export.Dialect
+import dev.buijs.rialto.export.jvmsource.AliasDecl
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
 import dev.buijs.rialto.export.jvmsource.Import
@@ -38,6 +39,50 @@ internal class SourceScope(
 
     val dialect: Dialect
         get() = Dialect.of(file.language)
+
+    /**
+     * Returns whether a name in this scope can stand for a declaration with [modifiers] in [place].
+     *
+     * A compiler passes over a declaration that the name cannot see, and looks further.
+     *
+     * - A `private` member is seen in its own class only.
+     * - A `private` declaration at the top level is seen in its own file. Java sees such a Kotlin class in its package.
+     * - A Java declaration that is not `public` is seen in its own package.
+     *
+     * This is for a simple name. A qualified name such as `Limits.MAX` finds one declaration only, which its compiler
+     * refuses when it is not visible.
+     *
+     * @param inherited whether the name finds the declaration through a class that inherits it, which a `protected`
+     *   Java member allows and a `private` one does not
+     */
+    fun sees(
+        modifiers: Set<String>,
+        place: SourceScope,
+        inherited: Boolean = false,
+    ): Boolean {
+        val passedOver = place.isJava && inherited
+        return when {
+            "private" in modifiers -> !passedOver && seesPrivate(place)
+            !place.isJava -> true
+            inherited && "protected" in modifiers -> true
+            else -> file.packageName == place.file.packageName || place.publishes(modifiers)
+        }
+    }
+
+    /** Returns whether a name in this scope sees what is `private` in [place]. */
+    private fun seesPrivate(place: SourceScope): Boolean {
+        // What is private in a companion is seen in the class around the companion.
+        val owner = place.classes.lastOrNull { "companion" !in it.modifiers }
+        return when {
+            owner != null -> classes.any { it === owner }
+            isJava -> file.packageName == place.file.packageName
+            else -> file === place.file
+        }
+    }
+
+    /** Returns whether another package sees what Java declares with [modifiers] in this scope. */
+    private fun publishes(modifiers: Set<String>): Boolean =
+        "public" in modifiers || classes.lastOrNull()?.kind == ClassKind.INTERFACE
 }
 
 /**
@@ -81,10 +126,18 @@ internal class SourceClass(
 
 /** What a name stands for where it is written, as far as the sources declare it. */
 internal sealed interface SourceName {
+    /** A class or type alias, which has a [qualified] name. */
+    sealed interface Declared : SourceName {
+        val qualified: String
+    }
+
     /** A class of the sources. */
     data class Class(
         val located: SourceClass,
-    ) : SourceName
+    ) : Declared {
+        override val qualified: String
+            get() = located.qualified
+    }
 
     /**
      * A Kotlin type alias, with its [qualified] name.
@@ -92,8 +145,8 @@ internal sealed interface SourceName {
      * The export does not read the type that the alias stands for.
      */
     data class Alias(
-        val qualified: String,
-    ) : SourceName
+        override val qualified: String,
+    ) : Declared
 
     /** A type parameter of the class the name is written in, or of a class around it. */
     data class TypeParameter(
@@ -115,6 +168,9 @@ internal sealed interface SourceName {
  * **Ambiguous names.** The name is ambiguous when step 2, 3 or 4 finds two declarations, and then nothing is found. In
  * step 1 the nearest declaration goes first.
  *
+ * **Visibility.** A class or type alias that the name cannot see is passed over, and the search goes on. An import by
+ * name is the exception, because a compiler refuses to import what it cannot see. See [SourceScope.sees].
+ *
  * **Classes outside the sources.** Such a class is known by the qualified name that the imports give it, see [outside].
  *
  * **Type parameters.** A type parameter hides a class with the same name, see [named]. In Kotlin it goes before the
@@ -124,8 +180,7 @@ internal sealed interface SourceName {
  * **Type parameters of outer classes.** A Kotlin class that is not `inner` does not know the type parameters of the
  * classes around it.
  *
- * **Type aliases.** A Kotlin type alias is found in the same places as a class, and hides a class in the same way. A
- * `private` alias of a package is only found in its own file.
+ * **Type aliases.** A Kotlin type alias is found in the same places as a class, and hides a class in the same way.
  *
  * The rules were verified with kotlinc 2.4.21 and javac 25.
  */
@@ -149,11 +204,28 @@ internal class SourceClasses(
     private val topLevel = all.filter { it.enclosing.isEmpty() }.groupBy { it.file.packageName }
     private val packages = files.map { it.packageName }.toSet()
 
-    /** The type aliases that a name in another file may reach, by qualified name, each with its file. */
-    private val aliases: Map<String, SourceFile> = files.flatMap(::topLevelAliases).toMap() + memberAliases()
+    /**
+     * A type alias, with the [place] where it is declared.
+     *
+     * @property modifiers `private` or nothing, which is all that [SourceScope.sees] asks of an alias
+     */
+    private class DeclaredAlias(
+        declaration: AliasDecl,
+        val place: SourceScope,
+    ) {
+        val modifiers: Set<String> = if (declaration.private) setOf("private") else emptySet()
+    }
+
+    /** The type aliases that a name in another file may reach, by qualified name. */
+    private val aliases: Map<String, DeclaredAlias> = files.flatMap(::topLevelAliases).toMap() + memberAliases()
 
     /** The qualified names of the [aliases] in a named package. A fully qualified name reaches only these. */
-    private val packaged = aliases.filterValues { it.packageName.isNotEmpty() }.keys
+    private val packaged =
+        aliases
+            .filterValues {
+                it.place.file.packageName
+                    .isNotEmpty()
+            }.keys
     private val supertypes = IdentityHashMap<SourceClass, List<SourceClass>>()
 
     fun of(declaration: ClassDecl): SourceClass = byDeclaration.getValue(declaration)
@@ -223,14 +295,17 @@ internal class SourceClasses(
     }
 
     /**
-     * Returns the type alias with the qualified name [name], or null when there is none.
+     * Returns the type alias with the qualified name [name], or null when [scope] sees none.
      *
      * Always null when [scope] is Java, because Java knows no type aliases.
      */
     private fun alias(
         name: String,
         scope: SourceScope,
-    ): SourceName.Alias? = SourceName.Alias(name).takeIf { name in aliases && !scope.isJava }
+    ): SourceName.Alias? {
+        val declared = aliases[name]?.takeUnless { scope.isJava } ?: return null
+        return SourceName.Alias(name).takeIf { scope.sees(declared.modifiers, declared.place) }
+    }
 
     /**
      * Returns the qualified name of the class outside the sources that [path] names in [scope].
@@ -297,7 +372,7 @@ internal class SourceClasses(
             scope.file.imports
                 .filter { it.all }
                 .map { it.path } + scope.dialect.defaultImports
-        if (onDemand.any { brings(it, name) != false }) {
+        if (onDemand.any { brings(it, name, scope) != false }) {
             return null
         }
 
@@ -342,43 +417,63 @@ internal class SourceClasses(
     }
 
     /**
-     * Checks whether `import [path].*;` brings a class named [name], or returns null when the export cannot tell.
+     * Checks whether `import [path].*;` in [scope] brings a class named [name], or returns null when the export cannot
+     * tell.
      *
      * The sources give the answer for a package that they declare. [JavaModules.brings] gives it for any other [path].
      */
     fun brings(
         path: String,
         name: String,
+        scope: SourceScope,
     ): Boolean? =
         if (path in packages) {
-            inPackage(path).any { it.declaration.name == name }
+            inPackage(path).named(name, scope).isNotEmpty()
         } else {
             JavaModules.brings(path, name)
         }
 
     /**
-     * Returns the classes of the sources named [name] that the imports with `*` of the file of [scope] bring.
+     * Returns the classes and type aliases of the sources named [name] that the imports with `*` in [scope] bring.
      *
-     * These are the top-level classes of an imported package, and the classes nested in an imported class.
+     * These are the top-level ones of an imported package, and the ones nested in an imported class. What [scope] does
+     * not see is left out.
      */
     fun starred(
         name: String,
         scope: SourceScope,
-    ): List<SourceClass> =
+    ): List<SourceName.Declared> =
         scope.file.imports
             .filter { it.all }
             .flatMap { import ->
-                inPackage(import.path).filter { it.declaration.name == name } +
-                    listOfNotNull(qualified(import.path)?.let { nested(it, name) })
+                val nested = qualified(import.path)?.let { nested(it, name) }?.takeIf { scope.sees(it) }
+                val classes = inPackage(import.path).named(name, scope) + listOfNotNull(nested)
+                classes.map(SourceName::Class) + listOfNotNull(alias("${import.path}.$name", scope))
             }.distinct()
 
+    /** Returns the classes of this list with the name [name] that [scope] sees. */
+    private fun List<SourceClass>.named(
+        name: String,
+        scope: SourceScope,
+    ): List<SourceClass> = filter { it.declaration.name == name && scope.sees(it) }
+
+    /** Returns whether a name in this scope can stand for the class [located], see [SourceScope.sees]. */
+    private fun SourceScope.sees(
+        located: SourceClass,
+        inherited: Boolean = false,
+    ): Boolean = sees(located.declaration.modifiers, located.outside, inherited)
+
     /** Returns the top-level type aliases of [file] that another file can see, by their qualified names. */
-    private fun topLevelAliases(file: SourceFile): List<Pair<String, SourceFile>> =
-        file.aliases.filterNot { it.private }.map { topLevel(file, it.name) to file }
+    private fun topLevelAliases(file: SourceFile): List<Pair<String, DeclaredAlias>> =
+        file.aliases
+            .filterNot { it.private }
+            .map { topLevel(file, it.name) to DeclaredAlias(it, SourceScope(file, emptyList())) }
 
     /** Returns the type aliases that the bodies of classes declare, by their qualified names. */
-    private fun memberAliases(): List<Pair<String, SourceFile>> =
-        all.flatMap { located -> located.declaration.aliases.map { "${located.qualified}.${it.name}" to located.file } }
+    private fun memberAliases(): List<Pair<String, DeclaredAlias>> =
+        all.flatMap { located ->
+            located.declaration.aliases.map { "${located.qualified}.${it.name}" to DeclaredAlias(it, located.inside) }
+        }
 
     /** Returns the qualified name of [name], declared at the top level of [file]. */
     private fun topLevel(
@@ -398,10 +493,17 @@ internal class SourceClasses(
         scope: SourceScope,
     ): SourceClass? =
         if (scope.isJava) {
-            lineage(outer, java = true).firstNotNullOfOrNull { nested(it, name) }
+            val inherited = { type: SourceClass -> nested(type, name)?.takeIf { scope.sees(it, inherited = true) } }
+            nested(outer, name) ?: inherited(outer, inherited)
         } else {
             nested(outer, name)
         }
+
+    /** Returns the first result of [find] for the supertypes of [located], nearest first. Kotlin skips interfaces. */
+    private fun <T : Any> inherited(
+        located: SourceClass,
+        find: (SourceClass) -> T?,
+    ): T? = lineage(located, located.isJava).drop(1).firstNotNullOfOrNull(find)
 
     private fun nested(
         outer: SourceClass,
@@ -442,7 +544,7 @@ internal class SourceClasses(
                     { named.mapNotNull(::declared) },
                     { inPackage() },
                     // A class imported by default goes before one imported with `*`, or makes it ambiguous.
-                    { if (scope.dialect.isDefault(text)) emptyList() else onDemand() },
+                    { if (scope.dialect.isDefault(text)) emptyList() else starred(text, scope) },
                 )
 
             val found = levels.map { it().distinct() }.firstOrNull { it.isNotEmpty() }
@@ -495,34 +597,36 @@ internal class SourceClasses(
             val known = parameters && text in located.declaration.typeParameters
             val parameter = { SourceName.TypeParameter(text).takeIf { known } }
             val own = { memberOf(located) }
-            val inherited = { lineage(located, located.isJava).drop(1).firstNotNullOfOrNull(::memberOf) }
+            val inherited = { inherited(located) { memberOf(it, inherited = true) } }
             val companion = { located.companion?.let { memberOf(of(it)) } }
             val kotlin = listOf(parameter, own, inherited, companion)
             val levels = if (located.isJava) listOf(own, parameter, inherited) else kotlin
             return levels.firstNotNullOfOrNull { it() }
         }
 
-        /** Returns the class or the type alias of the name that the body of [outer] declares. */
-        private fun memberOf(outer: SourceClass): SourceName? =
-            nested(outer, text)?.let(SourceName::Class) ?: alias("${outer.qualified}.$text", scope)
+        /**
+         * Returns the class or the type alias of the name that the body of [outer] declares.
+         *
+         * @param inherited whether the name finds it through a class that extends [outer]
+         */
+        private fun memberOf(
+            outer: SourceClass,
+            inherited: Boolean = false,
+        ): SourceName? =
+            nested(outer, text)?.takeIf { scope.sees(it, inherited) }?.let(SourceName::Class)
+                ?: alias("${outer.qualified}.$text", scope)
 
         /**
          * Returns the classes and the type alias with this name that the package of the file declares.
          *
-         * A `private` type alias only counts when the file itself declares it.
+         * A `private` class or type alias only counts when the file itself declares it.
          */
         private fun inPackage(): List<SourceName> {
             val file = scope.file
-            val classes = inPackage(file.packageName).filter { it.declaration.name == text }
+            val classes = inPackage(file.packageName).named(text, scope)
             val qualified = topLevel(file, text)
             val own = SourceName.Alias(qualified).takeIf { file.aliases.any { it.name == text } }
             return classes.map(SourceName::Class) + listOfNotNull(own ?: alias(qualified, scope))
-        }
-
-        /** Returns the classes and type aliases with this name that the imports with `*` bring, see [starred]. */
-        private fun onDemand(): List<SourceName> {
-            val paths = imports.filter { it.all }.map { it.path }
-            return starred(text, scope).map(SourceName::Class) + paths.mapNotNull { alias("$it.$text", scope) }
         }
     }
 

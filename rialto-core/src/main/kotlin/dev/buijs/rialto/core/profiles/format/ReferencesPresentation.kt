@@ -13,15 +13,17 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ViewAction
+import dev.buijs.rialto.core.model.api.ViewAfter
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
  * Returns the references of the `views` section.
  *
  * - Operations load and submit a view, edit a field, supply its options, run an action and fill the list.
- * - Other views are linked from a field, opened from the list or shown as tabs.
+ * - Other views are linked from a field, opened from the list, shown as tabs or opened after an action.
  * - Events refresh the view.
  *
  * The context of a slot is a type expression, which [FormatTypeExpressionChecks] checks.
@@ -41,7 +43,7 @@ internal fun Contract.viewReferences(): List<Reference> =
             }
 
             view.actions.forEach { (action, declaration) ->
-                operation(declaration.operation, at / ContractKeys.ACTIONS / action / ContractKeys.OPERATION)
+                action(declaration, at / ContractKeys.ACTIONS / action)
             }
 
             each(ReferenceKind.VIEW, view.tabs, at / ContractKeys.TABS)
@@ -50,15 +52,24 @@ internal fun Contract.viewReferences(): List<Reference> =
             operation(list?.operation, at / ContractKeys.LIST / ContractKeys.OPERATION)
             view(list?.open, at / ContractKeys.LIST / ContractKeys.OPEN)
             list?.actions?.forEach { (action, declaration) ->
-                operation(
-                    declaration.operation,
-                    at / ContractKeys.LIST / ContractKeys.ACTIONS / action / ContractKeys.OPERATION,
-                )
+                action(declaration, at / ContractKeys.LIST / ContractKeys.ACTIONS / action)
             }
 
             each(ReferenceKind.EVENT, view.refreshOn, at / ContractKeys.REFRESH_ON)
         }
     }
+
+/** Adds the operation that [action] runs, and the view that it opens afterwards. */
+private fun ReferenceCollector.action(
+    action: ViewAction,
+    at: Pointer,
+) {
+    operation(action.operation, at / ContractKeys.OPERATION)
+    val after = action.after
+    if (after is ViewAfter.Navigate) {
+        view(after.navigate, at / ContractKeys.AFTER / ContractKeys.NAVIGATE)
+    }
+}
 
 /**
  * Returns the references of the `navigation` section.

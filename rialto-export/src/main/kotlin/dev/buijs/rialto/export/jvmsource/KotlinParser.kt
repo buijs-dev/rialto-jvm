@@ -372,14 +372,7 @@ internal class KotlinParser(
     private fun typeParameterNames(): List<String> {
         val names = mutableListOf<String>()
         while (before(">")) {
-            while (isSymbol("@")) {
-                annotations()
-            }
-
-            if (current()?.word() in VARIANCE && isName(index + 1)) {
-                index++
-            }
-
+            skipVariance()
             names += name("a type parameter").text
             if (isSymbol(":")) {
                 index++
@@ -608,7 +601,10 @@ internal class KotlinParser(
      * Reads the entries of an `enum class` and returns their names. Their annotations, arguments and bodies are
      * skipped.
      *
-     * A `;` after the last entry is optional and is skipped too.
+     * A `;` after the last entry is skipped too. It is only optional when the body ends there.
+     *
+     * @throws SourceSyntaxException when a declaration follows the entries without a `;`, which Kotlin refuses. Its
+     *   first modifier would otherwise be read as an entry.
      */
     private fun entries(): List<String> {
         val entries = mutableListOf<String>()
@@ -616,7 +612,12 @@ internal class KotlinParser(
             entries += entry() ?: break
         } while (skipPastNewlines(","))
 
-        skipPastNewlines(";")
+        val ended = skipPastNewlines(";") || isPastNewlines("}")
+        skipNewlines()
+        if (!ended && current() != null) {
+            throw syntaxError(expected("',', ';' or '}'"))
+        }
+
         return entries
     }
 
@@ -1002,11 +1003,24 @@ internal class KotlinParser(
             return TypeRef(STAR)
         }
 
-        if (tokens[index].word() in VARIANCE && isName(index + 1)) {
-            index++
-        }
-
+        skipVariance()
         return type()
+    }
+
+    /**
+     * Skips an `in` or `out` before a type argument or type parameter, with the annotations around it.
+     *
+     * Right before a `,` or `>` the word is the name itself, as `Map<in, out>` names two classes. So is `out` before the
+     * `:` of a bound, as in `class Box<out : Any>`.
+     */
+    private fun skipVariance() {
+        while (true) {
+            when {
+                isSymbol("@") -> annotations()
+                VARIANCE[current()?.word()]?.contains(significant(index + 1, 1).text) == false -> index++
+                else -> return
+            }
+        }
     }
 
     /**
@@ -1336,9 +1350,26 @@ internal class KotlinParser(
     private fun skipToken(token: Token) {
         when {
             token.word() == "object" -> anonymousObject()
+            token.word() == "super" -> superReference()
             token.word() in CASTS -> cast()
             token.type == TokenType.SYMBOL -> skipSymbol(token)
             else -> index++
+        }
+    }
+
+    /**
+     * Skips `super` with its type and label, as in `super<B>@A`.
+     *
+     * The `@` of this label follows a `>` and not a name, so [opensAnnotation] would take it for an annotation.
+     */
+    private fun superReference() {
+        index++
+        if (isSymbol("<")) {
+            skipAngles()
+        }
+
+        if (isSymbol("@")) {
+            index++
         }
     }
 
@@ -1859,7 +1890,9 @@ internal class KotlinParser(
 
         /** The keywords of a property's accessors and of its explicit backing field. */
         val ACCESSORS = setOf("get", "set", "field")
-        val VARIANCE = setOf("in", "out")
+
+        /** The words for a variance, each with the symbols before which it is a name instead. */
+        val VARIANCE = mapOf("in" to setOf(",", ">"), "out" to setOf(",", ">", ":"))
         val CASTS = setOf("as", "is")
 
         /** The symbols between a receiver type and the name of an extension, or the `(` of a function type. */

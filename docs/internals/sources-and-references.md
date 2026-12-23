@@ -6,7 +6,7 @@ must do, and why, is in the guide
 and in [Sources and references](https://github.com/buijs-dev/rialto-spec/blob/develop/spec/contract.md#sources-and-references)
 of the specification; this document is about the code. Remote sources have their own document,
 [Remote sources: internals](remote-sources.md). All classes are in `rialto-core`, package
-`dev.buijs.rialto.core.api.sources`, unless the table says otherwise.
+`dev.buijs.rialto.core.sources.api`, unless the table says otherwise.
 
 ## Overview
 
@@ -15,15 +15,17 @@ of the specification; this document is about the code. Remote sources have their
 | `Sources` | The sources of one contract: `load` reads them, `resolve` resolves a reference, `table` and `element` give what a reference points at |
 | `Sources.Resolution` | The result of `resolve`: `Resolved`, `UnknownSource`, `Unloaded` or `Missing(source)` |
 | `SourceContent` | A source that could be read: `Document` (OpenAPI, AsyncAPI or JSON Schema, a `LocatedDocument`) or `Sql` (tables by lower-case name) |
+| `SourcePath` | What the `path` of a source is: a remote URL, a glob over migrations, or a file |
 | `SourceRef` | A reference taken apart: `source` before `#`, `location` after it; for SQL `table` and `column`, in lower case |
 | `OpenApiOperation` | A REST binding taken apart: the `source`, the `path` template and the `method` of `<source>#/paths/<path>/<method>` |
 | `SourceLoader` | Loads one source at a time and reports `RIALTO-S001`; private to `Sources.kt` |
 | `sqlMigrations(base, path)` | The files a migrations path matches, in version order |
 | `SqlSchema` (`core.sources.sql`), `SqlTable`, `SqlColumn` | A reader of DDL, and the tables and columns it gives |
+| `SqlTables`, `SqlName` (`core.sources.sql`) | The tables that the statements have made so far, by SQL schema and name |
 | `SqlLexer`, `SqlDialect` (`core.sources.sql`) | Cut SQL into statements and tokens; and the settings in which dialects differ, for PostgreSQL only so far |
 | `SchemaDialect` | The dialect of the schemas in a source: draft-07, 2019-09 or 2020-12, and whether the keywords next to a `$ref` count (K1.14, M2.8) |
 | `SchemaRefs` (`core.sources`) | The `$ref` a tool follows, a JSON Pointer within the same document, and what it rejects in the parts a reference reaches (K1.12) |
-| `LocatedDocument` (`core.api.document`) | Reads an OpenAPI, AsyncAPI or JSON Schema document as a tree with the position of every element |
+| `LocatedDocument` (`core.document.api`) | Reads an OpenAPI, AsyncAPI or JSON Schema document as a tree with the position of every element |
 | `YamlAliases` (`core.document`) | The aliases of a YAML source, each read as the node of its anchor |
 | `Glob` (`core.utilities`) | The path patterns of `include` and of migrations |
 | `FormatChecks` (`core.profiles.format`) | Checks every reference of the contract, section by section |
@@ -47,10 +49,11 @@ ContractValidator.validate
   │         ├─ openapi, asyncapi, jsonschema → LocatedDocument.read(file)
   │         └─ exception while reading      → S001 "cannot be read"
   │    └─ session.checkLock()               an unreadable lock (K010), see remote sources
-  └─ 6. FormatChecks: ReferenceChecks.check(Reference.External) for every reference
+  └─ 6. FormatChecks: FormatReferenceChecks.check(Reference.External) for every reference
        └─ sources.resolve(reference, declared)
             ├─ UnknownSource                → K004 "Unknown source …"
             ├─ Missing                      → S002 "'<location>' does not exist in <file>"
+            ├─ Ambiguous                    → S002 "'<location>' is in more than one SQL schema of <file>"
             ├─ Resolved                     → the kind of the source (S007), then the `$ref` it reaches (S006, S002)
             └─ Unloaded                     → nothing
   └─ 8. opened.finish(failed)               the lock, after every check, see remote sources
@@ -144,13 +147,16 @@ reference up the way validation resolved it, without parsing it again.
 
 ## The SQL reader
 
-`SqlSchema.read(sql)` applies the statements in order to a map of tables and gives `Map<String, SqlTable>`. It is a
-reader of DDL, not a full SQL parser.
+`SqlSchema.read(files)` applies the statements in order to an `SqlTables`, and gives the tables by name and the names that
+are ambiguous. It is a reader of DDL, not a full SQL parser.
 
 **Statements.** `SqlLexer.statements` splits the text on `;` outside parentheses and outside the spans of
 `SqlDialect.POSTGRESQL`, each read as a whole: texts (`'…'`, and `E'…'` with `\` as escape), double-quoted names, bodies
 between `$$` or `$tag$`, `--` comments, and `/* */` comments, which nest. A doubled quote is an escaped quote. The
-comments are left out, and so is the data after `COPY … FROM stdin;`, up to the line `\.`.
+comments are left out, and so is the data after `COPY … FROM stdin;`, up to the line `\.`. A command of psql, such as
+`\set ON_ERROR_STOP on`, is left out up to the end of its line.
+
+**Not read.** The columns that a table takes from another one with `INHERITS (…)` or `PARTITION OF` are missing.
 
 A parenthesis or span that does not end makes the script unreadable, "The text that opens at line 3 does not end": what
 follows could be in it or after it, and a guess would lose tables without a word.
@@ -158,9 +164,15 @@ follows could be in it or after it, and a guess would lose tables without a word
 A `SqlDialect` holds what differs between dialects as data: the quote around names, the spans, and the statement that
 reads data. Another dialect is another value of it, not another reader.
 
-**Names.** A table or column name is read without the schema (the part after the last `.` outside quotes), without
-double quotes, and in lower case: `public."T"` is `t`, and `public."a.b"` is `a.b`. A reference splits a table and a
+**Names.** A name is read without double quotes and in lower case, split on each `.` outside quotes: `public."T"` is `t`
+in the schema `public`, and `public."a.b"` is `a.b`. A reference splits a table and a
 column on the first `.`, so a contract cannot refer to a table with a `.` in its name, but it can to such a column.
+
+**SQL schemas.** `SqlTables` keeps each table by its schema and name. A name without a schema means `public`. When that has
+no such table, it means the only table of that name in any schema, as the script does not show every setting that decides
+the schema (`search_path`). For the same reason, a name with a schema also finds a table that was made without one. A
+statement with `IF EXISTS` only finds a table in its own schema, because it may mean one that is not there. In a contract
+a table has no schema, so a name in two schemas is `Ambiguous`, but only for a reference that uses it.
 
 **What a statement does:**
 
@@ -169,6 +181,7 @@ column on the first `.`, so a contract cannot refer to a table with a `.` in its
 | `CREATE [GLOBAL \| LOCAL] [TEMP \| TEMPORARY \| UNLOGGED] TABLE name (…)` | Adds the table with its columns; replaces a table of that name |
 | `CREATE TABLE IF NOT EXISTS name (…)` | As above, but leaves an existing table as it is |
 | `ALTER TABLE [IF EXISTS] [ONLY] name RENAME TO other` | Renames the table |
+| `ALTER TABLE [IF EXISTS] [ONLY] name SET SCHEMA other` | Moves the table to that schema |
 | `ALTER TABLE [IF EXISTS] [ONLY] name action, action, …` | Applies each action below, in order; nothing when the table is unknown |
 | `DROP TABLE [IF EXISTS] a, b [CASCADE]` | Removes each named table |
 | Any other statement | Skipped, such as `CREATE INDEX`, `CREATE FUNCTION`, `CREATE EXTENSION`, `INSERT` and `CREATE TABLE … AS SELECT` |
@@ -219,10 +232,13 @@ column are skipped.
 | A document source is not valid YAML or JSON, not a mapping, has two documents or a duplicate key, or has an alias or number that stands for no value | `S001` "Source '<name>' cannot be read: <message>" |
 | Any other exception while reading a file | `S001` "cannot be read", with the message of the exception |
 | SQL with a parenthesis, text, quoted name, body or comment that does not end | `S001` "Source '<name>' cannot be read: <file>: The <part> that opens at line <n> does not end" |
+| SQL with a definition in a table that has no name or no type | `S001` "Source '<name>' cannot be read: <file>: The column '<column>' has no type", or "'<text>' is not the name of a column" |
 | A migrations path matches no file | `S001` "Source '<name>' matches no migration: <path>" |
 | A remote source fails | The codes of `RemoteSession`; see [Remote sources: internals](remote-sources.md) |
 | A reference names an undeclared source | `K004` "Unknown source '<source>' in '<reference>'" at the pointer of the reference |
 | A reference into a loaded source does not resolve | `S002` "'<location>' does not exist in <file>" at the pointer of the reference |
+| A reference to a table that is in more than one SQL schema | `S002` "'<location>' is in more than one SQL schema of <file>", with the tables in the hint |
+| A `rest` per source with a reference into another source than its key | `K004` "'<reference>' points into '<source>', but its key is '<key>'" at the key |
 | A reference into a source that did not load | Nothing: the `S001` of the source is the finding |
 | An SQL statement or action the reader does not understand | Skipped, without a finding |
 

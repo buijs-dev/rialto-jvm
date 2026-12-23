@@ -12,8 +12,8 @@
  */
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
-import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.index.api.TypeIndex.EnumForm
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
 import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry

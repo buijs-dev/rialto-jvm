@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.export.annotations
 
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat
@@ -140,6 +140,17 @@ class AnnotationPlaceTest : ExportTestBase() {
             "RIALTO-E003 Row.kt:7:1 Row: @ValueObject is ambiguous with other.ValueObject, as both are imported with *",
         )
         assertThat(diagnostic.hint).isEqualTo("Import dev.buijs.rialto.annotations.ValueObject by its name")
+    }
+
+    @Test
+    fun `an annotation that a wildcard import brings as a type alias as well is ambiguous`() {
+        // when
+        val diagnostic = buildFiles(AMBIGUOUS_ALIAS).diagnostics.single()
+
+        // then
+        assertThat("${diagnostic.id} ${diagnostic.location} ${diagnostic.message}").isEqualTo(
+            "RIALTO-E003 Row.kt:7:1 Row: @ValueObject is ambiguous with other.ValueObject, as both are imported with *",
+        )
     }
 
     @Test
@@ -366,9 +377,15 @@ class AnnotationPlaceTest : ExportTestBase() {
         /**
          * A `ValueObject` of `other.*` beside Rialto's, both imported with `*`. kotlinc 2.4.21 refuses it as ambiguous.
          */
-        val AMBIGUOUS_ANNOTATION =
+        val AMBIGUOUS_ANNOTATION = besideRialto("annotation class ValueObject")
+
+        /** The same with a type alias for `ValueObject`, which kotlinc 2.4.21 refuses as well. */
+        val AMBIGUOUS_ALIAS = besideRialto("annotation class Real\n\ntypealias ValueObject = Real")
+
+        /** Returns a source with [declarations] in `other`, and one that imports `other.*` beside Rialto's package. */
+        private fun besideRialto(declarations: String): Map<String, String> =
             mapOf(
-                "other/ValueObject.kt" to "package other\n\nannotation class ValueObject\n",
+                "other/ValueObject.kt" to "package other\n\n$declarations\n",
                 "shop/Row.kt" to
                     "package shop\n\nimport dev.buijs.rialto.annotations.*\nimport other.*\n\n" +
                     "@ValueObject\ndata class Row(val x: Int)\n",

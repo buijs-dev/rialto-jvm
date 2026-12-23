@@ -13,12 +13,12 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 

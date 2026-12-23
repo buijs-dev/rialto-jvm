@@ -13,8 +13,9 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.OperationRest
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -32,29 +33,45 @@ internal fun Contract.operationReferences(): List<Reference> =
     collectReferences {
         operations.forEach { (name, operation) ->
             val at = Pointer.of(ContractKeys.OPERATIONS, name)
-            operation.rest?.all?.forEach { restOperation(it, at / ContractKeys.REST) }
+            rest(operation.rest, at / ContractKeys.REST)
             data(operation.input, at / ContractKeys.INPUT)
             data(operation.outputType, at / ContractKeys.OUTPUT)
 
             // The short form `subject: Type` is located at the subject itself, the long form at its type.
             val subject = operation.subject
             type(
-                subject?.type,
-                if (subject?.by == null) {
-                    at / ContractKeys.SUBJECT
-                } else {
-                    at / ContractKeys.SUBJECT / ContractKeys.TYPE
-                },
+                name = subject?.type,
+                at =
+                    if (subject?.by == null) {
+                        at / ContractKeys.SUBJECT
+                    } else {
+                        at / ContractKeys.SUBJECT / ContractKeys.TYPE
+                    },
             )
 
-            operation(operation.deprecated?.successor, at / ContractKeys.DEPRECATED / ContractKeys.SUCCESSOR)
+            operation(
+                name = operation.deprecated?.successor,
+                at = at / ContractKeys.DEPRECATED / ContractKeys.SUCCESSOR,
+            )
             each(ReferenceKind.EVENT, operation.emits, at / ContractKeys.EMITS)
             operation(
-                operation.list?.count?.operation,
-                at / ContractKeys.LIST / ContractKeys.COUNT / ContractKeys.OPERATION,
+                name = operation.list?.count?.operation,
+                at = at / ContractKeys.LIST / ContractKeys.COUNT / ContractKeys.OPERATION,
             )
         }
     }
+
+/** Adds the OpenAPI operation that [rest] names, or the one of each source at the name of that source. */
+private fun ReferenceCollector.rest(
+    rest: OperationRest?,
+    at: Pointer,
+) {
+    when (rest) {
+        is OperationRest.Single -> restOperation(rest.ref, at)
+        is OperationRest.PerSource -> rest.refs.forEach { (source, ref) -> restOperation(ref, at / source, source) }
+        null -> Unit
+    }
+}
 
 /**
  * Returns the references of the `events`, `streams` and `subscriptions` sections.
@@ -70,22 +87,30 @@ internal fun Contract.eventReferences(): List<Reference> =
         events.forEach { (name, event) ->
             val at = Pointer.of(ContractKeys.EVENTS, name)
             data(event.data, at / ContractKeys.DATA)
-            external(event.channel, at / ContractKeys.CHANNEL, ReferenceSourceUse.ASYNCAPI)
+            external(
+                reference = event.channel,
+                at = at / ContractKeys.CHANNEL,
+                use = ReferenceSourceUse.ASYNCAPI,
+            )
         }
 
         streams.forEach { (name, stream) ->
             val at = Pointer.of(ContractKeys.STREAMS, name)
             each(ReferenceKind.EVENT, stream.events, at / ContractKeys.EVENTS)
-            external(stream.channel, at / ContractKeys.CHANNEL, ReferenceSourceUse.ASYNCAPI)
+            external(
+                reference = stream.channel,
+                at = at / ContractKeys.CHANNEL,
+                use = ReferenceSourceUse.ASYNCAPI,
+            )
         }
 
         subscriptions.forEach { (name, subscription) ->
             val at = Pointer.of(ContractKeys.SUBSCRIPTIONS, name)
             event(subscription.event, at / ContractKeys.EVENT)
             external(
-                subscription.delivery.deadLetter,
-                at / ContractKeys.DELIVERY / ContractKeys.DEAD_LETTER,
-                ReferenceSourceUse.ASYNCAPI,
+                reference = subscription.delivery.deadLetter,
+                at = at / ContractKeys.DELIVERY / ContractKeys.DEAD_LETTER,
+                use = ReferenceSourceUse.ASYNCAPI,
             )
         }
     }

@@ -4,13 +4,16 @@ plugins {
     id("rialto-api")
 }
 
+// The module is one Gradle plugin: its plugin, extension and tasks are in the root package, without api.
+rialtoApi { outsideApi.add("dev/buijs/rialto/gradle/") }
+
 description = "Gradle plugin that validates, bundles and exports Rialto contracts"
 
 gradlePlugin {
     plugins {
         create("rialto") {
             id = "dev.buijs.rialto"
-            implementationClass = "dev.buijs.rialto.gradle.api.RialtoPlugin"
+            implementationClass = "dev.buijs.rialto.gradle.RialtoPlugin"
         }
     }
 }

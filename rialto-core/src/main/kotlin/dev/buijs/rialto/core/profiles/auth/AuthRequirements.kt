@@ -13,19 +13,19 @@
 
 package dev.buijs.rialto.core.profiles.auth
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.capabilities.RequirementSide
-import dev.buijs.rialto.core.api.model.Auth
-import dev.buijs.rialto.core.api.model.AuthFlow
-import dev.buijs.rialto.core.api.model.AuthVerification
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Operation
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.ShapeRole
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
+import dev.buijs.rialto.core.capabilities.api.RequirementSide
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Auth
+import dev.buijs.rialto.core.model.api.AuthFlow
+import dev.buijs.rialto.core.model.api.AuthVerification
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Operation
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeRole
 import dev.buijs.rialto.core.validation.Pointer
 
 /**

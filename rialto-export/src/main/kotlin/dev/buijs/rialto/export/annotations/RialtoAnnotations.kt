@@ -16,7 +16,6 @@ package dev.buijs.rialto.export.annotations
 import dev.buijs.rialto.export.jvmsource.Annotation
 import dev.buijs.rialto.export.names.JavaModules
 import dev.buijs.rialto.export.names.SourceClasses
-import dev.buijs.rialto.export.names.SourceName
 import dev.buijs.rialto.export.names.SourceScope
 
 /**
@@ -32,7 +31,7 @@ import dev.buijs.rialto.export.names.SourceScope
  * by name, or in Kotlin by alias, stands for the annotation that is imported.
  *
  * **Wildcard imports.** The name is ambiguous when one import with `*` brings Rialto's annotation and another one
- * brings a class of the sources.
+ * brings a class or type alias of the sources.
  *
  * **Module imports.** In Java, `import module dev.buijs.rialto.annotations;` also brings the annotations, but every
  * import with `*` goes before it. The name is ambiguous when another module import brings a class of the same name (JEP
@@ -94,7 +93,7 @@ internal class RialtoAnnotations(
         val imported = file.imports.firstOrNull { !it.all && it.name == written }
         val name = rialto("$PACKAGE.$written")
         return when {
-            found != null && (found as? SourceName.Class)?.located !in starred -> NONE
+            found != null && found !in starred -> NONE
             imported != null -> Resolved(rialto(imported.path))
             file.packageName == PACKAGE -> Resolved(name)
             name == null -> NONE
@@ -130,7 +129,7 @@ internal class RialtoAnnotations(
         val brought =
             file.imports
                 .filter { it.all }
-                .map { it.path to classes.brings(it.path, name) }
+                .map { it.path to classes.brings(it.path, name, scope) }
 
         // A class of the sources that such an import brings, also one nested in a class, goes first as well.
         val first = brought.any { (_, brings) -> brings == true } || classes.starred(name, scope).isNotEmpty()

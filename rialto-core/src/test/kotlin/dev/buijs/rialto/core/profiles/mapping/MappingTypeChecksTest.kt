@@ -84,6 +84,12 @@ class MappingTypeChecksTest {
             "string" to "nullOnly" to true,
             "list<string>" to "nulls" to true,
             "string" to "never" to false,
+            // No value fits this schema, so not even json does. One that admits null only does take json.
+            "json" to "never" to false,
+            "json" to "nullOnly" to true,
+            // A number admits every integer, so together they admit the integers.
+            "int32" to "whole" to true,
+            "string" to "whole" to false,
         )
 
     @TestFactory
@@ -130,6 +136,11 @@ class MappingTypeChecksTest {
             // A projection is an object.
             "Summary" to "obj" to false,
             "Summary" to "int" to false,
+            // Null needs no mapping of its own, whatever the other side holds.
+            "Box" to "nullOnly" to true,
+            "list<Box>" to "nullOnly" to true,
+            "list<Box>" to "nulls" to true,
+            "map<string, Box>" to "nullOnly" to true,
         )
 
     @TestFactory
@@ -193,7 +204,7 @@ class MappingTypeChecksTest {
                             properties: {$target: {source: $source}}
                             # An enum is mapped by M3.5, which asks for a converter; a schema that admits no
                             # value corresponds to none, also to itself.
-                            ignore: [enum, never]
+                            ignore: [enum, never, nevers, mails, mailMap]
                         """.trimIndent() to expected(valid, "/mappings/0/properties/$target")
                 },
             )
@@ -205,9 +216,16 @@ class MappingTypeChecksTest {
             mapOf(
                 toT("{tNull: {source: str}}") to emptyList(),
                 toT("{tText: {source: nullOnly}}") to emptyList(),
+                toT("{tRef: {source: nullOnly}}") to emptyList(),
                 toT("{tNever: {source: str}}") to listOf("$P052/tNever"),
                 toT("{tText: {source: never}}") to listOf("$P052/tText"),
                 toT("{tNever: {source: nullOnly}}") to listOf("$P052/tNever"),
+                // Also opposite a schema without a type, which any other schema corresponds to.
+                toT("{tNever: {source: any}}") to listOf("$P052/tNever"),
+                toT("{tAny: {source: never}}") to listOf("$P052/tAny"),
+                toT("{tAnys: {source: nevers}}") to listOf("$P052/tAnys"),
+                toT("{tAny: {source: nullOnly}}") to emptyList(),
+                toT("{tAnys: {source: strings}}") to emptyList(),
             ),
         )
 
@@ -239,7 +257,6 @@ class MappingTypeChecksTest {
             "Level" to "obj" to false,
             "Level" to "any" to true,
             "json" to "enum" to true,
-            "list<Level>" to "strings" to true,
             "list<Level>" to "numbers" to false,
             // A schema with `enum` and another type has the form of that type.
             "int32" to "intEnum" to true,
@@ -254,12 +271,46 @@ class MappingTypeChecksTest {
                 "json" to "level" to true,
                 "Level" to "anything" to true,
                 "Level" to "i32" to false,
-                "list<Level>" to "texts" to true,
-                "list<string>" to "levels" to true,
-                "list<Level>" to "levels" to true,
                 "list<Level>" to "nums" to false,
                 "list<int32>" to "levels" to false,
             )
+
+    @TestFactory
+    fun `schemas that contain themselves are compared once, and still differ where they differ`(): List<DynamicTest> =
+        contract.cases(
+            mapOf(
+                toT("{tTree: {source: tree}}") to emptyList(),
+                toT("{tTree: {source: forest}}") to emptyList(),
+                toT("{tTree: {source: wideTree}}") to emptyList(),
+                toT("{tTree: {source: textTree}}") to listOf("$P052/tTree"),
+                toT("{tDeep: {source: tree}}") to listOf("$P052/tDeep"),
+            ),
+        )
+
+    @TestFactory
+    fun `a list of an enum corresponds to a list of an enum or a string, with its members declared (M3_5)`():
+        List<DynamicTest> {
+        fun members(source: String) = "{v: {source: $source, members: {a: a, b: b}, fallback: a}}"
+
+        return contract.cases(
+            mapOf(
+                one(type = "list<Level>", properties = members("strings")) to emptyList(),
+                one(type = "list<Level>", properties = members("texts"), source = "Many") to emptyList(),
+                one(type = "list<string>", properties = members("levels"), source = "Many") to emptyList(),
+                one(type = "list<Level>", properties = members("levels"), source = "Many") to emptyList(),
+            ),
+        )
+    }
+
+    @TestFactory
+    fun `a string schema with enum is an enum in a collection too, whatever its format`(): List<DynamicTest> =
+        contract.cases(
+            mapOf(
+                toT("{tLinks: {source: mails, members: {a@example.org: 'https://example.org'}}}") to emptyList(),
+                toT("{tLinkMap: {source: mailMap, members: {a@example.org: 'https://example.org'}}}") to emptyList(),
+                toT("{tLinks: {source: plainMails, fallback: 'https://example.org'}}") to emptyList(),
+            ),
+        ) + fromWire("list<uuid>" to "mails" to false, "map<string, uuid>" to "mailMap" to false)
 
     @TestFactory
     fun `a reference has the form its identity ends in, also through a reference that is an identity`(): List<DynamicTest> =
@@ -306,7 +357,8 @@ class MappingTypeChecksTest {
             contract.messages(one("map<string, int32>", "{v: {source: int32}}")) +
                 contract.messages(one("list<Box>", "{v: {source: email}}")) +
                 contract.messages(one("string", "{v: {source: never}}")) +
-                contract.messages(one("Level", "{v: {source: int}}"))
+                contract.messages(one("Level", "{v: {source: int}}")) +
+                contract.messages(toT("{tNever: {source: any}}"))
 
         // then
         assertThat(messages).containsExactly(
@@ -317,6 +369,8 @@ class MappingTypeChecksTest {
             "'v' of One is string, which does not correspond to a schema that admits no value other than null, " +
                 "'never' of $W",
             "'v' of One is an enum, which does not correspond to an integer schema, 'int' of $W",
+            "'tNever' of $T is a schema that admits no value other than null, which does not correspond to a schema " +
+                "without a declared type, 'any' of $W",
         )
     }
 
@@ -425,6 +479,13 @@ class MappingTypeChecksTest {
                         ),
                 ) to emptyList(),
                 one("Shapes", "{v: {source: shape}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
+            ),
+        )
+
+    @TestFactory
+    fun `a reference maps as its entity or identity through a mapping of its own (M3_13, M4_1)`(): List<DynamicTest> =
+        contract.cases(
+            mapOf(
                 // A reference sent as its entity, also as the elements of a list.
                 one(PART_REF, "{v: {source: ref}}", own = listOf(OBJ_TO_PART)) to emptyList(),
                 one(PART_REF, "{v: {source: ref}}") to listOf(V),
@@ -435,6 +496,23 @@ class MappingTypeChecksTest {
                 one("{type: Pair, relation: reference}", "{v: {source: pairKey}}", own = listOf(KEY_TO_PAIR)) to
                     emptyList(),
                 one("{type: Pair, relation: reference}", "{v: {source: pairKey}}") to listOf(V),
+                // An identity that is a value object maps through a mapping of its own, and so may the entity. An inline
+                // schema can have neither.
+                one(KEYED_REF, "{v: {source: pairKey}}", own = listOf(KEY_TO_KEY)) to emptyList(),
+                one(KEYED_REF, "{v: {source: pairKey}}", own = listOf(KEY_TO_KEYED)) to emptyList(),
+                one(KEYED_REF, "{v: {source: pairKey}}") to listOf(V),
+                one(KEYED_REF, "{v: {source: obj}}", own = listOf(KEY_TO_KEY)) to listOf(V),
+                one(KEYED_REF, "{v: {source: uuid}}") to listOf(V),
+                one("{type: 'list<Keyed>', relation: reference}", "{v: {source: keys}}", own = listOf(KEY_TO_KEY)) to
+                    emptyList(),
+                one("{type: 'list<Keyed>', relation: reference}", "{v: {source: keys}}") to listOf(V),
+                one("{type: 'map<string, Keyed>', relation: reference}", "{v: {source: keyMap}}") to listOf(V),
+                // Also when the identity is a reference to an entity with such an identity.
+                one("{type: KeyLink, relation: reference}", "{v: {source: pairKey}}", own = listOf(KEY_TO_KEY)) to
+                    emptyList(),
+                one("{type: KeyLink, relation: reference}", "{v: {source: pairKey}}") to listOf(V),
+                // The same identity on both sides passes as it is.
+                one(KEYED_REF, "{v: {source: keyed}}", source = "Many") to emptyList(),
                 // Path keys build the value they lead into, so a property of the source with its name is no pair.
                 one("Box", "{v.name: {source: str}}") to emptyList(),
             ),
@@ -577,11 +655,15 @@ class MappingTypeChecksTest {
         const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget}"
         const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget}"
         const val PART_REF = "{type: Part, relation: reference}"
+        const val KEYED_REF = "{type: Keyed, relation: reference}"
         const val V = "RIALTO-P052 /mappings/0/properties/v"
         const val P052 = "RIALTO-P052 /mappings/0/properties"
         const val OBJ2 = "api#/components/schemas/Obj2"
         const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget}"
         const val KEY_TO_PAIR = "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget}"
+        const val KEY_TO_KEY = "{source: api#/components/schemas/PairKey, target: Key, direction: toTarget}"
+        const val KEY_TO_KEYED =
+            "{source: api#/components/schemas/PairKey, target: Keyed, direction: toTarget, properties: {key: {custom: true}}}"
 
         const val TYPES = """
 sources:
@@ -598,6 +680,9 @@ types:
   Lid: {kind: value, properties: {size: {type: int32}}}
   Shapes: {kind: union, discriminator: kind, variants: {box: Box, lid: Lid}}
   Pair: {kind: entity, identity: [a, b], properties: {a: {type: uuid}, b: {type: string}}}
+  Key: {kind: value, properties: {a: {type: uuid}, b: {type: string}}}
+  Keyed: {kind: entity, identity: [key], properties: {key: {type: Key}}}
+  KeyLink: {kind: entity, identity: [keyed], properties: {keyed: {type: Keyed, relation: reference}}}
   Many:
     kind: entity
     identity: [id]
@@ -618,6 +703,7 @@ types:
       anything: {type: json}
       levels: {type: 'list<Level>'}
       link: {type: Link, relation: reference}
+      keyed: {type: Keyed, relation: reference}
   Crate: {kind: value, properties: {name: {type: string}}}
 """
 
@@ -631,6 +717,13 @@ types:
       "W": {
         "type": "object",
         "properties": {
+          "mails": {"type": "array", "items": {"type": "string", "format": "email", "enum": ["a@example.org"]}},
+          "mailMap": {
+            "type": "object",
+            "additionalProperties": {"type": "string", "format": "email", "enum": ["a@example.org"]}
+          },
+          "plainMails": {"type": "array", "items": {"type": "string", "format": "email"}},
+          "nevers": {"type": "array", "items": {"allOf": [{"type": "string"}, {"type": "integer"}]}},
           "id": {"type": "string", "format": "uuid"},
           "str": {"type": "string"},
           "uuid": {"type": "string", "format": "uuid"},
@@ -680,7 +773,19 @@ types:
           "nulls": {"type": "array", "items": {"type": "null"}},
           "never": {"allOf": [{"type": "string"}, {"type": "integer"}]},
           "described": {"description": "Only a description", "x-order": 1},
+          "whole": {"allOf": [{"type": "integer"}, {"type": "number"}]},
           "pairKey": {"$ref": "#/components/schemas/PairKey"},
+          "keys": {"type": "array", "items": {"$ref": "#/components/schemas/PairKey"}},
+          "keyMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PairKey"}},
+          "tree": {"$ref": "#/components/schemas/Tree"},
+          "forest": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/components/schemas/Tree"}}},
+          "textTree": {"$ref": "#/components/schemas/TextTree"},
+          "wideTree": {
+            "allOf": [
+              {"type": "array", "items": {"$ref": "#/components/schemas/Tree"}},
+              {"items": {"$ref": "#/components/schemas/Tree"}}
+            ]
+          },
           "always": true
         }
       },
@@ -695,6 +800,8 @@ types:
           }
         ]
       },
+      "Tree": {"type": ["array", "integer"], "items": {"$ref": "#/components/schemas/Tree"}},
+      "TextTree": {"type": "array", "items": {"type": ["string"]}},
       "Obj2": {"type": "object", "properties": {"name": {"type": "string"}}},
       "PairKey": {
         "type": "object",
@@ -710,7 +817,18 @@ types:
           "tRefs": {"type": "array", "items": {"$ref": "#/components/schemas/Obj2"}},
           "tRefMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Obj2"}},
           "tAny": {},
+          "tAnys": {"type": "array", "items": {}},
+          "tLinks": {
+            "type": "array",
+            "items": {"type": "string", "format": "uri", "enum": ["https://example.org"]}
+          },
+          "tLinkMap": {
+            "type": "object",
+            "additionalProperties": {"type": "string", "format": "uri", "enum": ["https://example.org"]}
+          },
           "tText": {"type": "string"},
+          "tTree": {"$ref": "#/components/schemas/Tree"},
+          "tDeep": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
           "tNull": {"type": "null"},
           "tNever": {"allOf": [{"type": "string"}, {"type": "integer"}]}
         }

@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.PropertyDefault
-import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefault
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -416,6 +416,39 @@ class ExportSyntaxTest : ExportTestBase() {
             "RIALTO-E003 22 " + inCode("Length"),
         )
         assertThat(javaFindings(java)).containsExactly("RIALTO-E003 " + inCode("ValueObject"))
+    }
+
+    @Test
+    fun `a declaration after super with a type and a label is read`() {
+        // when
+        val types =
+            types(
+                """
+                interface B {
+                    fun foo() = 1
+                }
+
+                class A : B {
+                    val typed = super<B>@A.foo()
+
+                    @ValueObject
+                    class First(val c: Int)
+
+                    val labelled = super@A.hashCode()
+
+                    @ValueObject
+                    class Second(val c: Int)
+
+                    val plain = super<B>.foo()
+
+                    @ValueObject
+                    class Third(val c: Int)
+                }
+                """,
+            )
+
+        // then
+        assertThat(types.keys).containsExactly("First", "Second", "Third")
     }
 
     @Test

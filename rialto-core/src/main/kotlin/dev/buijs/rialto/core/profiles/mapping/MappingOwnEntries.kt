@@ -12,8 +12,7 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.sources.Schema
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.validation.CheckContext
 import tools.jackson.databind.JsonNode
 
@@ -63,11 +62,11 @@ internal class MappingOwnEntries(
             val source = end(mapping.source)
             val target = end(mapping.target)
             buildList {
-                if (mapping.direction != ContractValues.TO_SOURCE) {
+                if (mapping.direction.towardTarget) {
                     add(source to target)
                 }
 
-                if (mapping.direction != ContractValues.TO_TARGET) {
+                if (mapping.direction.towardSource) {
                     add(target to source)
                 }
             }

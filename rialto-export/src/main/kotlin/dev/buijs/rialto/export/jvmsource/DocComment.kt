@@ -25,7 +25,8 @@ package dev.buijs.rialto.export.jvmsource
  * is not a tag.
  *
  * **Inline tags.** In Javadoc, a line inside an inline tag is not a block tag either, even when it starts with `@`. For
- * example: `<pre>{@code …}</pre>` around several lines of code.
+ * example: `<pre>{@code …}</pre>` around several lines of code. A Markdown comment has no inline tags in a code block,
+ * and no fences in an inline tag. In any other comment a tag also opens in a code block, as the javadoc tool reads it.
  *
  * @property description the text before the first block tag
  * @property properties the text of each `@property` and `@param` tag that has one, by the name in the tag
@@ -47,6 +48,7 @@ internal data class DocComment(
     /** Divides the lines of a comment, in order, over the main description and the tags. */
     private class Reader(
         private val javadoc: Boolean,
+        private val markdown: Boolean,
     ) {
         val main = mutableListOf<Line>()
         val properties = linkedMapOf<String, MutableList<Line>>()
@@ -64,11 +66,12 @@ internal data class DocComment(
             val trimmed = text.trim()
             // In an inline tag a line that starts with @ is text, as the javadoc tool reads it.
             val tag = TAG.find(trimmed).takeIf { inline == 0 }
-            if (javadoc) {
+            val fences = !markdown || inline == 0
+            val open = fence
+            if (hasInlineTags(inCode = open != null)) {
                 inline = inlineDepth(inline, trimmed)
             }
 
-            val open = fence
             when {
                 open != null -> {
                     current?.add(Line(text, code = true))
@@ -78,10 +81,16 @@ internal data class DocComment(
                     current = under(tag)
                 }
                 else -> {
-                    fence = FENCES.firstOrNull { trimmed.startsWith(it) }
+                    fence = FENCES.firstOrNull { fences && trimmed.startsWith(it) }
                     current?.add(Line(text, code = fence != null))
                 }
             }
+        }
+
+        /** Checks whether `{@` opens an inline tag, given whether the line is [inCode], a code block. */
+        private fun hasInlineTags(inCode: Boolean): Boolean {
+            val refused = markdown && inCode
+            return javadoc && !refused
         }
 
         /**
@@ -142,7 +151,7 @@ internal data class DocComment(
             comment: String,
             javadoc: Boolean = false,
         ): DocComment {
-            val reader = Reader(javadoc)
+            val reader = Reader(javadoc, markdown = comment.startsWith(MARKDOWN))
             lines(comment).forEach(reader::read)
             return DocComment(
                 description = blocks(reader.main),

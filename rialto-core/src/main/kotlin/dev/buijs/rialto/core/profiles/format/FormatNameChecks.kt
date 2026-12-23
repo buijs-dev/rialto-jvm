@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractChecks

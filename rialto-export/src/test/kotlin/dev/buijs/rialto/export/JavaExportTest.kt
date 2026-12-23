@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.ShapeProperty
-import dev.buijs.rialto.core.api.model.ShapeRole
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.ShapeRole
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -247,7 +247,8 @@ class JavaExportTest : ExportTestBase() {
                 kotlin = "@ValueObject\ndata class Address(val city: String)",
             ).diagnostics.map { "${it.id} ${it.location} ${it.message}" },
         ).containsExactly(
-            "RIALTO-E002 Types.java:15:1 'Address' is exported as a type by two classes, here and at Other.kt:15:1",
+            "RIALTO-E002 Types.java:15:1 'Address' is exported as a type by two classes, " +
+                "example.Address here and example.Address at Other.kt:15:1",
             "RIALTO-E003 Types.java:18:1 Payment: Card and CreditCard have the same discriminator value 'card'",
         )
     }

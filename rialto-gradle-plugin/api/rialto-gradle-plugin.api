@@ -1,44 +1,32 @@
-public abstract class dev/buijs/rialto/gradle/api/RialtoExtension {
+public abstract class dev/buijs/rialto/gradle/AbstractContractTask : dev/buijs/rialto/gradle/AbstractRialtoTask {
 	public fun <init> ()V
 	public abstract fun getContract ()Lorg/gradle/api/file/RegularFileProperty;
-	public abstract fun getExportBase ()Lorg/gradle/api/file/RegularFileProperty;
-	public abstract fun getExportOutput ()Lorg/gradle/api/file/RegularFileProperty;
-	public abstract fun getExportSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
-}
-
-public final class dev/buijs/rialto/gradle/api/RialtoPlugin : org/gradle/api/Plugin {
-	public fun <init> ()V
-	public synthetic fun apply (Ljava/lang/Object;)V
-	public fun apply (Lorg/gradle/api/Project;)V
-}
-
-public abstract class dev/buijs/rialto/gradle/api/task/AbstractContractTask : dev/buijs/rialto/gradle/api/task/AbstractRialtoTask {
-	public fun <init> ()V
-	public abstract fun getContract ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getContractContents ()Lorg/gradle/api/provider/Provider;
 	public abstract fun getContractInputs ()Lorg/gradle/api/file/ConfigurableFileCollection;
-	public final fun getContractPaths ()Lorg/gradle/api/provider/Provider;
 }
 
-public abstract class dev/buijs/rialto/gradle/api/task/AbstractRialtoTask : org/gradle/api/DefaultTask {
+public abstract class dev/buijs/rialto/gradle/AbstractRialtoTask : org/gradle/api/DefaultTask {
 	public fun <init> ()V
+	public abstract fun getAmbiguous ()Lorg/gradle/api/provider/Property;
 	public abstract fun getOffline ()Lorg/gradle/api/provider/Property;
 }
 
-public abstract class dev/buijs/rialto/gradle/api/task/BundleTask : dev/buijs/rialto/gradle/api/task/AbstractContractTask {
+public abstract class dev/buijs/rialto/gradle/BundleTask : dev/buijs/rialto/gradle/AbstractContractTask {
 	public fun <init> ()V
 	public final fun bundle ()V
 	public final fun getContractLocation ()Lorg/gradle/api/provider/Provider;
-	public final fun getJson ()Lorg/gradle/api/provider/Provider;
 	public abstract fun getOutput ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getOutputLock ()Lorg/gradle/api/provider/Provider;
+	public final fun getOutputName ()Lorg/gradle/api/provider/Provider;
 }
 
-public abstract class dev/buijs/rialto/gradle/api/task/ExportTask : dev/buijs/rialto/gradle/api/task/AbstractRialtoTask {
+public abstract class dev/buijs/rialto/gradle/ExportTask : dev/buijs/rialto/gradle/AbstractRialtoTask {
 	public fun <init> ()V
 	public final fun export ()V
 	public abstract fun getBase ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getBaseContents ()Lorg/gradle/api/provider/Provider;
 	public abstract fun getBaseInputs ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public final fun getBaseLocation ()Lorg/gradle/api/provider/Provider;
-	public final fun getBasePaths ()Lorg/gradle/api/provider/Provider;
 	public abstract fun getOutput ()Lorg/gradle/api/file/RegularFileProperty;
 	public final fun getOutputLock ()Lorg/gradle/api/provider/Provider;
 	public final fun getOutputName ()Lorg/gradle/api/provider/Provider;
@@ -46,14 +34,28 @@ public abstract class dev/buijs/rialto/gradle/api/task/ExportTask : dev/buijs/ri
 	public final fun getTypeIndex ()Lorg/gradle/api/provider/Provider;
 }
 
-public abstract class dev/buijs/rialto/gradle/api/task/SourcesUpdateTask : dev/buijs/rialto/gradle/api/task/AbstractRialtoTask {
+public abstract class dev/buijs/rialto/gradle/RialtoExtension {
+	public fun <init> ()V
+	public abstract fun getContract ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getExportBase ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getExportOutput ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getExportSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+}
+
+public final class dev/buijs/rialto/gradle/RialtoPlugin : org/gradle/api/Plugin {
+	public fun <init> ()V
+	public synthetic fun apply (Ljava/lang/Object;)V
+	public fun apply (Lorg/gradle/api/Project;)V
+}
+
+public abstract class dev/buijs/rialto/gradle/SourcesUpdateTask : dev/buijs/rialto/gradle/AbstractRialtoTask {
 	public fun <init> ()V
 	public abstract fun getContract ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getExporting ()Lorg/gradle/api/provider/Property;
 	public final fun update ()V
 }
 
-public abstract class dev/buijs/rialto/gradle/api/task/ValidateTask : dev/buijs/rialto/gradle/api/task/AbstractContractTask {
+public abstract class dev/buijs/rialto/gradle/ValidateTask : dev/buijs/rialto/gradle/AbstractContractTask {
 	public fun <init> ()V
 	public abstract fun getMarker ()Lorg/gradle/api/file/DirectoryProperty;
 	public final fun validate ()V

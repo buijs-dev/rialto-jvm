@@ -17,7 +17,7 @@ profiles.
   that carries them compiles with Kotlin 2.2 or later.
 - `dev.buijs.rialto:rialto-core` exposes Jackson 3 (`tools.jackson`) in its API: the model and the documents carry
   `JsonNode` values.
-- CI builds and tests every module on Linux and on Windows; the coverage report holds every module with code,
+- CI builds and tests every module on Linux, macOS and Windows; the coverage report holds every module with code,
   also the command line and the Gradle plugin.
 
 ### Added
@@ -37,6 +37,18 @@ profiles.
   have none.
 - Each violation of the JSON Schema is one `RIALTO-K002`, sorted by place: two types of different kinds each keep their
   own findings, and a number too large to check is a finding, not an exception.
+- An action with `after: {navigate: <view>}` names a view of the contract, else it is `RIALTO-K004`. The model has
+  `ViewAfter` for it, with `Reload`, `Reset` and `Navigate`, where it had a `JsonNode`.
+- The `discriminator` of a stored union is a column of the table of the union, with `strategy: joined` too, else it is
+  `RIALTO-S002` (K1.2).
+- A contract over several files is checked for its format version first: one of another version is one `RIALTO-K003`,
+  without the findings of its fragments. A fragment that has two names, such as `types.yaml` and `Types.yaml` on macOS and
+  Windows or a link to it, is read once. A fragment with `info`, such as a bundle that `include` matches, is
+  `RIALTO-K008` with a hint.
+- A document over a limit of the JSON or YAML parser, such as a number of more than 1000 digits or more than 500 levels, is
+  a finding and no longer a crash. A key that is used twice, and a second document, are reported with their line and
+  column. Schemas that contain themselves through an array, and a long chain of projections, are checked in little time
+  and without a stack overflow.
 - A YAML contract or fragment with a tag beyond the core schema, an anchor, an alias or a key that is not a string is
   `RIALTO-K001` at its line (K1.11). OpenAPI and AsyncAPI sources may use all of YAML.
 - A document that does not parse is reported at the line and column where the parser stopped, with its message on one
@@ -45,6 +57,13 @@ profiles.
 - A contract of many fragments is merged in a time that grows with its size, no longer with its square.
 - Fragments and migrations without a version are read in code point order, as the specification says. The paths of
   migrations count from the directory before the first `*`, so a bundle written among them reads them in the same order.
+- The variants of a union share one identity type when the types are equal, however they are written: `map<string,int32>`
+  is `map<string, int32>`.
+- `Mapping.direction`, `MappingConverter.nulls` and `scope`, and `MappingProperty.onDuplicate` are the enums
+  `MappingDirection`, `MappingConverterNulls`, `MappingConverterScope` and `MappingDuplicatePolicy`, where they were
+  strings.
+- The constant collections of the model, such as `TypeExpression.MAP_KEYS` and `ErrorStandardCodes.CATEGORIES`, cannot be
+  changed from Java.
 - A `rest` binding must name an OpenAPI operation, `<source>#/paths/<path>/<method>`: one that resolves to a path item
   or to an element inside an operation is `RIALTO-S002`.
 - `SourceRef`, `OpenApiOperation`, `Sources.table` and `Sources.element` are public: a generator looks up a reference
@@ -63,7 +82,7 @@ profiles.
 - A run that is interrupted while it fetches a remote source stops with an `InterruptedException`, and the command line
   exits with 130. It no longer reports the source as `RIALTO-S003`.
 - `Requirements` finds `mapping.nested` for a property with a projection or a union as its type (M4.1).
-- The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.api.index.TypeIndex` in `rialto-core`: its model, where
+- The type index (`contract.jvm.json`) is `dev.buijs.rialto.core.index.api.TypeIndex` in `rialto-core`: its model, where
   it is (`of`), how `rialto-export` writes it and how a generator reads it (`read`), in one place.
 - Each finding is a `Diagnostic` with a standard code (`RIALTO-K…`, `RIALTO-S…`), the requirement it enforces, a
   message, an optional hint and a location: file, line, column and JSON Pointer. The codes are the specification's. See
@@ -116,7 +135,9 @@ profiles.
 - `pattern` is an ECMA-262 regular expression (joni): the JSON Schema rejects one that is not (`RIALTO-K002`), and
   defaults are matched with the same engine. The forms joni reads beyond ECMA-262 are refused as well, as a client in
   JavaScript would refuse them: a group `(?` other than `(?:`, a lookaround or a named group, so inline flags such as
-  `(?i)`, atomic groups and comments; a possessive quantifier such as `a*+`; and a POSIX class such as `[[:alpha:]]`.
+  `(?i)`, atomic groups and comments; a possessive quantifier such as `a*+`; and a POSIX class such as `[[:alpha:]]` or
+  `[[:^alpha:]]`. The message says which form it is. A back reference by number, such as `(a)\1`, is ECMA-262 but is not
+  read: the message says to name the group and write `\k<name>`.
 - A type of a known `kind` that fails the JSON Schema gets only the findings of its kind, not those of every other
   kind.
 - A mapping side in an OpenAPI or AsyncAPI document is one of `#/components/schemas`, itself an object
@@ -130,7 +151,8 @@ profiles.
   as integers, is not, and `null` in an `enum` is no member. A shape as a side has the properties it selects, not
   every property of its source. A nullable boolean, also through `anyOf` with null, is no presence flag
   (`RIALTO-P039`); toward the source two entries never fill the same path (C5.2, `RIALTO-P025`). A projection
-  property is nullable when its path can end in null, also through other projections.
+  property is nullable when its path can end in null, also through other projections and through a list or set whose
+  elements can be null (M3.12).
 - A union mapping is checked in each direction it declares (M3.10, `RIALTO-P050`): every discriminator value of the
   side the values come from has a counterpart, and toward the source only one. That holds between two schemas with a
   `discriminator.mapping` too. The discriminator that a variant declares is its constant, so it needs no `members`.
@@ -138,6 +160,16 @@ profiles.
   that union or its own `allOf`: its discriminator needs no entry, also when the contract names it differently.
 - On a side of the contract, a `source` or `ignore` path resolves all the way, not only its first name (M2.8,
   `RIALTO-P025`).
+- A property is mapped or ignored, never both (M2.8, `RIALTO-P025`), also when an entry maps only a part of it, such as
+  `address.city` next to `ignore: [address]`. An entry with `custom: true`, `presence` or
+  `version: stored` maps no value itself, so its property may be ignored. An `ignore` no longer turns off the checks of an
+  entry that maps the property of that name on the other side.
+- The `members` of an entry also relate the elements of a list or set and the values of a map (M3.5, `RIALTO-P050`):
+  a `list<Colour>` onto an array of strings with an `enum` was accepted without them. `members`, `fallback` and
+  `unknown` on a pair without an enum are an error, as they do nothing there, and a value object with `wraps: string`
+  opposite an enum is an open string. A `version: stored` opposite an enum is no enum mapping.
+- `type: null` without quotes in a YAML source is the type `null`, as in `oneOf: [<schema>, {type: null}]` and
+  `type: [string, null]` (M2.8). It was read as no type, so the reference was not nullable and its properties were missing.
 - Toward the target, two entries never fill the same property, such as `v` and `v.q` (C5.2, `RIALTO-P025`).
 - In each direction a mapping declares, a property that does not admit null is never filled from one that does
   (M3.12, `RIALTO-P051`): a contract property without `nullable`, or a required property of a schema that does not
@@ -154,7 +186,11 @@ profiles.
   when a type of each is equal or `integer` and `number`, with string formats that are equal or absent. A converter in
   each declared direction converts itself, and `json` and a schema without a `type` hold anything. An enum corresponds
   to an enum, a string and `json` only, not to a number or a boolean, and a schema with `enum` and a type other than
-  `string` has the form of that type. A reference has the form its identity ends in, also when that is a reference
+  `string` has the form of that type. A `string` schema with `enum` is an enum in a list or map too, whatever its
+  `format`. A schema that no value fits corresponds to nothing, also not to `json` or a schema without a `type`, while an
+  `integer` and a `number` in an `allOf` admit the integers, and a schema of only null needs no mapping of its own. A
+  reference to an entity whose identity is a value object maps through a mapping of its own with that value object, also
+  when the schema is inline. A reference has the form its identity ends in, also when that is a reference
   itself; one whose identity does not resolve is left to `P001`. `P051` and `P052` take their pairs from one place,
   `MappingPair`.
 - A time of day is the scalar `localTime`, as rialto-spec names it (`TypeExpression.Scalar.LOCAL_TIME`), and
@@ -163,6 +199,8 @@ profiles.
   `format: date-time`, which have an offset (M3.13, `RIALTO-P052`). Export writes a `java.time.LocalTime` as a
   `localTime`.
 - The bounds of a shape property admit a value, together with those of its source property (D3.1, `RIALTO-P047`).
+- The bounds of an `int32`, `int64` or `decimal(p,s)`, also a wrapped one, leave a value of that type (D3.1,
+  `RIALTO-P047`). `minimum: 3000000000` on an `int32` does not, nor `exclusiveMinimum: 4` with `exclusiveMaximum: 5`.
 - A default of a date or time type is any text that generated code reads, by the grammar of rialto-spec (D3.1, K2.13):
   also a time without seconds, an `instant` with any offset, a `zonedDateTime` without a zone or with suffix tags,
   and weeks in a `period`. Only values that every platform holds fit (K2.14): the years 0001..9999, also in UTC, an
@@ -176,7 +214,8 @@ profiles.
   (`RIALTO-S006`), and references into a source of the wrong kind or a mapping side that is not a schema
   (`RIALTO-S007`).
 - `Requirements.of(contract)` lists the capabilities and strategies a contract uses, per profile, as the
-  `# capabilities:` line of the shared test contracts names them. A projection or shape needs what the properties it
+  `# capabilities:` line of the shared test contracts names them. An entry with only `fallback` or `unknown` needs
+  `mapping.enum` too. A projection or shape needs what the properties it
   takes from its source need.
 
 **Contracts over several files**
@@ -184,14 +223,17 @@ profiles.
 - A root lists its fragments under `include` (`*` and `**`). Every command reads the merged document, and findings
   name the fragment and line they are in.
 - A pattern of `include`, or of an SQL source over migrations, may be written with `./` or `..`, and may name a
-  directory that is a symbolic link. Only the directories it can match are read, and for `include` none outside that of
-  the contract. One that cannot be read, or a path the file system does not take, is a finding (`RIALTO-K007`,
+  directory that is a symbolic link. Only the directories it can match are read, each a few times at most however many
+  `**` it has, and for `include` none outside that of the contract. One that cannot be read, or a path the file system does not take, is a finding (`RIALTO-K007`,
   `RIALTO-S001`).
 - `ContractFiles.bundle` writes that merged document, as JSON for an output ending in `.json` and YAML otherwise, and
   moves local source paths along with it. A text that YAML would read as something else, such as `0x1F` or `.Inf`, is
   written between quotes. The output is replaced in one step, and one that is the contract itself, its lock, a
-  fragment or a local source is refused before anything is written. `ContractValidator.bundle` validates the contract
-  first, and writes nothing when there are errors.
+  fragment or a local source is refused before anything is written (`ContractFiles.refuseInput`). So is an output
+  whose lock is such a file, or that is a file that the contract names but that does not exist yet.
+  `ContractValidator.bundle` validates the contract first, and writes nothing when there are errors.
+- A bundle with remote sources gets a lock with the pins of the contract, such as `bundled.rialto.lock`, so it reads the
+  same documents (K4.1, K5.1). `RialtoLock.copy` writes it, and does the same for an export.
 - `ContractFiles.inputs` lists every file a result depends on, for build tools.
 
 **Sources**
@@ -204,6 +246,16 @@ profiles.
   `RIALTO-S001` with the file and the line, as what follows it cannot be told apart. So is a definition in a table that
   has no name or no type. A comma in `ARRAY['a', 'b']` separates no columns, `ON DELETE SET DEFAULT` gives a column no
   default, `exclude` may be the name of a column, and a new primary key takes the place of the one a migration dropped.
+  A command of psql, such as `\set ON_ERROR_STOP on`, is skipped up to the end of its line.
+- Tables of one name in two SQL schemas are kept apart, so `DROP TABLE audit.orders` leaves `app.orders` as it is. A
+  reference to such a name is `RIALTO-S002` with both tables in the hint (`SourceContent.Sql.ambiguous`), as a reference
+  cannot name an SQL schema. `ALTER TABLE … SET SCHEMA` is read.
+- A generated column is `NOT NULL` only when it is `GENERATED … AS IDENTITY`, not when it refers to a table called
+  `identity`.
+- The `children` and `links` of a stored projection are checked too: their `parentKey`, `order` and `ownerKey` are columns
+  of the table of the child (`RIALTO-S002`).
+- A finding on a `rest` per source is at the key of that source, and a key that names another source than its reference
+  is `RIALTO-K004`.
 - An alias in a YAML source stands for the node of its anchor. Aliases that together repeat more than 1,000,000
   elements, or that lead to themselves, are `RIALTO-S001`.
 - YAML is read up to 64 MiB. `.inf` and `.nan` have no JSON form, so they are refused with their place.
@@ -213,15 +265,25 @@ profiles.
   `~/.cache/rialto` (or `RIALTO_CACHE`). A changed upstream document fails until `RemoteSources.update` (or
   `rialto sources update`) accepts it. `RemoteMode.OFFLINE` reads only the cache. A `RemoteAccess` passed to
   `ContractValidator.validate` and `RemoteSources.update` sets how sources are fetched and how long a run waits for
-  the lock. A run with an error of any kind writes nothing to the lock: it is written after the last check. A URL that
-  several sources share is fetched once. A fetch takes at most 2 minutes and 64 MiB, else it is `RIALTO-S003`. An
-  empty `RIALTO_CACHE` or `rialto.cache` counts as not set.
-- Runs that work on the same contract change its lock under a file lock and replace it atomically. Contracts in one
+  the lock. A run with an error of any kind writes nothing to the lock: it is written after the last check. An update
+  or export of a contract whose `sources` do not fit the schema, such as `sources: []`, reports that and keeps every
+  pin. A URL that
+  several sources share is fetched once. A fetch takes at most 2 minutes and 64 MiB, else it is `RIALTO-S003`, and the
+  body of an answer that is not `200` is not read. A document with a long name is cached under the end of that name, and one with
+  a name that Windows keeps for a device, such as `con.json`, under `_con.json`. An
+  empty `RIALTO_CACHE` or `rialto.cache` counts as not set. The scheme may be in any case, such as `HTTPS://`. A URL with
+  a `*` is a remote source, not a path over migrations.
+- Runs that work on the same contract and use the same cache change its lock under a file lock and replace it atomically.
+  A lock without sources is removed. The lock is named after the contract as its directory lists it, so `shop.yaml` for
+  `Shop.yaml` finds the same lock on macOS and Windows. Contracts in one
   directory each have their own lock. A lock that cannot be read, names a URL twice, or belongs to another contract, is
   an error (`RIALTO-K010`), never an empty lock. When no file lock can be created in the cache, the lock is not changed.
   A lock with keys that a newer version of Rialto added reads, but is never written: a run that must change it is
   `RIALTO-K010`. An export or bundle that would replace the lock of another contract, such as an output `shipment.yaml`
-  next to `shipment.rialto.yaml`, is `RIALTO-K010` too.
+  next to `shipment.rialto.yaml`, is `RIALTO-K010` too. So is one that would replace a lock that cannot be read,
+  such as one with a merge conflict: that lock stays, as it may be the only copy of the pins of another contract. An
+  output that shares its lock with the contract, also through a linked directory, is `RIALTO-K010` when that lock has pins
+  or names the contract, and else leaves it as it is.
 - `RialtoLock` is made with `RialtoLock.of(root)`; its constructor and `update` are internal, as are `Position` and
   how `Sources` resolves a reference (`Sources.Resolution`).
 - A migration or cached document that cannot be read, and a cache that cannot store a fetched source, are findings
@@ -230,21 +292,24 @@ profiles.
   old content or the new, never a part, where the file system can rename atomically; elsewhere it falls back to a plain
   rename. The contract, its lock, the cache and the type index of an export are written so. A temporary file that
   replaces a file is for its owner only until it has the rights of that file. A pipe or device is written to
-  directly. On Windows it tries again for a moment while a reader has the file open. A link is followed as the file system
+  directly. On Windows it tries again for a moment while another process has the file open. The bytes are on the disk before
+  the rename, so a crash leaves the old content or the new, never an empty file. A link is followed as the file system
   follows it, also one with `..` behind a linked directory.
 
 **Model**
 
 - `Contract` and its sections mirror the document one to one, including the top-level `x-…` extension keys.
-- The public API of every module is in its `api` package, and only what other modules or a generator use is public:
-  `dev.buijs.rialto.core.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`) with `model`, `sources`,
-  `diagnostics`, `document`, `capabilities`, `lock` and `index`; `dev.buijs.rialto.export.api` (`ContractExporter`);
-  `dev.buijs.rialto.gradle.api` (the plugin, its extension and its tasks); `dev.buijs.rialto.io.api`. The types of the
-  model are named after their section, so that what belongs together groups by name: `ContractInfo`, `Auth*`,
-  `Property*`, `Shape*`, `ErrorFieldWire`, `Event*`, `Mapping*`, `Operation*` and `OperationList*`, `Storage*`, `View*`.
+- The public API is in `api` packages, and only what other modules or a generator use is public. In `rialto-core` every
+  feature has its own: `dev.buijs.rialto.core.contract.api` (`ContractValidator`, `ContractFiles`, `ContractWriter`),
+  and `model.api`, `sources.api`, `diagnostics.api`, `document.api`, `capabilities.api`, `lock.api` and `index.api`.
+  `rialto-export` and `rialto-io` have one: `dev.buijs.rialto.export.api` (`ContractExporter`) and
+  `dev.buijs.rialto.io.api`. The Gradle plugin, its extension and its tasks are in `dev.buijs.rialto.gradle`. The types of the model are named after their
+  section, so that what belongs together groups by name: `ContractInfo`, `Auth*`, `Property*`, `Shape*`,
+  `ErrorFieldWire`, `Event*`, `Mapping*`, `Operation*` and `OperationList*`, `Storage*`, `View*`.
 - Every library declares its visibility (explicit API mode) and has its public API in a dump (`api/<module>.api`) that
   the build checks, so a change of the API is never by accident.
-- `ContractWriter` writes a model back to YAML. Reading that YAML gives the same model. It also gives the document
+- `ContractWriter` writes a model back to YAML. Reading that YAML gives the same model. An entity or a shape without
+  properties keeps its `properties`, which the JSON Schema requires. JSON has `\n` as its line break on every platform. It also gives the document
   of a model and writes a document as it is, for code that changes a contract it read and keeps what the model does
   not hold: `ContractValidator.readModel` returns the model with the document it was mapped from.
 
@@ -258,14 +323,16 @@ profiles.
   the specification and reports which it passes. The command can be this command line or the tool of someone else.
 - Exit codes: `0` success, `1` errors or a file that cannot be written, `64` wrong usage, `70` when rialto itself
   fails. Every command reads its options in one pass: an unknown option, one given twice or one without its value,
-  and a path the file system cannot have, are wrong usage. `--` ends the options. `rialto --help` (also `-h`, `help`,
-  or `--help` after a command) prints the usage with exit code 0, and `rialto --version` the version.
+  and a path the file system cannot have, are wrong usage. The first line of the output names the wrong argument. `--` ends the options. `rialto --help` (also `-h`, `help`,
+  or `--help` after a command) prints the usage with exit code 0, and `rialto --version` the version. `--version` with
+  another argument is wrong usage, and so is `--offline` with `--no-validate`, as that reads no sources.
 - A finding in text names its file relative to the directory of the root, so two fragments with one name are told
   apart (K5.5); the Gradle plugin does the same, and so does `file` with `--format json` (`Location.fileFrom`). A
   contract that does not exist is `RIALTO-K001` in every command. The JSON is UTF-8 on every platform, whatever the
   locale of the terminal.
 - An interrupted `rialto conformance` stops the commands it started, and what they started, before it ends, also on
-  Ctrl+C, and its exit code is `130`. A program given as a relative path with `\`, as on Windows, is made absolute too,
+  Ctrl+C, and its exit code is `130`. The commands of several jobs are stopped together, within 10 seconds, also
+  where a sandbox refuses to list what a command started. A program given as a relative path with `\`, as on Windows, is made absolute too,
   and a timeout must be positive.
 
 **Export from annotated code** (`rialto-annotations`, `rialto-export`)
@@ -287,6 +354,12 @@ profiles.
   a class at the line of the class. A source directory that does not exist adds nothing and is a warning, `RIALTO-E005`,
   so a project may name `src/main/kotlin` and `src/main/java` and have one of them; a `.kt` or `.java` file that does
   not exist is an error.
+- An output is refused when it, its rejected file, its type index or one of their locks is one of the Kotlin or Java
+  sources, or a file that the base is read from. So is one that is the same file as its rejected file, through a link. A
+  lock of a newer version next to the rejected file stays. A rejected file whose lock would be that of another contract, such as `shop.rejected.json`, is
+  `RIALTO-K010`, and that lock stays.
+- The export follows symbolic links to directories, and a directory that cannot be read is `RIALTO-E005`. A constant or
+  class that the code cannot see, such as one that is `private` in another file, is passed over as the compiler does.
 - Next to the exported contract, the export writes its type index, `<name>.jvm.json`: per exported type and shape the
   qualified name of its class, and per enum member its constant, object or record, with the holder of an unknown
   value of an extensible enum. A generator of JVM code reads the authored names from it; it is not part of the
@@ -360,6 +433,13 @@ profiles.
   brings `UUID` and the other classes of the JDK. An annotation of Rialto that another module brings as well
   (`@Pattern` beside `java.base`) is `RIALTO-E003`, as is one beside a module,
   a static import with `*` or a package outside the sources and the JDK, whose classes the export cannot tell.
+- A Kotlin `typealias` with the name of an annotation makes that name ambiguous in the same way, so a class under
+  `@Entity` is not left out without a finding.
+- A number that starts with a dot (`.5`) is read as a number in Kotlin too, and an `in` or `out` may stand before a
+  function type, an annotation or a line break (`List<out (Int) -> Unit>`).
+- In a Markdown comment of Java, a `{@` in a code block opens no inline tag, so a `@param` after it is read.
+- One string for `members` by its name (`members = "shipped"`) is `RIALTO-E003` in Kotlin, which needs an array there. In
+  Java it is still an array of one.
 - The arguments of an annotation are held against its declaration, as Kotlin and Java hold them: one it does not
   have, one given twice, a missing one without a default, an annotation written twice, an empty string where there
   is no default, or an entry of another enum than the parameter takes is `RIALTO-E003`, with the declaration as its
@@ -423,9 +503,10 @@ profiles.
 - `rialtoValidate` and `rialtoBundle` track the contract, its fragments, local sources, migrations and the lock.
   They are cacheable and stay up to date until one of those changes, also with Gradle's configuration cache: a
   fragment or migration that a pattern of the contract matches later is an input of the next run, and so is a file
-  that moved to another directory. A task registered by hand, of the type of one of these, derives those inputs from its
-  contract too. The format of a bundle and the name of an exported contract are inputs too.
+  that moved to another directory, or two files with one name that swap their contents. A task registered by hand, of the type of one of these, derives those inputs from its
+  contract too. The name of a bundle and of an exported contract are inputs too, and their locks are outputs.
 - A run that writes the lock, such as the first one with a new remote source, is never taken from the build cache:
   `RemoteSources.isPinned` tells whether the lock pins exactly the remote sources of a contract.
 - `rialtoSourcesUpdate` says that it has nothing to do for an export without a base, and fails with `--offline`. A
-  build without a contract fails with a message that names `rialto.contract` and `rialto.exportSources`.
+  build without a contract fails with a message that names `rialto.contract` and `rialto.exportSources`. So does a build
+  that sets both, unless the contract is the file of `exportOutput`.

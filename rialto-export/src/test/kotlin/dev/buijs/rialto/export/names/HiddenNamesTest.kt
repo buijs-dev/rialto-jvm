@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export.names
 
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat

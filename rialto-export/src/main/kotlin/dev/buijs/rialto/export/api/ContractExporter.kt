@@ -13,41 +13,38 @@
 
 package dev.buijs.rialto.export.api
 
-import dev.buijs.rialto.core.api.ContractFiles
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.ContractWriter
-import dev.buijs.rialto.core.api.ReadContract
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.diagnostics.Severity
-import dev.buijs.rialto.core.api.diagnostics.hasErrors
-import dev.buijs.rialto.core.api.index.TypeIndex
-import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.api.lock.RialtoLock
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.sources.RemoteMode
-import dev.buijs.rialto.core.api.sources.RemoteSources
+import dev.buijs.rialto.core.contract.api.ContractFiles
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractWriter
+import dev.buijs.rialto.core.contract.api.ReadContract
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.diagnostics.api.hasErrors
+import dev.buijs.rialto.core.index.api.TypeIndex
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.lock.api.RialtoLock
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.sources.api.RemoteMode
+import dev.buijs.rialto.core.sources.api.RemoteSources
 import dev.buijs.rialto.export.Dialect
 import dev.buijs.rialto.export.ExportDerived
 import dev.buijs.rialto.export.ExportDiagnostics
 import dev.buijs.rialto.export.ExportDocument
 import dev.buijs.rialto.export.ExportScan
+import dev.buijs.rialto.export.SourceFiles
 import dev.buijs.rialto.export.jvmsource.Sources
 import dev.buijs.rialto.export.jvmsource.UnreadableSource
-import dev.buijs.rialto.io.api.osMessage
 import dev.buijs.rialto.io.api.relocatedPath
-import java.io.IOException
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.extension
-import kotlin.io.path.invariantSeparatorsPathString
-import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 import kotlin.io.path.notExists
-import kotlin.io.path.walk
 
 /**
  * Exports a contract from Kotlin and Java sources annotated with `dev.buijs.rialto.annotations`.
@@ -71,9 +68,6 @@ public object ContractExporter {
 
     /** The file extensions of Kotlin and Java sources. */
     private val EXTENSIONS = setOf("kt", "java")
-
-    /** Matches the suffix of the file name of a contract, such as `.rialto.yaml`. The suffix may be empty. */
-    internal val CONTRACT_SUFFIX = Regex("""(\.rialto)?(\.(yaml|yml|json))?$""")
 
     /** The guide to the annotations, which describes every form of source that the exporter reads. */
     private const val DOCS = "docs/annotations.md"
@@ -102,8 +96,8 @@ public object ContractExporter {
      * @param remote how the remote sources of [base] are read
      * @return [Outcome.Ok] with the exported contract, or [Outcome.Nok] with the findings. These come from the base,
      *   its remote sources, the annotations (`RIALTO-E`) or the validation of the result.
-     * @throws java.io.IOException when [output] or its directory cannot be written, or when [output] or its rejected
-     *   file is a file that [base] is read from
+     * @throws java.io.IOException when [output] or its directory cannot be written, or when [ContractFiles.refuseInput]
+     *   refuses [output], its rejected file, its type index or a lock of the first two
      */
     public fun export(
         sources: List<Path>,
@@ -117,14 +111,16 @@ public object ContractExporter {
                 is Outcome.Ok -> read.value
             }
 
-        val rejected = rejectedOf(output)
-        base?.let { root -> listOf(output, rejected).forEach { ContractFiles.refuseInput(root, it) } }
         val built =
             when (val built = build(sources, read?.contract)) {
                 is Outcome.Nok -> return built
                 is Outcome.Ok -> built
             }
 
+        val rejected = rejectedOf(output)
+        val inputs = built.value.files + base?.let(ContractFiles::inputs).orEmpty()
+        val locks = listOf(output, rejected).mapNotNull { RialtoLock.targetOf(from = base, to = it) }
+        ContractFiles.refuseInput(inputs, listOf(output, rejected, typeIndexOf(output)) + locks)
         val exported = relocateSources(built.value.contract, base, output)
 
         // The pins of the base first: without them the output would pin whatever a source holds at each export.
@@ -136,26 +132,15 @@ public object ContractExporter {
 
         // Validated in a file of its own, so a contract with errors never takes the place of the output.
         val document = ExportDocument.of(exported, read?.document)
-        ContractWriter.write(document, rejected)
-        findings += copyLock(base, rejected)
-
-        // The sources are read by now, and the contract reads what the base pins: an update is not done twice.
-        val mode = if (remote.mode == RemoteMode.UPDATE) RemoteMode.LOCKED else remote.mode
-        findings +=
-            ContractValidator
-                .validate(
-                    rejected,
-                    mode,
-                    remote.access,
-                ).diagnostics
-                .map { atSource(it, built.value) }
-        RialtoLock.of(rejected).file.deleteIfExists()
+        findings += validate(document, base, rejected, remote).map { atSource(it, built.value) }
         if (findings.hasErrors()) {
             return Outcome.Nok(findings)
         }
 
         rejected.deleteIfExists()
-        findings += copyLock(base, output)
+        // The lock first, as it can refuse. A failure after it leaves pins of sources that the contract before it does
+        // not have or pins again, which its next validation reports or removes.
+        findings += RialtoLock.copy(from = base, to = output)
         if (!findings.hasErrors()) {
             // The index first: each file is written atomically, the two together are not. A failure in between leaves
             // a newer index next to the contract before it, which names classes it does not have, rather than a
@@ -168,6 +153,39 @@ public object ContractExporter {
     }
 
     /**
+     * Writes [document] to [rejected], validates it there and returns the findings.
+     *
+     * The validation reads the pins of [base] from a lock next to [rejected], which is removed afterwards. That lock may
+     * be the one of another contract. Then nothing is written, and the finding says so.
+     */
+    private fun validate(
+        document: ObjectNode,
+        base: Path?,
+        rejected: Path,
+        remote: RemoteReads,
+    ): List<Diagnostic> {
+        rejected.toAbsolutePath().parent.createDirectories()
+        val refused = RialtoLock.copy(from = base, to = rejected)
+        if (refused.isNotEmpty()) {
+            return refused
+        }
+
+        // The base has the same lock when its name differs from [rejected] in the extension only. That lock stays.
+        val temporary = RialtoLock.targetOf(from = base, to = rejected) != null
+        // The sources are read by now, and the contract reads what the base pins: an update is not done twice.
+        val mode = if (remote.mode == RemoteMode.UPDATE) RemoteMode.LOCKED else remote.mode
+        return try {
+            ContractWriter.write(document, rejected)
+            ContractValidator.validate(rejected, mode, remote.access).diagnostics
+        } finally {
+            if (temporary) {
+                // Without pins there is no lock. One with keys of a newer version stays, which is no finding here.
+                RialtoLock.copy(from = null, to = rejected)
+            }
+        }
+    }
+
+    /**
      * Returns the file that holds the contract for [output] until it is valid.
      *
      * For example: `contract.rejected.rialto.yaml` for `contract.rialto.yaml`.
@@ -175,8 +193,11 @@ public object ContractExporter {
      * The file is next to [output], because the source paths in it are relative. It stays when the contract has errors,
      * because findings may point at its lines. The next successful export removes it.
      */
-    private fun rejectedOf(output: Path): Path =
-        output.resolveSibling(output.name.replaceFirst(CONTRACT_SUFFIX, ".rejected$0"))
+    private fun rejectedOf(output: Path): Path {
+        // The type index has the name of the contract without its suffix, so that rule is in one place.
+        val name = typeIndexOf(output).name.removeSuffix(".jvm.json")
+        return output.resolveSibling("$name.rejected${output.name.removePrefix(name)}")
+    }
 
     /**
      * Returns the file of the type index of the contract [output].
@@ -211,18 +232,10 @@ public object ContractExporter {
             )
         }
 
-        val read = Sources(sourceFiles(sources))
-        read.unreadable.forEach {
-            diagnostics.error(
-                code = Code.UNREADABLE_SOURCE,
-                message = it.message,
-                location = Location(it.path, it.line),
-                hint = it.hint ?: hint(it.reason, Dialect.of(it.language).language),
-            )
-        }
+        val read = read(sources, diagnostics)
 
         // Without every declaration, the rest would report types as unknown that are only unread.
-        if (read.unreadable.isNotEmpty()) {
+        if (diagnostics.all.hasErrors()) {
             return Outcome.Nok(diagnostics.all)
         }
 
@@ -244,7 +257,44 @@ public object ContractExporter {
         val check = ExportDerived.Check(merged, diagnostics)
         scan.derived.forEach(check::check)
 
-        return Outcome.of(Built(merged, scan.typeClasses, scan.shapeClasses, scan::sourceOf), diagnostics.all)
+        return Outcome.of(
+            Built(
+                contract = merged,
+                files = read.files.map { it.path },
+                typeClasses = scan.typeClasses,
+                shapeClasses = scan.shapeClasses,
+                sourceOf = scan::sourceOf,
+            ),
+            diagnostics.all,
+        )
+    }
+
+    /** Reads every file of [sources], and reports each directory and file that cannot be read. */
+    private fun read(
+        sources: List<Path>,
+        diagnostics: ExportDiagnostics,
+    ): Sources {
+        val found = SourceFiles(sources, EXTENSIONS)
+        found.unreadable.forEach { (directory, reason) ->
+            diagnostics.error(
+                code = Code.UNREADABLE_SOURCE,
+                message = "The directory cannot be read: $reason",
+                location = Location(directory),
+                hint = "Give the export access to it, or leave it out of the sources",
+            )
+        }
+
+        val read = Sources(found.files)
+        read.unreadable.forEach {
+            diagnostics.error(
+                code = Code.UNREADABLE_SOURCE,
+                message = it.message,
+                location = Location(it.path, it.line),
+                hint = it.hint ?: hint(it.reason, Dialect.of(it.language).language),
+            )
+        }
+
+        return read
     }
 
     /**
@@ -264,11 +314,13 @@ public object ContractExporter {
     /**
      * The contract that [build] exported, with the class of each type and shape that comes from the annotations.
      *
+     * @property files the Kotlin and Java files that were read
      * @property sourceOf returns the location in the sources that declares the target of a JSON Pointer, see
      *   [ExportScan.sourceOf]
      */
     internal class Built(
         val contract: Contract,
+        val files: List<Path>,
         val typeClasses: Map<String, IndexedClass>,
         val shapeClasses: Map<String, IndexedClass>,
         val sourceOf: (String) -> Location?,
@@ -329,25 +381,6 @@ public object ContractExporter {
         base?.let(ContractValidator::readModel) ?: Outcome.Ok(null)
 
     /**
-     * Returns every `.kt` and `.java` file of [sources] once, sorted by path.
-     *
-     * **Order.** The paths are sorted as text with `/` between the names, so the same sources export the same contract
-     * on every platform. Sorting by `Path` would depend on the file system. Windows, for example, ignores the
-     * difference between capital and small letters.
-     *
-     * **Overlap.** A file that is listed twice is returned once, such as a file in a directory that is listed too.
-     *
-     * **Missing files.** A file that does not exist is kept, so that reading it reports it.
-     */
-    private fun sourceFiles(sources: List<Path>): List<Path> =
-        sources
-            .flatMap { root -> if (root.isDirectory()) root.walk().toList() else listOf(root) }
-            .filter { it.extension in EXTENSIONS }
-            .map { it.toAbsolutePath().normalize() }
-            .distinct()
-            .sortedBy { it.invariantSeparatorsPathString }
-
-    /**
      * Returns [contract] with local source paths that point at the same files from the directory of [output].
      *
      * The paths of [contract] are relative to [base]. Without a base, [contract] is returned unchanged.
@@ -374,51 +407,4 @@ public object ContractExporter {
                 },
         )
     }
-
-    /**
-     * Copies the pins of the remote sources of [base] into the lock of [output] (K4).
-     *
-     * **Pins.** The lock of the base is complete at this point. With a copy of its pins, the output reads the same
-     * documents as the base, and not whatever is current.
-     *
-     * **Existing lock.** The copy replaces the lock of an earlier export. That lock is removed when there is no base or
-     * no pins. The new lock names [output] as its contract (K4.7).
-     *
-     * **Errors.** A lock that cannot be written is `RIALTO-K010`, such as one that belongs to another contract. The
-     * same applies when [output] shares its lock with [base] and there are pins, because one lock pins the sources of
-     * one contract.
-     */
-    private fun copyLock(
-        base: Path?,
-        output: Path,
-    ): List<Diagnostic> {
-        val to = RialtoLock.of(output)
-        val from = base?.let { RialtoLock.of(it) }
-        // The lock of the base reads: the export has just read it for its pins.
-        val pins = from?.read() ?: RialtoLock.Content()
-        if (from?.file == to.file) {
-            // One lock pins the sources of one contract (K4.7); without pins neither needs a lock.
-            val shared = lockFinding(to, "it is the lock of the base")
-            return if (pins.sources.isEmpty()) emptyList() else listOf(shared)
-        }
-
-        return try {
-            to.replace(pins)
-            emptyList()
-        } catch (e: IOException) {
-            listOf(lockFinding(to, osMessage(e)))
-        }
-    }
-
-    /** Returns the finding that the [lock] of the output cannot be written because of [reason] (`RIALTO-K010`). */
-    private fun lockFinding(
-        lock: RialtoLock,
-        reason: String,
-    ): Diagnostic =
-        Diagnostic(
-            severity = Severity.ERROR,
-            code = Code.LOCK_UNUSABLE,
-            message = "The lock of the output cannot be written: $reason",
-            location = Location(lock.file),
-        )
 }

@@ -57,6 +57,22 @@ class ReferencesStorageTest {
     }
 
     @Test
+    fun `a projection in storage has the children of its source, under its own names`() {
+        // given
+        val contract = contractOf(LINES_OF_A_PROJECTION)
+
+        // expect
+        assertThat(contract.storageReferences()).containsExactly(
+            nameAt(ReferenceKind.TYPE, "Overview", "/storage/Overview"),
+            externalAt("db#shipment", "/storage/Overview/table"),
+            externalAt("db#line.shipment_id", "/storage/Overview/children/items/parentKey"),
+            externalAt("db#line.position", "/storage/Overview/children/items/order"),
+            nameAt(ReferenceKind.TYPE, "Line", "/storage/Line"),
+            externalAt("db#line", "/storage/Line/table"),
+        )
+    }
+
+    @Test
     fun `a child whose type has no table, or is invalid, gives no columns`() {
         // given
         val contract = contractOf(CHILD_OF_TEXTS)
@@ -77,6 +93,7 @@ class ReferencesStorageTest {
         assertThat(contract.storageReferences()).containsExactly(
             nameAt(ReferenceKind.TYPE, "Unit", "/storage/Unit"),
             externalAt("db#unit", "/storage/Unit/table"),
+            externalAt("db#unit.kind", "/storage/Unit/union/discriminator"),
             nameAt(ReferenceKind.TYPE, "Pallet", "/storage/Unit/union/variants/Pallet"),
             externalAt("db#pallet", "/storage/Unit/union/variants/Pallet/table"),
             nameAt(ReferenceKind.TYPE, "Ghost", "/storage/Unit/union/variants/Ghost"),
@@ -121,6 +138,19 @@ class ReferencesStorageTest {
                 children:
                   lines: {parentKey: shipment_id, reconcile: identity, order: position}
               Size: {table: db#size}
+              Line: {table: db#line}
+            """
+
+        private const val LINES_OF_A_PROJECTION = """
+            types:
+              Shipment: {kind: entity, identity: [id], properties: {id: {type: uuid}, lines: {type: list<Line>}}}
+              Overview: {kind: projection, source: Shipment, properties: {id: id, items: lines}}
+              Line: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
+            storage:
+              Overview:
+                table: db#shipment
+                children:
+                  items: {parentKey: shipment_id, reconcile: identity, order: position}
               Line: {table: db#line}
             """
 
@@ -198,6 +228,10 @@ class ReferencesStorageTest {
                 ),
                 external(
                     pointer = "/storage/Shipment/children/lines/parentKey",
+                    value = "nope",
+                ),
+                external(
+                    pointer = "/storage/HandlingUnit/union/discriminator",
                     value = "nope",
                 ),
                 external(

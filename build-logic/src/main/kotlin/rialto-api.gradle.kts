@@ -6,8 +6,9 @@ import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 // - explicit API mode: every declaration states its visibility, so nothing becomes public by default;
 // - the ABI dump in api/<module>.api: `check` fails when the public API changes and the dump does not
 //   (`./gradlew updateKotlinAbi` writes it again, for a change that is meant);
-// - checkApiPackages: every public class of the dump is in an `api` package (dev.buijs.rialto.<module>.api…), unless
-//   the module names it in `rialtoApi.outsideApi`.
+// - checkApiPackages: every public class of the dump is in an `api` package (dev.buijs.rialto.<module>.<feature>.api,
+//   or dev.buijs.rialto.<module>.api for a module with one purpose), unless the module names it in
+//   `rialtoApi.outsideApi`.
 //
 // Apply it after the Kotlin plugin.
 interface RialtoApiExtension {

@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.index.TypeIndex.EnumForm
-import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.index.api.TypeIndex.EnumForm
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
 import dev.buijs.rialto.export.annotations.lowerFirst
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
@@ -30,7 +30,7 @@ import dev.buijs.rialto.export.names.SourceClasses
  * The sealed form is a `sealed interface` with a nested member per value. When the enum is [extensible], it also has a
  * holder for an unknown value (K2.7).
  *
- * - In Kotlin, a member is a `data object` and the holder is `data class Other(override val wire: String)`.
+ * - In Kotlin, a member is a `data object` or an `object` and the holder is `data class Other(override val wire: String)`.
  * - In Java, a member is a record without components and the holder is `record Other(String wire)`.
  *
  * @param subtypes the classes that directly implement the enum, including those outside its body

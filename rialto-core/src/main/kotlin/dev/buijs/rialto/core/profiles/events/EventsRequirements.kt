@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.core.profiles.events
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.capabilities.RequirementSide
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.TypeDecl
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
+import dev.buijs.rialto.core.capabilities.api.RequirementSide
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -34,8 +34,8 @@ internal fun eventsRequirements(contract: Contract): List<Requirement> =
         used.forEach { name ->
             contract.events[name]?.let {
                 add(
-                    "mode.${it.mode}",
-                    Pointer.of(ContractKeys.EVENTS, name, ContractKeys.MODE),
+                    capability = "mode.${it.mode}",
+                    pointer = Pointer.of(ContractKeys.EVENTS, name, ContractKeys.MODE),
                 )
             }
         }
@@ -43,8 +43,8 @@ internal fun eventsRequirements(contract: Contract): List<Requirement> =
         // A stream has a server end and a client end (A5.2).
         contract.streams.forEach { (name, stream) ->
             add(
-                "stream.${stream.transport}",
-                Pointer.of(ContractKeys.STREAMS, name, ContractKeys.TRANSPORT),
+                capability = "stream.${stream.transport}",
+                pointer = Pointer.of(ContractKeys.STREAMS, name, ContractKeys.TRANSPORT),
                 side = null,
             )
         }

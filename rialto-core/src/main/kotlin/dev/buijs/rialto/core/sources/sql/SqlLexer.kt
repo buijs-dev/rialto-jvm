@@ -28,7 +28,7 @@ internal class SqlLexer(
      * **Separator.** A `;` ends a statement, except inside parentheses, brackets, comments, texts, quoted names and
      * bodies.
      *
-     * **Comments.** Each comment is replaced by a space.
+     * **Comments.** Each comment is replaced by a space. So is a command of psql, such as `\set ON_ERROR_STOP on`.
      *
      * **Data.** Some statements read data from the script itself, such as `COPY ... FROM stdin`. That data is skipped.
      *
@@ -92,43 +92,54 @@ internal class SqlLexer(
     }
 
     /** Splits [text], a part of a statement, on commas outside groups and spans. Blank parts are left out. */
-    fun split(text: String): List<String> {
-        val parts = mutableListOf<String>()
-        var start = 0
-        var index = 0
-        while (index < text.length) {
-            if (text[index] == ',') {
-                parts += text.substring(start, index)
-                start = index + 1
-            }
-
-            index = nextWhole(text, index)
-        }
-
-        parts += text.substring(start)
-        return parts.filter { it.isNotBlank() }
-    }
+    fun split(text: String): List<String> = cut(text, separator = ',', ::nextWhole).filter { it.isNotBlank() }
 
     /**
      * Returns the table or column name in [text], in lower case and without schema or quotes.
      *
      * A quoted name also becomes lower case, so `"Order"` and `order` are the same name.
      */
-    fun identifier(text: String): String {
+    fun identifier(text: String): String = identifiers(text).last()
+
+    /** Returns the table name in [text] like [identifier], with the SQL schema before it when [text] has one. */
+    fun tableName(text: String): SqlName {
+        val names = identifiers(text)
+        return SqlName(schema = names.dropLast(1).lastOrNull(), name = names.last())
+    }
+
+    /** Returns the names in [text], which are separated by dots outside quotes. There is always at least one. */
+    private fun identifiers(text: String): List<String> = cut(text, separator = '.', ::next).map(::unquoted)
+
+    /**
+     * Cuts [text] at each [separator] and returns the parts, which can be blank. There is always at least one.
+     *
+     * @param after returns the position after what starts at a position, so that a separator inside it does not count
+     */
+    private fun cut(
+        text: String,
+        separator: Char,
+        after: (String, Int) -> Int,
+    ): List<String> {
+        val parts = mutableListOf<String>()
         var start = 0
         var index = 0
         while (index < text.length) {
-            if (text[index] == '.') {
+            if (text[index] == separator) {
+                parts += text.substring(start, index)
                 start = index + 1
             }
 
-            index = next(text, index)
+            index = after(text, index)
         }
 
+        return parts + text.substring(start)
+    }
+
+    private fun unquoted(text: String): String {
         val quote = dialect.nameQuote
-        val name = text.substring(start).trim()
-        val unquoted = name.removeSurrounding(quote)
-        return (if (unquoted == name) name else unquoted.replace(quote + quote, quote)).lowercase()
+        val name = text.trim()
+        val inner = name.removeSurrounding(quote)
+        return (if (inner == name) name else inner.replace(quote + quote, quote)).lowercase()
     }
 
     /**

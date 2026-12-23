@@ -13,12 +13,12 @@
 
 package dev.buijs.rialto.core.diagnostics
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.diagnostics.Severity
-import dev.buijs.rialto.core.api.diagnostics.hasErrors
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.diagnostics.api.Severity
+import dev.buijs.rialto.core.diagnostics.api.hasErrors
 
 /**
  * Collects the findings of one step.

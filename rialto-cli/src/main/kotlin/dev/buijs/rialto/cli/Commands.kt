@@ -13,17 +13,19 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.api.ContractFiles
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.ValidContract
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.diagnostics.Severity
-import dev.buijs.rialto.core.api.sources.RemoteAccess
-import dev.buijs.rialto.core.api.sources.RemoteChange
-import dev.buijs.rialto.core.api.sources.RemoteMode
-import dev.buijs.rialto.core.api.sources.RemoteSources
+import dev.buijs.rialto.core.contract.api.ContractFiles
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.contract.api.ValidContract
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.diagnostics.api.Severity
+import dev.buijs.rialto.core.sources.api.RemoteAccess
+import dev.buijs.rialto.core.sources.api.RemoteChange
+import dev.buijs.rialto.core.sources.api.RemoteMode
+import dev.buijs.rialto.core.sources.api.RemoteSources
 import dev.buijs.rialto.io.api.osMessage
+import tools.jackson.core.util.DefaultIndenter
+import tools.jackson.core.util.DefaultPrettyPrinter
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode
 import java.io.IOException
@@ -49,7 +51,7 @@ unpacked artifact. {contract} in the command is the path of the test contract; w
 --jobs <n>: <n> test contracts at a time. --verbose: the output of each failing run.
 
 Exit code 0 on success, 1 when a contract has errors or a file cannot be written, 64 on wrong usage,
-70 when rialto itself fails, 130 when conformance is interrupted."""
+70 when rialto itself fails, 130 when interrupted."""
 
 /** The exit code when rialto itself fails, which is never the fault of the contract (`EX_SOFTWARE`). */
 private const val EXIT_UNEXPECTED = 70
@@ -67,6 +69,9 @@ private const val NO_VALIDATE = "--no-validate"
 
 /** Writes the JSON of `--format json`. */
 private val JSON = JsonMapper()
+
+/** Indents that JSON, with `\n` as the line break on every platform. */
+private val PRETTY_JSON = JSON.writer().with(DefaultPrettyPrinter().withObjectIndenter(DefaultIndenter("  ", "\n")))
 
 /** The fields of the output of `rialto validate --format json`, in the form of the specification. */
 private object JsonFields {
@@ -114,35 +119,17 @@ internal fun run(
     stderr: PrintStream,
     access: RemoteAccess = RemoteAccess(),
 ): Int {
-    val arguments = args.drop(1)
-
     if (wantsHelp(args)) {
         stdout.println(USAGE)
         return 0
     }
 
     return try {
-        when (args.firstOrNull()) {
-            "--version" -> {
-                stdout.println("rialto ${version()}")
-                0
-            }
-            "validate" -> {
-                validate(arguments, stdout, stderr, access)
-            }
-            "bundle" -> {
-                bundle(arguments, stdout, stderr, access)
-            }
-            "sources" -> {
-                sources(arguments, stdout, stderr, access)
-            }
-            "conformance" -> {
-                conformance(arguments, stdout, stderr)
-            }
-            else -> {
-                usage(stderr)
-            }
-        }
+        command(args, stdout, stderr, access)
+    } catch (e: WrongUsage) {
+        stderr.println("error: ${e.message}")
+        stderr.println()
+        usage(stderr)
     } catch (e: InvalidPathException) {
         stderr.println("error: '${e.input}' is no path: ${e.reason}")
         EXIT_USAGE
@@ -150,10 +137,63 @@ internal fun run(
         stderr.println("error: interrupted")
         EXIT_INTERRUPTED
     } catch (e: Exception) {
-        stderr.println("error: rialto failed unexpectedly. This is a bug in rialto; please report it:")
-        e.printStackTrace(stderr)
-        EXIT_UNEXPECTED
+        unexpected(e, stderr)
+    } catch (e: StackOverflowError) {
+        // A document or contract that is nested deeper than the stack of this thread allows.
+        unexpected(e, stderr)
     }
+}
+
+/**
+ * Runs the command that [args] start with, and returns its exit code.
+ *
+ * @throws WrongUsage when there is no such command, or when its arguments are wrong
+ */
+private fun command(
+    args: List<String>,
+    stdout: PrintStream,
+    stderr: PrintStream,
+    access: RemoteAccess,
+): Int {
+    val arguments = args.drop(1)
+    return when (args.firstOrNull()) {
+        "--version" -> {
+            if (arguments.isNotEmpty()) {
+                throw WrongUsage("--version takes no arguments")
+            }
+
+            stdout.println("rialto ${version()}")
+            0
+        }
+        "validate" -> {
+            validate(arguments, stdout, stderr, access)
+        }
+        "bundle" -> {
+            bundle(arguments, stdout, stderr, access)
+        }
+        "sources" -> {
+            sources(arguments, stdout, stderr, access)
+        }
+        "conformance" -> {
+            conformance(arguments, stdout, stderr)
+        }
+        null -> {
+            usage(stderr)
+        }
+        else -> {
+            throw WrongUsage("unknown command ${args.first()}")
+        }
+    }
+}
+
+/** Reports [e] as a bug in rialto, with its stack trace, and returns the exit code. */
+private fun unexpected(
+    e: Throwable,
+    stderr: PrintStream,
+): Int {
+    stderr.println("error: rialto failed unexpectedly. This is a bug in rialto; please report it:")
+    e.printStackTrace(stderr)
+    return EXIT_UNEXPECTED
 }
 
 /** Returns whether [args] ask for help, with `-h` or `help` as the command or `--help` anywhere before a `--`. */
@@ -180,9 +220,13 @@ private fun validate(
     stderr: PrintStream,
     access: RemoteAccess,
 ): Int {
-    val options = Options.of(args, flags = setOf(OFFLINE), valued = setOf(FORMAT)) ?: return usage(stderr)
+    val options = Options.of(args, flags = setOf(OFFLINE), valued = setOf(FORMAT))
     val format = options.values[FORMAT] ?: "text"
-    if (format !in setOf("json", "text") || options.operands.isEmpty()) {
+    if (format !in setOf("json", "text")) {
+        throw WrongUsage("option $FORMAT takes json or text, not $format")
+    }
+
+    if (options.operands.isEmpty()) {
         return usage(stderr)
     }
 
@@ -249,7 +293,7 @@ private fun printJson(
     }
 
     // JSON is UTF-8 on every platform, whatever encoding the terminal has.
-    stdout.write(JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(root))
+    stdout.write(PRETTY_JSON.writeValueAsBytes(root))
     stdout.write("\n".encodeToByteArray())
     stdout.flush()
 }
@@ -284,8 +328,11 @@ private fun bundle(
     stderr: PrintStream,
     access: RemoteAccess,
 ): Int {
-    val options =
-        Options.of(args, flags = setOf(OFFLINE, NO_VALIDATE), valued = setOf(OUTPUT)) ?: return usage(stderr)
+    val options = Options.of(args, flags = setOf(OFFLINE, NO_VALIDATE), valued = setOf(OUTPUT))
+    if (options.flags.containsAll(setOf(OFFLINE, NO_VALIDATE))) {
+        throw WrongUsage("$OFFLINE and $NO_VALIDATE exclude each other")
+    }
+
     val output = options.values[OUTPUT]?.let(Path::of) ?: return usage(stderr)
     val contract = options.operands.singleOrNull()?.let(Path::of) ?: return usage(stderr)
     val outcome =
@@ -320,13 +367,16 @@ private fun sources(
     stderr: PrintStream,
     access: RemoteAccess,
 ): Int {
-    val options = Options.of(args.drop(1))
-    val operand = options?.operands?.singleOrNull()
-    if (args.firstOrNull() != "update" || operand == null) {
+    if (args.firstOrNull() != "update") {
         return usage(stderr)
     }
 
-    val contract = Path.of(operand)
+    val contract =
+        Options
+            .of(args.drop(1))
+            .operands
+            .singleOrNull()
+            ?.let(Path::of) ?: return usage(stderr)
     val outcome = RemoteSources.update(contract, access)
     printDiagnostics(outcome.diagnostics, contract, stdout, stderr)
 
@@ -344,7 +394,11 @@ private fun sources(
 }
 
 /** Returns the directory of [contract]. Findings name their files relative to this directory. */
-private fun directoryOf(contract: Path): Path = contract.toAbsolutePath().parent
+private fun directoryOf(contract: Path): Path {
+    val file = contract.toAbsolutePath()
+    // The root of a file system is in no directory.
+    return file.parent ?: file
+}
 
 internal fun usage(stderr: PrintStream): Int {
     stderr.println(USAGE)

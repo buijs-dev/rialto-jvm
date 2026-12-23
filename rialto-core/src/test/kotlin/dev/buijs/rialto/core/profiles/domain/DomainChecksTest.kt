@@ -61,6 +61,96 @@ class DomainChecksTest {
         )
 
     @TestFactory
+    fun `the bounds of a number admit a value of its type (D3_1)`(): List<DynamicTest> =
+        InlineContract(work = work).cases(
+            cases =
+                mapOf(
+                    // Between two whole numbers lies no int32 or int64.
+                    """
+                types:
+                  T:
+                    kind: value
+                    properties:
+                      a: {type: int32, exclusiveMinimum: 4, exclusiveMaximum: 5}
+                      b: {type: int64, minimum: 4.1, maximum: 4.9}
+                      c: {type: int32, exclusiveMinimum: 4, exclusiveMaximum: 6}
+                      d: {type: int32, minimum: 3.5, maximum: 4}
+                      e: {type: int32, minimum: -4.9, maximum: -4.1}
+                      f: {type: int32, exclusiveMinimum: 1.0e-999999999, exclusiveMaximum: 1}
+                      g: {type: int32, exclusiveMinimum: -1.0e-999999999, exclusiveMaximum: 1}
+                      h: {type: int32, minimum: 0.0, maximum: 0}
+                      i: {type: int32, minLength: 1, maxLength: 2}
+                      j: {type: int32, exclusiveMinimum: -1, maximum: 0.0e+999999999}
+                      k: {type: int32, minimum: 4, exclusiveMaximum: 4.5}
+                """ to
+                        listOf(
+                            "RIALTO-P047 /types/T/properties/a/exclusiveMinimum",
+                            "RIALTO-P047 /types/T/properties/b/minimum",
+                            "RIALTO-P047 /types/T/properties/e/minimum",
+                            "RIALTO-P047 /types/T/properties/f/exclusiveMinimum",
+                        ),
+                    // A bound outside the range of the type leaves no value on its own, and is reported once.
+                    """
+                types:
+                  T:
+                    kind: value
+                    properties:
+                      a: {type: int32, minimum: 3000000000}
+                      b: {type: int32, maximum: -3000000000}
+                      c: {type: int64, minimum: 3000000000}
+                      d: {type: int32, exclusiveMinimum: 2147483647}
+                      e: {type: int32, exclusiveMaximum: -2147483648}
+                      f: {type: int32, minimum: 2147483647}
+                      g: {type: int32, minimum: -3000000000, maximum: 3000000000}
+                      h: {type: int32, minimum: 1.0e+999999999, maximum: 2}
+                      i: {type: int32, minimum: 2, maximum: -1.0e+999999999}
+                """ to
+                        listOf(
+                            "RIALTO-P047 /types/T/properties/a/minimum",
+                            "RIALTO-P047 /types/T/properties/b/maximum",
+                            "RIALTO-P047 /types/T/properties/d/exclusiveMinimum",
+                            "RIALTO-P047 /types/T/properties/e/exclusiveMaximum",
+                            "RIALTO-P047 /types/T/properties/h/minimum",
+                            "RIALTO-P047 /types/T/properties/i/maximum",
+                        ),
+                    // A decimal(p,s) has s fraction digits; a decimal and a float64 have a value between any two bounds.
+                    """
+                types:
+                  Weight: {kind: value, wraps: 'decimal(3,1)'}
+                  T:
+                    kind: value
+                    properties:
+                      a: {type: 'decimal(3,1)', exclusiveMinimum: 0.1, exclusiveMaximum: 0.2}
+                      b: {type: 'decimal(3,1)', minimum: 100}
+                      c: {type: Weight, exclusiveMinimum: 99.9}
+                      d: {type: 'decimal(3,2)', exclusiveMinimum: 0.1, exclusiveMaximum: 0.2}
+                      e: {type: decimal, exclusiveMinimum: 0.1, exclusiveMaximum: 0.2}
+                      f: {type: float64, exclusiveMinimum: 4, exclusiveMaximum: 5}
+                """ to
+                        listOf(
+                            "RIALTO-P047 /types/T/properties/a/exclusiveMinimum",
+                            "RIALTO-P047 /types/T/properties/b/minimum",
+                            "RIALTO-P047 /types/T/properties/c/exclusiveMinimum",
+                        ),
+                    // A shape property: its own bounds, and together with those of its source.
+                    """
+                types:
+                  T: {kind: value, properties: {a: {type: int32, exclusiveMinimum: 4}, b: {type: int32}}}
+                shapes:
+                  S:
+                    source: T
+                    properties:
+                      a: {role: caller, exclusiveMaximum: 5}
+                      b: {role: caller, minimum: 3000000000}
+                """ to
+                        listOf(
+                            "RIALTO-P047 /shapes/S/properties/a/exclusiveMaximum",
+                            "RIALTO-P047 /shapes/S/properties/b/minimum",
+                        ),
+                ),
+        )
+
+    @TestFactory
     fun `the variants of a union are of one kind, with one identity type and a string discriminator (D2_6, K2_8)`():
         List<DynamicTest> =
         InlineContract(work = work).cases(
@@ -84,6 +174,14 @@ class DomainChecksTest {
                             "RIALTO-P002 /types/EV/variants",
                             "RIALTO-P012 /types/V/properties/kind/type",
                         ),
+                    // Types are compared as types, not as text.
+                    """
+                types:
+                  A: {kind: entity, identity: [id], properties: {id: {type: 'map<string, int32>'}}}
+                  C: {kind: entity, identity: [id], properties: {id: {type: 'map<string,int32>'}}}
+                  AC: {kind: union, discriminator: kind, variants: {a: A, c: C}}
+                  T: {kind: entity, identity: [id], properties: {id: {type: uuid}, ac: {type: AC, relation: reference}}}
+                """ to emptyList(),
                     // An identity that is no property has no type; a reference to the identity type of C stays valid.
                     """
                 types:

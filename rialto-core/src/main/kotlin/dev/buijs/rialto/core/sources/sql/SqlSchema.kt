@@ -13,16 +13,10 @@
 
 package dev.buijs.rialto.core.sources.sql
 
-import dev.buijs.rialto.core.api.sources.SqlColumn
-import dev.buijs.rialto.core.api.sources.SqlTable
+import dev.buijs.rialto.core.sources.api.SqlColumn
+import dev.buijs.rialto.core.sources.api.SqlTable
 import java.nio.file.Path
 import kotlin.io.path.readText
-
-/** The tables read so far, by lower-case name. */
-private typealias Tables = MutableMap<String, Columns>
-
-/** The columns of one table by lower-case name, in declaration order. A renamed column moves to the end. */
-private typealias Columns = MutableMap<String, SqlColumn>
 
 /** The words that start a table constraint or a `LIKE` clause. A definition that starts with one is not a column. */
 private val CONSTRAINT_START =
@@ -65,7 +59,8 @@ private val SERIAL =
  * - `ALTER TABLE`, for its columns, its primary key and its name
  * - `DROP TABLE`
  *
- * **Names.** They are compared in lower case, without schema or quotes.
+ * **Names.** They are compared in lower case, without quotes. A contract names a table without its SQL schema, so one
+ * name in two schemas is ambiguous.
  *
  * **Dialect.** The SQL is that of PostgreSQL.
  */
@@ -73,23 +68,34 @@ internal object SqlSchema {
     private val lexer = SqlLexer(SqlDialect.POSTGRESQL)
 
     /**
-     * Returns the tables that exist after running [sql], by lower-case name.
+     * The tables that exist after a script.
+     *
+     * @property tables the tables by lower-case name, without the ambiguous ones
+     * @property ambiguous the tables of each name that is in more than one SQL schema, with their schema when it is known
+     */
+    class Tables(
+        val tables: Map<String, SqlTable>,
+        val ambiguous: Map<String, List<String>>,
+    )
+
+    /**
+     * Returns the tables that exist after running [sql].
      *
      * @throws IllegalArgumentException when a parenthesis, bracket, text, quoted name, body or comment does not end.
      *   Also when a column definition does not start with a name, or has constraints but no type.
      */
-    fun read(sql: String): Map<String, SqlTable> = linkedMapOf<String, Columns>().also { run(it, sql) }.asTables()
+    fun read(sql: String): Tables = SqlTables().also { run(it, sql) }.read()
 
     /**
-     * Returns the tables that exist after running [files] in order, by lower-case name.
+     * Returns the tables that exist after running [files] in order.
      *
      * Each file is read on its own, so a last statement without a `;` does not run into the next file.
      *
      * @throws IllegalArgumentException when the SQL of a file cannot be read, with the name of that file in the message
      * @throws java.io.IOException when a file cannot be read
      */
-    internal fun read(files: List<Path>): Map<String, SqlTable> {
-        val tables = linkedMapOf<String, Columns>()
+    internal fun read(files: List<Path>): Tables {
+        val tables = SqlTables()
         files.forEach { file ->
             try {
                 run(tables, file.readText())
@@ -98,20 +104,17 @@ internal object SqlSchema {
             }
         }
 
-        return tables.asTables()
+        return tables.read()
     }
 
     /** Applies the statements of [script] to [tables]. The script may start with a byte order mark. */
     private fun run(
-        tables: Tables,
+        tables: SqlTables,
         script: String,
     ) = lexer.statements(script.removePrefix(BYTE_ORDER_MARK)).forEach { applyStatement(tables, lexer.tokens(it)) }
 
-    private fun Tables.asTables(): Map<String, SqlTable> =
-        mapValues { (name, columns) -> SqlTable(name, columns.toMap()) }
-
     private fun applyStatement(
-        tables: Tables,
+        tables: SqlTables,
         tokens: List<String>,
     ) {
         val words = Words(tokens)
@@ -123,7 +126,7 @@ internal object SqlSchema {
     }
 
     private fun createTable(
-        tables: Tables,
+        tables: SqlTables,
         words: Words,
     ) {
         // CREATE [GLOBAL | LOCAL] [TEMP | TEMPORARY | UNLOGGED] TABLE
@@ -136,9 +139,9 @@ internal object SqlSchema {
         }
 
         val ifNotExists = words.accept("if", "not", "exists")
-        val name = lexer.identifier(words.next() ?: return)
+        val name = lexer.tableName(words.next() ?: return)
         val body = words.next()?.takeIf { it.startsWith("(") } ?: return
-        if (ifNotExists && name in tables) {
+        if (ifNotExists && tables.inSchema(name) != null) {
             return
         }
 
@@ -157,33 +160,34 @@ internal object SqlSchema {
         // A table constraint may stand before the columns it names, so it is applied once every column is read.
         columns.markPrimaryKey(primaryKey)
 
-        tables[name] = columns
+        tables.create(name, columns)
     }
 
     private fun alterTable(
-        tables: Tables,
+        tables: SqlTables,
         words: Words,
     ) {
-        words.skip("if", "exists")
+        val optional = words.accept("if", "exists")
         words.skip("only")
-        val name = lexer.identifier(words.next() ?: return)
-        // RENAME TO renames the table itself; it is not combined with other actions.
-        if (words.accept("rename", "to")) {
-            val renamed = lexer.identifier(words.next() ?: return)
-            tables.remove(name)?.let { tables[renamed] = it }
-
-            return
-        }
-
-        val rest = words.rest()
-        val columns = tables[name] ?: return
-        lexer.split(rest.joinToString(" ")).forEach { action ->
-            alterAction(columns, Words(lexer.tokens(action)))
+        val table = tables.find(lexer.tableName(words.next() ?: return), optional) ?: return
+        // RENAME TO and SET SCHEMA change the table itself. They are not combined with other actions.
+        when {
+            words.accept("rename", "to") -> {
+                words.next()?.let { tables.rename(table, table.copy(name = lexer.identifier(it))) }
+            }
+            words.accept("set", "schema") -> {
+                words.next()?.let { tables.rename(table, table.copy(schema = lexer.identifier(it))) }
+            }
+            else -> {
+                lexer.split(words.rest().joinToString(" ")).forEach { action ->
+                    alterAction(tables.columns(table), Words(lexer.tokens(action)))
+                }
+            }
         }
     }
 
     private fun alterAction(
-        columns: Columns,
+        columns: SqlColumns,
         words: Words,
     ) {
         when {
@@ -279,13 +283,13 @@ internal object SqlSchema {
         }
 
     private fun dropTable(
-        tables: Tables,
+        tables: SqlTables,
         words: Words,
     ) {
-        words.skip("if", "exists")
+        val optional = words.accept("if", "exists")
         // DROP TABLE a, b [CASCADE]: the names are separated by commas.
         lexer.split(words.rest().joinToString(" ")).forEach { name ->
-            tables.remove(lexer.identifier(lexer.tokens(name).first()))
+            tables.find(lexer.tableName(lexer.tokens(name).first()), optional)?.let(tables::drop)
         }
     }
 
@@ -355,8 +359,10 @@ internal object SqlSchema {
                 }
                 constraints.accept("generated") -> {
                     result = result.copy(hasDefault = true)
+                    constraints.skip("always")
+                    constraints.skip("by", "default")
                     // An identity column is never null; a generated (expression) column can be.
-                    if (constraints.rest().any { it.lowercase() == "identity" }) {
+                    if (constraints.accept("as", "identity")) {
                         result = result.copy(notNull = true)
                     }
                 }
@@ -396,7 +402,7 @@ internal object SqlSchema {
         return lexer.split(list.substring(1, list.length - 1)).map { lexer.identifier(it.trim()) }
     }
 
-    private fun Columns.markPrimaryKey(names: List<String>) =
+    private fun SqlColumns.markPrimaryKey(names: List<String>) =
         names.forEach { name -> this[name]?.let { this[name] = it.copy(primaryKey = true, notNull = true) } }
 
     /**
@@ -404,7 +410,7 @@ internal object SqlSchema {
      *
      * A table has only one primary key. A new one therefore means that the previous one was dropped.
      */
-    private fun Columns.replacePrimaryKey(names: List<String>) {
+    private fun SqlColumns.replacePrimaryKey(names: List<String>) {
         replaceAll { _, column -> column.copy(primaryKey = false) }
         markPrimaryKey(names)
     }

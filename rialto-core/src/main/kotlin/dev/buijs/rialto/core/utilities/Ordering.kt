@@ -22,16 +22,18 @@ internal val codePointOrder: Comparator<String> =
     Comparator { a, b ->
         var i = 0
         var j = 0
-        var order = 0
-        while (order == 0 && i < a.length && j < b.length) {
+        while (i < a.length && j < b.length) {
             val x = a.codePointAt(i)
             val y = b.codePointAt(j)
-            order = x.compareTo(y)
+            if (x != y) {
+                return@Comparator x.compareTo(y)
+            }
+
             i += Character.charCount(x)
             j += Character.charCount(y)
         }
 
-        if (order != 0) order else (a.length - i).compareTo(b.length - j)
+        (a.length - i).compareTo(b.length - j)
     }
 
 /**

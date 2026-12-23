@@ -61,6 +61,8 @@ import dev.buijs.rialto.export.names.SourceScope
  * 1. In the classes around the name, innermost first. This includes the fields that they inherit.
  * 2. In the static imports by name.
  * 3. In the static imports with `*`.
+ *
+ * In both languages, a constant that the name cannot see is passed over, and the search goes on ([SourceScope.sees]).
  */
 internal class SourceConstants(
     files: List<SourceFile>,
@@ -69,13 +71,15 @@ internal class SourceConstants(
     /**
      * A constant of the sources.
      *
-     * @property scope the scope in which its initializer is computed
+     * @property scope the scope in which it is declared and its initializer is computed
      * @property qualified its name with its package and class, as a finding shows it
+     * @property modifiers its own modifiers, with `private` for a constant of a `private` companion
      */
     private class Constant(
         val property: PropertyDecl,
         val scope: SourceScope,
         val qualified: String,
+        val modifiers: Set<String> = property.modifiers,
     ) {
         val name: String
             get() = property.name
@@ -106,16 +110,13 @@ internal class SourceConstants(
     private val own: Map<SourceClass, List<Constant>> =
         classes.all.associateWith { located ->
             val holds = located.isJava || located.declaration.kind == ClassKind.OBJECT
-            val owner =
-                if ("companion" in located.declaration.modifiers) {
-                    located.qualified.substringBeforeLast('.')
-                } else {
-                    located.qualified
-                }
+            val companion = "companion" in located.declaration.modifiers
+            val owner = if (companion) located.qualified.substringBeforeLast('.') else located.qualified
+            val hidden = if (companion) located.declaration.modifiers.filter { it == "private" } else emptyList()
 
             located.declaration.properties
                 .filter { holds && isConstant(it) }
-                .map { Constant(it, located.inside, "$owner.${it.name}") }
+                .map { Constant(it, located.inside, "$owner.${it.name}", it.modifiers + hidden) }
         }
 
     /** The constants at the top level of each package, which only Kotlin declares. */
@@ -375,8 +376,8 @@ internal class SourceConstants(
         val located = classes.find(owner, scope)
         return when {
             located == null && scope.isJava -> emptyList()
-            located == null -> topLevel[owner.joinToString(".")].named(name)
-            scope.isJava -> javaMember(located, name)
+            located == null -> topLevel[owner.joinToString(".")].named(name).seenFrom(scope)
+            scope.isJava -> javaMember(located, name, scope)
             else -> statics(located).named(name)
         }
     }
@@ -392,13 +393,14 @@ internal class SourceConstants(
             scope.classes
                 .asReversed()
                 .asSequence()
-                .map { { kotlinMember(classes.of(it), name) } }
-        return inClasses +
+                .map { { kotlinMember(classes.of(it), name, scope) } }
+        val inImports =
             sequenceOf(
                 { single.flatMap(::kotlinImport) },
                 { topLevel[scope.file.packageName].named(name) },
                 { onDemand.flatMap { topLevel[it].named(name) + javaStatics(classes.qualified(it)).named(name) } },
             )
+        return inClasses + inImports.map { found -> { found().seenFrom(scope) } }
     }
 
     /**
@@ -418,22 +420,23 @@ internal class SourceConstants(
             scope.classes
                 .asReversed()
                 .asSequence()
-                .map { { javaMember(classes.of(it), name) } }
-        return inClasses + sequenceOf({ javaMembers(single, name) }, { javaMembers(onDemand, name) })
+                .map { { javaMember(classes.of(it), name, scope) } }
+        return inClasses + sequenceOf({ javaMembers(single, name, scope) }, { javaMembers(onDemand, name, scope) })
     }
 
     /**
-     * Returns the field [name] of each class of [owners], given by qualified names.
+     * Returns the field [name] of each class of [owners], given by qualified names, as far as [scope] sees it.
      *
      * A class the sources do not declare has none.
      */
     private fun javaMembers(
         owners: List<String>,
         name: String,
-    ): List<Constant> = owners.mapNotNull(classes::qualified).flatMap { javaMember(it, name) }
+        scope: SourceScope,
+    ): List<Constant> = owners.mapNotNull(classes::qualified).flatMap { javaMember(it, name, scope) }.seenFrom(scope)
 
     /**
-     * Returns the constant [name] that the body of [located] sees in Kotlin.
+     * Returns the constant [name] that the body of [located] has for a name in [scope] in Kotlin.
      *
      * The constant belongs to the companion of [located], or to [located] itself when it is an object. Otherwise it
      * comes from the nearest superclass that has it. The companion of an interface is not inherited.
@@ -441,11 +444,12 @@ internal class SourceConstants(
     private fun kotlinMember(
         located: SourceClass,
         name: String,
+        scope: SourceScope,
     ): List<Constant> =
         classes
             .lineage(located, java = false)
             .asSequence()
-            .map { statics(it).named(name) }
+            .map { statics(it).named(name).seenFrom(scope, inherited = it !== located) }
             .firstOrNull { it.isNotEmpty() }
             .orEmpty()
 
@@ -453,19 +457,23 @@ internal class SourceConstants(
      * Returns the field [name] of [located] in Java.
      *
      * A field that [located] declares itself goes first. Otherwise the result holds the fields that it inherits from
-     * its supertypes. The name is ambiguous when different supertypes each bring one.
+     * its supertypes, as far as [scope] sees them. The name is ambiguous when different supertypes each bring one.
      */
     private fun javaMember(
         located: SourceClass,
         name: String,
-        seen: MutableSet<SourceClass> = mutableSetOf(),
+        scope: SourceScope,
+        visited: MutableSet<SourceClass> = mutableSetOf(),
     ): List<Constant> {
-        if (!seen.add(located)) {
+        val inherited = visited.isNotEmpty()
+        if (!visited.add(located)) {
             return emptyList()
         }
 
-        return statics(located).named(name).ifEmpty {
-            classes.supertypes(located).flatMap { javaMember(it, name, seen) }.distinct()
+        val own = statics(located).named(name)
+        val seen = if (inherited) own.seenFrom(scope, inherited = true) else own
+        return seen.ifEmpty {
+            classes.supertypes(located).flatMap { javaMember(it, name, scope, visited) }.distinct()
         }
     }
 
@@ -496,6 +504,12 @@ internal class SourceConstants(
         own.getValue(located) + located.companion?.let { own.getValue(classes.of(it)) }.orEmpty()
 
     private fun List<Constant>?.named(name: String): List<Constant> = orEmpty().filter { it.name == name }
+
+    /** Returns the constants that a name in [scope] sees, see [SourceScope.sees]. */
+    private fun List<Constant>.seenFrom(
+        scope: SourceScope,
+        inherited: Boolean = false,
+    ): List<Constant> = filter { scope.sees(it.modifiers, it.scope, inherited) }
 
     /**
      * Checks whether [property] is a constant with a value.

@@ -37,7 +37,7 @@ import kotlin.io.path.name
  * chooses. A lock file next to the original would clutter the source tree. A lock on the original itself would be lost
  * when an atomic rename replaces that file.
  *
- * The lock of a contract, [RialtoLock][dev.buijs.rialto.core.api.lock.RialtoLock], keeps these lock files in the cache
+ * The lock of a contract, [RialtoLock][dev.buijs.rialto.core.lock.api.RialtoLock], keeps these lock files in the cache
  * of Rialto.
  */
 internal object FileLocks {

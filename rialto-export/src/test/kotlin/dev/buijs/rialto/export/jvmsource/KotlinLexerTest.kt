@@ -195,11 +195,17 @@ class KotlinLexerTest {
                 "(",
                 ")",
                 "1.2",
-                ".",
-                "3",
+                ".3",
                 "3",
                 ".",
             )
+    }
+
+    @Test
+    fun `a number may start with a dot before a digit, but not with a range`() {
+        // expect
+        assertThat(texts(".5 -.5e3 .5f 1...5 a..5 .e .5.5"))
+            .containsExactly(".5", "-", ".5e3", ".5f", "1", "..", ".5", "a", "..", "5", ".", "e", ".5", ".5")
     }
 
     @Test

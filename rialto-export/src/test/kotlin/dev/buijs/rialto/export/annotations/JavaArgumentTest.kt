@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.export.annotations
 
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat

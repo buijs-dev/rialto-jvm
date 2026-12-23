@@ -39,6 +39,16 @@ class ReferencesPresentationTest {
                 ref("/views/ShipmentDetail/fields/warehouse/link"),
                 ref("/views/ShipmentDetail/fields/warehouse/options/operation", "nope"),
                 ref("/views/ShipmentDetail/actions/approve/operation", "nope"),
+                ref(
+                    pointer = "/views/ShipmentDetail/actions/approve/after",
+                    value = mapOf("navigate" to "Nope"),
+                    at = "/views/ShipmentDetail/actions/approve/after/navigate",
+                ),
+                ref(
+                    pointer = "/views/ShipmentLines/list/actions/remove/after",
+                    value = mapOf("navigate" to "Nope"),
+                    at = "/views/ShipmentLines/list/actions/remove/after/navigate",
+                ),
                 ref("/views/ShipmentDetail/tabs/0"),
                 ref("/views/ShipmentList/list/operation", "nope"),
                 ref("/views/ShipmentList/list/open"),

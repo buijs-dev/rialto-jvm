@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -85,9 +85,12 @@ class ExportConflictTest : ExportTestBase() {
 
         // then
         assertThat(diagnostics.map { "${it.id} ${it.location} ${it.message}" }).containsExactly(
-            "RIALTO-E002 Shipping.kt:6:1 'Address' is exported as a type by two classes, here and at Billing.kt:6:1",
-            "RIALTO-E002 Shipping.kt:11:1 'Status' is exported as a type by two classes, here and at Billing.kt:11:1",
-            "RIALTO-E002 Shipping.kt:9:1 'NewAddress' is exported as a shape by two classes, here and at Billing.kt:9:1",
+            "RIALTO-E002 Shipping.kt:6:1 'Address' is exported as a type by two classes, " +
+                "shipping.Address here and billing.Address at Billing.kt:6:1",
+            "RIALTO-E002 Shipping.kt:11:1 'Status' is exported as a type by two classes, " +
+                "shipping.Status here and billing.Status at Billing.kt:11:1",
+            "RIALTO-E002 Shipping.kt:9:1 'NewAddress' is exported as a shape by two classes, " +
+                "shipping.NewAddress here and billing.NewAddress at Billing.kt:9:1",
         )
         assertThat(diagnostics.map { it.hint }.distinct()).containsExactly(
             "The contract names a type by its simple name: rename one of them",

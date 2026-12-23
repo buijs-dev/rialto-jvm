@@ -178,6 +178,6 @@ class ConformanceCommandTest {
         // then
         assertThat(code).isEqualTo(64)
         assertThat(out).isEmpty()
-        assertThat(err).startsWith("Usage:").contains("rialto conformance --spec <dir>")
+        assertThat(err).contains("Usage:", "rialto conformance --spec <dir>")
     }
 }

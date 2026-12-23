@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.core.profiles.query
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.OperationList
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.OperationList
 import dev.buijs.rialto.core.validation.Pointer
 
 /**

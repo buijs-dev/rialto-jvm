@@ -14,13 +14,17 @@
 package dev.buijs.rialto.io.api
 
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.CopyOption
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
@@ -49,6 +53,9 @@ internal typealias MoveFile = (from: Path, to: Path, options: Array<out CopyOpti
  * Writes [bytes] to this file in one step, so a reader never sees a partly written file.
  *
  * The bytes first go to a temporary file in the same directory. That file is then renamed to this file.
+ *
+ * **Crash.** The bytes are flushed to the disk before the rename. After a crash, this file holds the old or the new
+ * content, and is not empty.
  *
  * **No atomic rename.** Some file systems have no atomic rename, and then a plain rename is used. A reader may find no
  * file for a moment, and a failure halfway may leave no file.
@@ -114,7 +121,7 @@ private fun Path.replace(
 ) {
     val temporary = createTemporary(this)
     try {
-        temporary.writeBytes(bytes)
+        temporary.writeFlushed(bytes)
         posixRights()?.let { temporary.setPosixFilePermissions(it) }
         try {
             move(moveFile, temporary, this, ATOMIC_MOVE, REPLACE_EXISTING)
@@ -124,6 +131,18 @@ private fun Path.replace(
     } catch (e: Throwable) {
         discard(temporary, e)
         throw e
+    }
+}
+
+/** Writes [bytes] to this new file, and returns once the disk has them. */
+private fun Path.writeFlushed(bytes: ByteArray) {
+    FileChannel.open(this, WRITE).use { channel ->
+        val rest = ByteBuffer.wrap(bytes)
+        while (rest.hasRemaining()) {
+            channel.write(rest)
+        }
+
+        channel.force(true)
     }
 }
 
@@ -181,6 +200,9 @@ private fun discard(
  *
  * Windows does not replace a file that another process is reading, such as another run or a virus scanner. Most of
  * these processes are done soon.
+ *
+ * **Exceptions.** The JDK gives an [AccessDeniedException], or for a file in use a plain [FileSystemException]. The other
+ * subclasses, such as the one for a full or missing directory, say that a new attempt cannot help.
  */
 private fun move(
     moveFile: MoveFile,
@@ -192,8 +214,8 @@ private fun move(
     while (true) {
         try {
             return moveFile(from, to, options)
-        } catch (e: AccessDeniedException) {
-            if (retries-- == 0) {
+        } catch (e: FileSystemException) {
+            if (!e.isDenial() || retries-- == 0) {
                 throw e
             }
 
@@ -201,3 +223,7 @@ private fun move(
         }
     }
 }
+
+/** Returns whether the system denied access to a file, which includes a file that another process is using. */
+private fun FileSystemException.isDenial(): Boolean =
+    this is AccessDeniedException || javaClass == FileSystemException::class.java

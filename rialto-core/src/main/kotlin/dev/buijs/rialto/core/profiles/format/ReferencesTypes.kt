@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.TypeDecl
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -39,9 +39,9 @@ internal fun Contract.typeReferences(): List<Reference> =
                 is TypeDecl.Entity -> {
                     type.transitions?.rules?.forEach { (rule, declaration) ->
                         each(
-                            ReferenceKind.EVENT,
-                            declaration.emits,
-                            at / ContractKeys.TRANSITIONS / ContractKeys.RULES / rule / ContractKeys.EMITS,
+                            kind = ReferenceKind.EVENT,
+                            names = declaration.emits,
+                            at = at / ContractKeys.TRANSITIONS / ContractKeys.RULES / rule / ContractKeys.EMITS,
                         )
                     }
                 }
@@ -65,9 +65,9 @@ internal fun Contract.shapeReferences(): List<Reference> =
             type(shape.source, at / ContractKeys.SOURCE)
             shape.properties.forEach { (property, declaration) ->
                 name(
-                    ReferenceKind.SHAPE,
-                    declaration.shape,
-                    at / ContractKeys.PROPERTIES / property / ContractKeys.SHAPE,
+                    kind = ReferenceKind.SHAPE,
+                    name = declaration.shape,
+                    at = at / ContractKeys.PROPERTIES / property / ContractKeys.SHAPE,
                 )
             }
         }

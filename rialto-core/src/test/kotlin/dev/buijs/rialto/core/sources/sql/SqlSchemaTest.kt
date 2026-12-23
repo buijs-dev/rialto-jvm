@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.core.sources.sql
 
-import dev.buijs.rialto.core.api.sources.SqlColumn
-import dev.buijs.rialto.core.api.sources.SqlTable
+import dev.buijs.rialto.core.sources.api.SqlColumn
+import dev.buijs.rialto.core.sources.api.SqlTable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -23,14 +23,6 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 
 class SqlSchemaTest {
-    private fun columns(
-        sql: String,
-        table: String = "t",
-    ) = SqlSchema.read(sql).getValue(table).columns
-
-    private fun columnsByTable(tables: Map<String, SqlTable>): Map<String, List<String>> =
-        tables.mapValues { (_, table) -> table.columns.map { it.key } }
-
     @Test
     fun `reads type names without length or precision, also of several words`() {
         // when
@@ -131,7 +123,7 @@ class SqlSchemaTest {
             """.trimIndent()
 
         // when
-        val tables = SqlSchema.read(sql)
+        val tables = tablesOf(sql)
         val columns = columns(sql, "u")
 
         // then
@@ -151,7 +143,7 @@ class SqlSchemaTest {
     fun `adds a primary key constraint and drops tables`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 """
                 CREATE TABLE t (id UUID);
                 ALTER TABLE t ADD CONSTRAINT t_pk PRIMARY KEY (id);
@@ -172,7 +164,7 @@ class SqlSchemaTest {
     fun `skips comments, unknown statements and semicolons in strings and function bodies`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 """
                 -- a comment; with a semicolon
                 /* CREATE TABLE ghost (id INT); */
@@ -195,7 +187,7 @@ class SqlSchemaTest {
     fun `reads temporary tables and leaves out statements that define no columns`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 """
                 CREATE GLOBAL TEMPORARY TABLE scratch (id INT);
                 CREATE TABLE;
@@ -250,7 +242,7 @@ class SqlSchemaTest {
         message: String,
     ) {
         // expect
-        assertThatThrownBy { SqlSchema.read(sql) }.isInstanceOf(SqlUnreadable::class.java).hasMessage(message)
+        assertThatThrownBy { tablesOf(sql) }.isInstanceOf(SqlUnreadable::class.java).hasMessage(message)
     }
 
     @Test
@@ -294,7 +286,7 @@ class SqlSchemaTest {
     fun `a new primary key takes the place of the one before`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 """
                 CREATE TABLE t (id UUID PRIMARY KEY, code TEXT);
                 ALTER TABLE t DROP CONSTRAINT t_pkey;
@@ -355,7 +347,7 @@ class SqlSchemaTest {
             """.trimIndent()
 
         // when
-        val tables = SqlSchema.read(sql)
+        val tables = tablesOf(sql)
         val columns = tables.getValue("t").columns
 
         // then
@@ -371,7 +363,7 @@ class SqlSchemaTest {
     fun `reads doubled quotes, dollars that open no body, and a comment at the end`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 "CREATE TABLE t (note TEXT DEFAULT 'it''s; fine', p INT DEFAULT $1, " +
                     $$"q TEXT DEFAULT $x, a$b$c INT);\n" +
                     $$"CREATE TABLE u (id INT, r$b$s INT); DROP TABLE a,,b; -- a comment at the end",
@@ -394,11 +386,13 @@ class SqlSchemaTest {
             "CREATE RULE r AS ON INSERT TO a DO ALSO (DELETE FROM b; DELETE FROM c);",
             "COPY a (id, note) FROM stdin;\n1\tcustomer's (\n2\t/*\n\\.\n",
             "COPY a FROM STDIN WITH (FORMAT csv);\r\n1,\"it's\r\n\\.\r\n",
+            "\\set ON_ERROR_STOP on",
+            "\\echo 'it''s; (\r\n\\connect shop",
         ],
     )
     fun `the statement after one that PostgreSQL reads as a whole is read`(sql: String) {
         // when
-        val tables = SqlSchema.read("CREATE TABLE t (id INT);\n$sql\nCREATE TABLE u (id INT);")
+        val tables = tablesOf("CREATE TABLE t (id INT);\n$sql\nCREATE TABLE u (id INT);")
 
         // then
         assertThat(tables.keys).containsExactly("t", "u")
@@ -407,16 +401,25 @@ class SqlSchemaTest {
     @Test
     fun `a parenthesis or bracket that closes nothing is read past`() {
         // when
-        val tables = SqlSchema.read("CREATE TABLE t (id INT);\nSELECT 1);\nSELECT 2];\nCREATE TABLE u (id INT);")
+        val tables = tablesOf("CREATE TABLE t (id INT);\nSELECT 1);\nSELECT 2];\nCREATE TABLE u (id INT);")
 
         // then
         assertThat(tables.keys).containsExactly("t", "u")
     }
 
     @Test
+    fun `a command of psql may be the last line, without a line break`() {
+        // when
+        val tables = tablesOf("CREATE TABLE t (id INT);\n\\q")
+
+        // then
+        assertThat(tables.keys).containsExactly("t")
+    }
+
+    @Test
     fun `data that COPY reads may run to the end of the script`() {
         // when
-        val tables = SqlSchema.read("CREATE TABLE t (id INT);\nCOPY t FROM stdin;\n1\tit's (")
+        val tables = tablesOf("CREATE TABLE t (id INT);\nCOPY t FROM stdin;\n1\tit's (")
 
         // then
         assertThat(tables.keys).containsExactly("t")
@@ -446,7 +449,7 @@ class SqlSchemaTest {
         message: String,
     ) {
         // expect
-        assertThatThrownBy { SqlSchema.read("CREATE TABLE t (id INT);\n$sql\n") }
+        assertThatThrownBy { tablesOf("CREATE TABLE t (id INT);\n$sql\n") }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage(message)
     }
@@ -455,7 +458,7 @@ class SqlSchemaTest {
     fun `a quoted name may hold a dot, a quote, a comma or a parenthesis`() {
         // when
         val tables =
-            SqlSchema.read(
+            tablesOf(
                 """
                 CREATE TABLE "my.schema"."my.table" ("a.b" INT, "a ""b"" c" INT, "c, (d" INT, PRIMARY KEY ("a.b"));
                 CREATE TABLE "Old.Name" (id INT);
@@ -472,10 +475,115 @@ class SqlSchemaTest {
     }
 
     @Test
+    fun `tables of one name in two schemas are kept apart, and neither can be named`() {
+        // when
+        val schema =
+            SqlSchema.read(
+                """
+                CREATE TABLE app.orders (id INT, note TEXT);
+                CREATE TABLE audit.orders (id INT, at TIMESTAMP);
+                ALTER TABLE audit.orders ADD COLUMN who TEXT;
+                CREATE TABLE lines (id INT);
+                """.trimIndent(),
+            )
+
+        // then
+        assertThat(schema.tables.keys).containsExactly("lines")
+        assertThat(schema.ambiguous).isEqualTo(mapOf("orders" to listOf("app.orders", "audit.orders")))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "CREATE TABLE audit.orders (id INT, at TIMESTAMP); DROP TABLE audit.orders;",
+            "CREATE TABLE audit.orders (id INT, at TIMESTAMP); DROP TABLE IF EXISTS audit.orders;",
+            "DROP TABLE IF EXISTS audit.orders;",
+            "ALTER TABLE audit.orders DROP COLUMN note;",
+            "ALTER TABLE IF EXISTS audit.orders DROP COLUMN note;",
+            "CREATE TABLE audit.orders (id INT); ALTER TABLE audit.orders RENAME TO old_orders; DROP TABLE old_orders;",
+            "CREATE TABLE audit.orders (id INT); ALTER TABLE orders DROP COLUMN note; DROP TABLE audit.orders;",
+        ],
+    )
+    fun `a statement on a table changes no table of that name in another schema`(statements: String) {
+        // expect
+        assertThat(columnsByTable(tablesOf("CREATE TABLE app.orders (id INT, note TEXT);\n$statements")))
+            .isEqualTo(mapOf("orders" to listOf("id", "note")))
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "CREATE TABLE orders (id INT)        | ALTER TABLE public.orders ADD note TEXT",
+            "CREATE TABLE public.orders (id INT) | ALTER TABLE orders ADD note TEXT",
+            "CREATE TABLE public.orders (id INT) | ALTER TABLE IF EXISTS orders ADD note TEXT",
+            "CREATE TABLE app.orders (id INT)    | ALTER TABLE orders ADD note TEXT",
+            "CREATE TABLE orders (id INT)        | ALTER TABLE app.orders ADD note TEXT",
+            "CREATE TABLE main.app.orders (a INT) | CREATE TABLE app.orders (id INT, note TEXT)",
+            "CREATE TABLE public.orders (id INT, note TEXT) | CREATE TABLE IF NOT EXISTS orders (id INT)",
+            "CREATE TABLE app.orders (id INT, note TEXT)    | ALTER TABLE app.orders SET SCHEMA audit",
+        ],
+    )
+    fun `a name with or without a schema finds the only table it can mean`(
+        create: String,
+        statement: String,
+    ) {
+        // expect
+        assertThat(columnsByTable(tablesOf("$create;\n$statement;"))).isEqualTo(mapOf("orders" to listOf("id", "note")))
+    }
+
+    @Test
+    fun `a table that moves to another schema can be named again`() {
+        // given
+        val sql =
+            """
+            CREATE TABLE orders (id INT);
+            CREATE TABLE audit.orders (id INT);
+            ALTER TABLE audit.orders SET SCHEMA archive;
+            ALTER TABLE archive.orders RENAME TO old_orders;
+            ALTER TABLE old_orders SET SCHEMA;
+            ALTER TABLE old_orders RENAME TO;
+            """.trimIndent()
+
+        // expect
+        assertThat(tablesOf(sql).keys).containsExactlyInAnyOrder("orders", "old_orders")
+    }
+
+    @Test
+    fun `a generated column is not null only when it is an identity`() {
+        // when
+        val columns =
+            columns(
+                """
+                CREATE TABLE t (
+                    a INT GENERATED ALWAYS AS IDENTITY,
+                    b INT GENERATED BY DEFAULT AS IDENTITY (START WITH 10),
+                    c TEXT GENERATED ALWAYS AS (upper(d)) STORED REFERENCES identity(id),
+                    d TEXT
+                );
+                """.trimIndent(),
+            )
+
+        // then
+        assertThat(columns.filterValues { it.notNull }.keys).containsExactly("a", "b")
+        assertThat(columns.filterValues { it.hasDefault }.keys).containsExactly("a", "b", "c")
+    }
+
+    @Test
     fun `a column accepts null unless it is not null or part of the primary key`() {
         // expect
         assertThat(SqlColumn("a", "int").acceptsNull).isTrue()
         assertThat(SqlColumn("a", "int", notNull = true).acceptsNull).isFalse()
         assertThat(SqlColumn("a", "int", primaryKey = true).acceptsNull).isFalse()
     }
+
+    private fun columns(
+        sql: String,
+        table: String = "t",
+    ) = tablesOf(sql).getValue(table).columns
+
+    private fun tablesOf(sql: String): Map<String, SqlTable> = SqlSchema.read(sql).tables
+
+    private fun columnsByTable(tables: Map<String, SqlTable>): Map<String, List<String>> =
+        tables.mapValues { (_, table) -> table.columns.map { it.key } }
 }

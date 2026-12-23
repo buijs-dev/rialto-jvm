@@ -20,9 +20,9 @@ dependencies {
 }
 
 tasks.test {
-    // SignatureTest holds the table of the export against the declarations of the annotations.
+    // AnnotationSignatureTest holds the table of the export against the declarations of the annotations.
     inputs.dir("../rialto-annotations/src/main/kotlin").withPathSensitivity(PathSensitivity.RELATIVE)
-    // PlaceTest holds the places of the export against the table of the docs, and JavaExportTest exports its example.
+    // AnnotationPlaceTest holds the places of the export against the table of the docs, and JavaExportTest exports its example.
     inputs.file("../docs/annotations.md").withPathSensitivity(PathSensitivity.RELATIVE)
     // OwnSourcesTest reads the Kotlin sources of every module.
     inputs.files(fileTree("..") { include("*/src/**/*.kt") }).withPathSensitivity(PathSensitivity.RELATIVE)

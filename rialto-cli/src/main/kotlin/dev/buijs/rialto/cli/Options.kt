@@ -12,6 +12,11 @@
  */
 package dev.buijs.rialto.cli
 
+/** Arguments that a command does not understand, with a message for the user that names the wrong one. */
+internal class WrongUsage(
+    message: String,
+) : IllegalArgumentException(message)
+
 /**
  * The parsed arguments of one command.
  *
@@ -33,29 +38,25 @@ internal class Options private constructor(
 ) {
     companion object {
         /**
-         * Parses [args], or returns null on wrong usage.
+         * Parses [args].
          *
          * @param flags the options without a value that the command knows
          * @param valued the options with a value that the command knows
+         * @throws WrongUsage at the first option that is wrong
          */
         fun of(
             args: List<String>,
             flags: Set<String> = emptySet(),
             valued: Set<String> = emptySet(),
-        ): Options? {
+        ): Options {
             val reader = Reader(flags, valued)
             val rest = args.iterator()
             while (rest.hasNext()) {
                 val arg = rest.next()
-                val read =
-                    when {
-                        arg == "--" -> reader.operands(rest)
-                        isOption(arg) -> reader.option(arg, rest)
-                        else -> reader.operand(arg)
-                    }
-
-                if (!read) {
-                    return null
+                when {
+                    arg == "--" -> rest.forEach { reader.operandsSeen += it }
+                    isOption(arg) -> reader.option(arg, rest)
+                    else -> reader.operandsSeen += arg
                 }
             }
 
@@ -65,7 +66,7 @@ internal class Options private constructor(
         private fun isOption(arg: String) = arg.length > 1 && arg.startsWith("-")
     }
 
-    /** Collects what [of] has read so far. Each function returns whether the argument was valid. */
+    /** Collects what [of] has read so far. */
     private class Reader(
         private val flags: Set<String>,
         private val valued: Set<String>,
@@ -74,37 +75,36 @@ internal class Options private constructor(
         val valuesSeen = linkedMapOf<String, String>()
         val operandsSeen = mutableListOf<String>()
 
-        fun operands(rest: Iterator<String>): Boolean {
-            rest.forEach { operandsSeen += it }
-            return true
-        }
-
-        fun operand(arg: String): Boolean {
-            operandsSeen += arg
-            return true
-        }
-
+        /**
+         * Reads the option [arg], with its value from [rest] when it has one.
+         *
+         * @throws WrongUsage when the option is unknown, was given before or misses its value
+         */
         fun option(
             arg: String,
             rest: Iterator<String>,
-        ): Boolean =
-            when (arg) {
-                in flags -> flagsSeen.add(arg)
-                in valued -> value(arg, rest)
-                else -> false
+        ) {
+            if (arg in flagsSeen || arg in valuesSeen) {
+                throw WrongUsage("option $arg is given twice")
             }
+
+            when (arg) {
+                in flags -> flagsSeen += arg
+                in valued -> valuesSeen[arg] = value(arg, rest)
+                else -> throw WrongUsage("unknown option $arg")
+            }
+        }
 
         private fun value(
             option: String,
             rest: Iterator<String>,
-        ): Boolean {
-            val value = if (rest.hasNext()) rest.next() else return false
-            if (value.startsWith("-") || option in valuesSeen) {
-                return false
+        ): String {
+            val value = if (rest.hasNext()) rest.next() else null
+            if (value == null || value.startsWith("-")) {
+                throw WrongUsage("option $option needs a value")
             }
 
-            valuesSeen[option] = value
-            return true
+            return value
         }
     }
 }

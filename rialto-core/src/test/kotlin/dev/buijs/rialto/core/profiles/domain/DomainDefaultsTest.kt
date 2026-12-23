@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.document.LocatedDocument
-import dev.buijs.rialto.core.api.model.Property
 import dev.buijs.rialto.core.document.ContractMapper
+import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.model.api.Property
 import dev.buijs.rialto.core.profiles.format.contractOf
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest

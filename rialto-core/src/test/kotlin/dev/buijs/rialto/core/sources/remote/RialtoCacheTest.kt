@@ -17,6 +17,8 @@ import dev.buijs.rialto.core.utilities.sha256
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import kotlin.io.path.createDirectories
@@ -24,6 +26,7 @@ import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.readBytes
 import kotlin.io.path.setLastModifiedTime
 import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
 
 /** Tests the location of the cache, and how it stores remote sources by content. */
 class RialtoCacheTest {
@@ -41,9 +44,13 @@ class RialtoCacheTest {
 
     @Test
     fun `the cache lies in the system property, else the environment variable, else the home directory`() {
+        // given: on Windows a path without a drive is not absolute, so the cache adds the drive
+        val property = Path.of("/p").toAbsolutePath()
+        val environment = Path.of("/e").toAbsolutePath()
+
         // expect
-        assertThat(RialtoCache.dir(property = "/p", environment = "/e", home = "/h")).isEqualTo(Path.of("/p"))
-        assertThat(RialtoCache.dir(property = null, environment = "/e", home = "/h")).isEqualTo(Path.of("/e"))
+        assertThat(RialtoCache.dir(property = "/p", environment = "/e", home = "/h")).isEqualTo(property)
+        assertThat(RialtoCache.dir(property = null, environment = "/e", home = "/h")).isEqualTo(environment)
         assertThat(
             RialtoCache.dir(property = null, environment = null, home = "/h"),
         ).isEqualTo(Path.of("/h/.cache/rialto"))
@@ -52,8 +59,11 @@ class RialtoCacheTest {
         assertThat(
             RialtoCache.dir(property = "", environment = " ", home = "/h"),
         ).isEqualTo(Path.of("/h/.cache/rialto"))
-        assertThat(RialtoCache.dir(property = " ", environment = "/e", home = "/h")).isEqualTo(Path.of("/e"))
+        assertThat(RialtoCache.dir(property = " ", environment = "/e", home = "/h")).isEqualTo(environment)
         assertThat(inCache { RialtoCache.locks() }).isEqualTo(cache.resolve("locks"))
+        // A relative path is made absolute, so it is clear which directory the cache is.
+        assertThat(RialtoCache.dir(property = "c", environment = null, home = "/h"))
+            .isEqualTo(Path.of("c").toAbsolutePath())
     }
 
     @Test
@@ -138,5 +148,33 @@ class RialtoCacheTest {
         assertThat(RialtoCache.nameOf("https://x.example/a/..")).isEqualTo("source")
         assertThat(RialtoCache.nameOf("https://x.example/")).isEqualTo("source")
         assertThat(RialtoCache.nameOf("https://x.example/a%2F..%2Fb")).isEqualTo("a_2F.._2Fb")
+    }
+
+    @ParameterizedTest
+    @CsvSource("con, _con", "NUL.json, _NUL.json", "com1.tar.gz, _com1.tar.gz", "console.json, console.json")
+    fun `a cache file has no name that Windows keeps for a device`(
+        segment: String,
+        name: String,
+    ) {
+        // expect
+        assertThat(RialtoCache.nameOf("https://x.example/$segment")).isEqualTo(name)
+    }
+
+    @Test
+    fun `keeps the end of a long file name, so a file system takes it`(
+        @TempDir
+        cache: Path,
+    ) {
+        // given
+        val name = RialtoCache.nameOf("https://x.example/${"a".repeat(300)}.json")
+
+        // when
+        val file = cache.resolve(name)
+        file.writeText("{}")
+
+        // then
+        assertThat(name).endsWith("aaa.json").hasSize(100)
+        assertThat(RialtoCache.nameOf("https://x.example/${"a".repeat(95)}.json")).hasSize(100)
+        assertThat(file).exists()
     }
 }

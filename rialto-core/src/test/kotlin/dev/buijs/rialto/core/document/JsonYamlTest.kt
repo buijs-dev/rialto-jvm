@@ -12,9 +12,9 @@
  */
 package dev.buijs.rialto.core.document
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

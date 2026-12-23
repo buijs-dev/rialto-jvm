@@ -43,7 +43,7 @@ internal data class FetchLimits(
  * Fetches [url] over HTTP and returns its body.
  *
  * Redirects are followed, but never from `https` to `http` (K4.4). This function is the default of
- * [RemoteAccess.fetch][dev.buijs.rialto.core.api.sources.RemoteAccess.fetch].
+ * [RemoteAccess.fetch][dev.buijs.rialto.core.sources.api.RemoteAccess.fetch].
  *
  * @throws IOException when the fetch fails or exceeds [limits]
  * @throws IllegalStateException when the status is not 200
@@ -68,7 +68,14 @@ internal fun httpFetch(
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build()
 
-    val response = client.sendAsync(request) { Limited(limits.maxBytes) }
+    val response =
+        client.sendAsync(request) { answer ->
+            // Refused before the body is read, as the page of an error can be large as well.
+            check(answer.statusCode() == 200) { "HTTP ${answer.statusCode()}" }
+
+            Limited(limits.maxBytes)
+        }
+
     val answer =
         try {
             response.await(limits.time)
@@ -78,7 +85,6 @@ internal fun httpFetch(
             client.shutdownNow()
         }
 
-    check(answer.statusCode() == 200) { "HTTP ${answer.statusCode()}" }
     return answer.body()
 }
 
@@ -105,11 +111,16 @@ private fun <T> CompletableFuture<T>.await(time: Duration): T {
     }
 }
 
-/** Collects the body as bytes. A body larger than [maxBytes] fails as soon as it passes that limit. */
+/**
+ * Collects the body as bytes. A body larger than [maxBytes] fails as soon as it passes that limit.
+ *
+ * What passes the limit is not kept, also when more of the body arrives after the subscription was cancelled.
+ */
 private class Limited(
     private val maxBytes: Long,
 ) : HttpResponse.BodySubscriber<ByteArray> {
     private val body = ByteArrayOutputStream()
+    private var received = 0L
     private val result = CompletableFuture<ByteArray>()
     private lateinit var subscription: Flow.Subscription
 
@@ -121,15 +132,17 @@ private class Limited(
     }
 
     override fun onNext(item: List<ByteBuffer>) {
+        received += item.sumOf { it.remaining().toLong() }
+        if (received > maxBytes) {
+            subscription.cancel()
+            result.completeExceptionally(IOException("the body is larger than $maxBytes bytes"))
+            return
+        }
+
         item.forEach { buffer ->
             val bytes = ByteArray(buffer.remaining())
             buffer.get(bytes)
             body.write(bytes)
-        }
-
-        if (body.size() > maxBytes) {
-            subscription.cancel()
-            result.completeExceptionally(IOException("the body is larger than $maxBytes bytes"))
         }
     }
 

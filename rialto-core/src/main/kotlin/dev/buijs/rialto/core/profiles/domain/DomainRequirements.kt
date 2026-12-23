@@ -13,16 +13,16 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.ShapeUpdateStrategy
-import dev.buijs.rialto.core.api.model.TypeDecl
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.Pointer
 
 /** Finds the domain capabilities that the types and shapes use. */

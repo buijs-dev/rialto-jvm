@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.Contract
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -32,17 +32,17 @@ internal fun Contract.authReferences(): List<Reference> =
 
         auth.scopes.forEach { (scope, declaration) ->
             external(
-                declaration.scheme,
-                at / ContractKeys.SCOPES / scope / ContractKeys.SCHEME,
-                ReferenceSourceUse.OPENAPI,
+                reference = declaration.scheme,
+                at = at / ContractKeys.SCOPES / scope / ContractKeys.SCHEME,
+                use = ReferenceSourceUse.OPENAPI,
             )
         }
 
         auth.apiKeys.forEach { (key, declaration) ->
             external(
-                declaration.scheme,
-                at / ContractKeys.API_KEYS / key / ContractKeys.SCHEME,
-                ReferenceSourceUse.OPENAPI,
+                reference = declaration.scheme,
+                at = at / ContractKeys.API_KEYS / key / ContractKeys.SCHEME,
+                use = ReferenceSourceUse.OPENAPI,
             )
         }
     }

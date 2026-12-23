@@ -19,9 +19,9 @@ package dev.buijs.rialto.annotations
  * **When to use it.** An enum class or Java enum that an exported type refers to is also exported without this
  * annotation. A sealed interface always needs the annotation.
  *
- * **Sealed form.** A sealed interface has one member per value. In Kotlin a member is a `data object`, and its value is
- * its property `wire`, such as `override val wire = "standard"`. In Java a member is a record without components, and
- * its value is what its `wire()` returns.
+ * **Sealed form.** A sealed interface has one member per value. In Kotlin a member is a `data object` or an `object`,
+ * and its value is its property `wire`, such as `override val wire = "standard"`. In Java a member is a record without
+ * components, and its value is what its `wire()` returns.
  *
  * **Members without `wire`.** The value is then the name of the member with a lower-case first letter. For example:
  * `SameDay` has the value `sameDay`. When the interface itself gives `wire` a value, every member needs its own.

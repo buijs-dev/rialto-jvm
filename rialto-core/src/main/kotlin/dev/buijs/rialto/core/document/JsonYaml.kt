@@ -12,7 +12,7 @@
  */
 package dev.buijs.rialto.core.document
 
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import org.snakeyaml.engine.v2.api.lowlevel.Parse
 import org.snakeyaml.engine.v2.events.AliasEvent
 import org.snakeyaml.engine.v2.events.CollectionEndEvent
@@ -43,10 +43,10 @@ import java.util.Optional
 internal object JsonYaml {
     /** YAML that JSON cannot express, found at [line] and [column] (both counted from 1). */
     class NotJson(
-        val reason: String,
-        val line: Int,
-        val column: Int,
-    ) : IllegalArgumentException("$reason at line $line, column $column")
+        reason: String,
+        line: Int,
+        column: Int,
+    ) : RefusedContent(reason, line, column)
 
     private const val CORE = "tag:yaml.org,2002:"
 

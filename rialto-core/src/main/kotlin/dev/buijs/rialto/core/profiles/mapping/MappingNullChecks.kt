@@ -12,7 +12,7 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -51,7 +51,7 @@ internal class MappingNullChecks(
             code = Code.NULL_MAPPING,
             message =
                 "'${output.path}' of ${output.side.reference} does not admit null, but '${input.path}' of " +
-                    "${input.side.reference} does (${flow.direction})",
+                    "${input.side.reference} does (${flow.direction.label})",
             pointer = pointer.text,
             hint =
                 "Make both admit null, or neither; or let a converter with nulls: pass, or custom: true, " +

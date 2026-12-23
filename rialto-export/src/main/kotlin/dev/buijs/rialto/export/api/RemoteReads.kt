@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.export.api
 
-import dev.buijs.rialto.core.api.sources.RemoteAccess
-import dev.buijs.rialto.core.api.sources.RemoteMode
+import dev.buijs.rialto.core.sources.api.RemoteAccess
+import dev.buijs.rialto.core.sources.api.RemoteMode
 
 /**
  * How an export reads the remote sources of its base.

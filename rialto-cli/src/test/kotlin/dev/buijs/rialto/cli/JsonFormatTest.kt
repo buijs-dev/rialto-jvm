@@ -73,7 +73,7 @@ class JsonFormatTest {
     }
 
     @Test
-    fun `a finding names its file relative to the directory of the root, and one outside it by its absolute path`() {
+    fun `a finding names its file relative to the directory of the root`() {
         // given
         val root = contracts.resolve("invalid/fragment-duplicate/contract.rialto.yaml")
 

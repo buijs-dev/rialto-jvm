@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.export.names
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat
@@ -47,6 +47,24 @@ class TypeNameTest : ExportTestBase() {
                 "B" to TypeDecl.Enum(members = listOf("NESTED")),
                 "C" to TypeDecl.Enum(members = listOf("COMPANION")),
                 "D" to TypeDecl.Enum(members = listOf("PACKAGE")),
+            ),
+        )
+    }
+
+    @Test
+    fun `a class or type alias that the name cannot see is passed over, as kotlinc does`() {
+        // when
+        val types = buildFiles(INVISIBLE).valueOrFail().types
+
+        // then
+        assertThat(types.filterValues { it is TypeDecl.Enum }).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "A" to TypeDecl.Enum(members = listOf("IMPORTED")),
+                "B" to TypeDecl.Enum(members = listOf("PACKAGE")),
+                "C" to TypeDecl.Enum(members = listOf("COMPANION")),
+                "D" to TypeDecl.Enum(members = listOf("PACKAGE")),
+                "E" to TypeDecl.Enum(members = listOf("IMPORTED")),
+                "F" to TypeDecl.Enum(members = listOf("IMPORTED")),
             ),
         )
     }
@@ -369,6 +387,47 @@ class TypeNameTest : ExportTestBase() {
 
                     @ValueObject
                     class Extends(val d: D) : Base()
+                    """.trimIndent(),
+            )
+
+        /** Classes that a name in `shop/Seen.kt` cannot see, each with one of the same name that it can. */
+        val INVISIBLE =
+            mapOf(
+                "shop/Hidden.kt" to "package shop\n\nprivate enum class A { HIDDEN }\n",
+                "other/Other.kt" to
+                    "package other\n\nenum class A { IMPORTED }\n\nenum class E { IMPORTED }\n\n" +
+                    "enum class F { IMPORTED }\n\nclass Nest {\n    private enum class F { NESTED }\n}\n",
+                "internal/E.java" to "package internal;\n\nenum E { INTERNAL }\n",
+                "shop/Seen.kt" to
+                    """
+                    package shop
+
+                    import dev.buijs.rialto.annotations.*
+                    import internal.*
+                    import other.*
+                    import other.Nest.*
+
+                    enum class B { PACKAGE }
+
+                    enum class C { PACKAGE }
+
+                    enum class D { PACKAGE }
+
+                    open class Base {
+                        private enum class B { NESTED }
+
+                        private typealias D = String
+                    }
+
+                    @ValueObject
+                    class Seen(val a: A, val b: B, val d: D, val e: E, val f: F) : Base()
+
+                    @ValueObject
+                    class Own(val c: C) {
+                        companion object {
+                            private enum class C { COMPANION }
+                        }
+                    }
                     """.trimIndent(),
             )
 

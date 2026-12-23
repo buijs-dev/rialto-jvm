@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.core.sources.remote
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.lock.RialtoLock
-import dev.buijs.rialto.core.api.sources.RemoteAccess
-import dev.buijs.rialto.core.api.sources.RemoteChange
-import dev.buijs.rialto.core.api.sources.RemoteMode
-import dev.buijs.rialto.core.api.sources.RemoteSources
 import dev.buijs.rialto.core.diagnostics.Diagnostics
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.lock.api.RialtoLock
+import dev.buijs.rialto.core.sources.api.RemoteAccess
+import dev.buijs.rialto.core.sources.api.RemoteChange
+import dev.buijs.rialto.core.sources.api.RemoteMode
+import dev.buijs.rialto.core.sources.api.RemoteSources
 import dev.buijs.rialto.core.utilities.FileLocks
 import dev.buijs.rialto.core.utilities.sha256
 import dev.buijs.rialto.io.api.osMessage
@@ -39,7 +39,7 @@ import java.nio.file.Path
  * lock pins one hash for it.
  *
  * **Findings.** A session belongs to the step that creates it, which is [RemoteSources.pin] or
- * [Sources.open][dev.buijs.rialto.core.api.sources.Sources.Companion.open]. It reports into the [diagnostics] of that
+ * [Sources.open][dev.buijs.rialto.core.sources.api.Sources.Companion.open]. It reports into the [diagnostics] of that
  * step, so its findings appear in the order of the sources.
  *
  * **Failed runs.** By default, [finish] treats any error in [diagnostics] as a failed run, even when it is not about a
@@ -135,7 +135,7 @@ internal class RemoteSession(
     /**
      * Reports a lock that cannot be read, with the sources that stay unpinned (`RIALTO-K010`).
      *
-     * It is reported once per run. [Sources.open][dev.buijs.rialto.core.api.sources.Sources.Companion.open] calls this
+     * It is reported once per run. [Sources.open][dev.buijs.rialto.core.sources.api.Sources.Companion.open] calls this
      * function right after it resolves the sources. The finding then comes before those of the checks that miss these
      * sources.
      *
@@ -156,7 +156,7 @@ internal class RemoteSession(
         url: String,
         location: Location,
     ): Path? {
-        if (!url.startsWith("https://")) {
+        if (!url.startsWith("https://", ignoreCase = true)) {
             return rejectScheme(url, location)
         }
 

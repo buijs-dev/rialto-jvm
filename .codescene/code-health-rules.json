@@ -1,5 +1,5 @@
 {
-  "usage": "Overrides of the CodeScene Code Health rules for this repository. Only the first rule set that matches a file applies, so put a narrow pattern before a wide one; a weight of 0.0 turns a rule off for the files that match. References.kt: the reference collector is a small DSL over the names of the contract model, which are strings (type(name, at), operation(name, at) and so on), so a type of its own for each name would only add noise at every call. KotlinParser.kt and JavaParser.kt: one parser for each language, in one file on purpose, so their size is not held against them, and they take positions and symbols of the source, which are numbers and strings; the rules on each function stay on. KotlinLexer.kt and SqlLexer.kt: a lexer works on characters and positions. Arguments.kt: the arguments of an annotation go by their names, which are strings. Dialect.kt: a table of the words a finding uses for Kotlin and for Java. ExportTestBase.kt: the input of these tests is source code as text. MappingTypeChecksTest.kt: its cases are contracts as YAML text, which its helpers build from the parts each case names. Global Conditionals is not turned off: CodeScene does not see a function as one when it or a parameter is named after a soft keyword of Kotlin (annotation, open, out, expect, data), and counts its code as global; another name solves that. Nor does it after a class without a body declared between the functions of a class: the functions that follow count as global, so such a class goes at the end.",
+  "usage": "Overrides of the CodeScene Code Health rules for this repository. Only the first rule set that matches a file applies, so put a narrow pattern before a wide one; a weight of 0.0 turns a rule off for the files that match. References.kt: the reference collector is a small DSL over the names of the contract model, which are strings (type(name, at), operation(name, at) and so on), so a type of its own for each name would only add noise at every call. KotlinParser.kt and JavaParser.kt: one parser for each language, in one file on purpose, so their size is not held against them, and they take positions and symbols of the source, which are numbers and strings; the rules on each function stay on. KotlinLexer.kt and SqlLexer.kt: a lexer works on characters and positions. AnnotationArguments.kt: the arguments of an annotation go by their names, which are strings. Dialect.kt: a table of the words a finding uses for Kotlin and for Java. ExportTestBase.kt: the input of these tests is source code as text. MappingTypeChecksTest.kt: its cases are contracts as YAML text, which its helpers build from the parts each case names. SqlSchemaTest.kt: the input of these tests is SQL as text. Global Conditionals is not turned off: CodeScene does not see a function as one when it or a parameter is named after a soft keyword of Kotlin (annotation, open, out, expect, data), and counts its code as global; another name solves that. Nor does it after a class without a body declared between the functions of a class: the functions that follow count as global, so such a class goes at the end.",
   "rule_sets": [
     {
       "matching_content_path": "rialto-core/src/main/kotlin/dev/buijs/rialto/core/profiles/format/References.kt",
@@ -71,7 +71,7 @@
       ]
     },
     {
-      "matching_content_path": "rialto-export/src/main/kotlin/dev/buijs/rialto/export/Arguments.kt",
+      "matching_content_path": "rialto-export/src/main/kotlin/dev/buijs/rialto/export/annotations/AnnotationArguments.kt",
       "rules": [
         {
           "name": "Primitive Obsession",
@@ -95,6 +95,19 @@
     {
       "matching_content_path": "rialto-export/src/test/kotlin/dev/buijs/rialto/export/ExportTestBase.kt",
       "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    },
+    {
+      "matching_content_path": "rialto-core/src/test/kotlin/dev/buijs/rialto/core/sources/sql/SqlSchemaTest.kt",
+      "rules": [
+        {
+          "name": "Primitive Obsession",
+          "weight": 0.0
+        },
         {
           "name": "String Heavy Function Arguments",
           "weight": 0.0

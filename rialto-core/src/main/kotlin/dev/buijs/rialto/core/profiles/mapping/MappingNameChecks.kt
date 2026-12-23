@@ -13,13 +13,12 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.MappingProperty
-import dev.buijs.rialto.core.api.model.MappingSourcePath
-import dev.buijs.rialto.core.api.model.PropertyRelation
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.MappingProperty
+import dev.buijs.rialto.core.model.api.MappingSourcePath
+import dev.buijs.rialto.core.model.api.PropertyRelation
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -36,6 +35,8 @@ import dev.buijs.rialto.core.validation.Pointer
  *
  * **Paths.** Each `source` path names a property of the source, and each `ignore` path a property of either side. On a
  * contract side, every step of the path must exist. In a schema, only the first name is checked.
+ *
+ * **Ignored properties.** A property is either mapped or ignored, never both. An entry for a part of it maps it too.
  *
  * **Other checks.** [MappingPresenceChecks] checks the `presence` entries. [MappingCoverageChecks] checks whether the
  * entry covers all required properties.
@@ -72,13 +73,51 @@ internal class MappingNameChecks(
         }
 
         mapping.ignore.forEachIndexed { index, path ->
-            if (!resolves(source, path) && !resolves(target, path)) {
-                error(
-                    message = "Ignored '$path' is a property of neither ${source.reference} nor ${target.reference}",
-                    pointer = at / IGNORE / index,
-                )
-            }
+            ignored(path, at / ContractKeys.IGNORE / index)
         }
+    }
+
+    /**
+     * Checks that the ignored [path] names a property of a side, and that no entry maps that property (M2.8).
+     *
+     * Both sides can have a property with this name. The path is then only wrong when the entries map both. For
+     * example: `note: {source: extra}` with `ignore: [note]` leaves out the `note` of the source.
+     */
+    private fun ignored(
+        path: String,
+        pointer: Pointer,
+    ) {
+        val valued = mapping.properties.filterValues(::mapsValue)
+        val sides =
+            listOf(
+                source to valued.flatMap { (key, entry) -> entry.source?.paths ?: listOf(key) },
+                target to valued.keys,
+            ).filter { (side, _) -> resolves(side, path) }
+
+        // An entry for `address.city` maps `address` too, as it fills or reads a part of it.
+        val conflicts = sides.mapNotNull { (_, mapped) -> mapped.find { "$it.".startsWith("$path.") } }
+        if (sides.isEmpty()) {
+            error(
+                message = "Ignored '$path' is a property of neither ${source.reference} nor ${target.reference}",
+                pointer = pointer,
+            )
+        } else if (conflicts.size == sides.size) {
+            error(
+                message = "'$path' is ignored, but an entry under properties maps '${conflicts.first()}'",
+                pointer = pointer,
+                hint = "Leave it out of ignore, or remove the entry",
+            )
+        }
+    }
+
+    /**
+     * Returns whether [entry] passes on the value of a property.
+     *
+     * Authored code (`custom: true`), a presence flag and a stored version do not, so the property may be ignored.
+     */
+    private fun mapsValue(entry: MappingProperty): Boolean {
+        val suppliedOtherwise = entry.custom || entry.storedVersion
+        return !suppliedOtherwise && entry.presence == null
     }
 
     private fun error(
@@ -95,7 +134,7 @@ internal class MappingNameChecks(
      */
     private fun key(keyed: Keyed) {
         val key = keyed.key
-        val towardSource = keyed.entry.custom && mapping.direction != ContractValues.TO_TARGET
+        val towardSource = keyed.entry.custom && mapping.direction.towardSource
         val sourceOnly = towardSource && key in source.names
         if (key !in target.names && !sourceOnly) {
             error(
@@ -259,7 +298,6 @@ internal class MappingNameChecks(
     }
 
     private companion object {
-        const val IGNORE = "ignore"
         val FORMS = listOf(ContractKeys.IDENTITY, ContractKeys.COMMAND)
     }
 }

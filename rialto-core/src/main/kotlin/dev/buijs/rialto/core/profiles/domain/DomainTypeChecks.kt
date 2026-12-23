@@ -13,10 +13,10 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
@@ -130,11 +130,13 @@ internal class DomainTypeChecks(
         variants: List<TypeDecl.Entity>,
         at: Pointer,
     ) {
-        val identities = variants.map { entity -> entity.identity.map { entity.properties[it]?.type } }.toSet()
-        if (identities.size > 1) {
+        val identities = variants.map { entity -> entity.identity.map { entity.properties[it]?.type } }
+        // Compared as types, because `map<string, int32>` may be written without the space.
+        val distinct = identities.map { types -> types.map { it?.let(TypeExpression::parse) } }.toSet()
+        if (distinct.size > 1) {
             context.error(
                 code = Code.UNION_VARIANTS,
-                message = "The entity variants of '$name' do not share one identity type: $identities",
+                message = "The entity variants of '$name' do not share one identity type: ${identities.toSet()}",
                 pointer = at.text,
                 requirement = "D2.6",
             )

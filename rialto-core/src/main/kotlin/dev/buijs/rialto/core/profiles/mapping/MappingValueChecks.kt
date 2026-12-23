@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.MappingProperty
-import dev.buijs.rialto.core.api.model.MappingSourcePath
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.MappingProperty
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -25,12 +25,17 @@ import dev.buijs.rialto.core.validation.Pointer
 /**
  * Checks which enum members correspond in one mapping entry (M3.5, `RIALTO-P050`).
  *
+ * **Pairs.** The pairs are those of [MappingPair]. Only a direction without a `converter` is checked.
+ *
  * **Members.** Equal names never make two members correspond. Each value of the input needs a counterpart in `members`,
- * unless `fallback` or `unknown: keep` covers the other values. An entry with `custom: true` is not checked, and
- * neither is a direction with a `converter`.
+ * unless `fallback` or `unknown: keep` covers the other values. These keys do nothing for a pair without an enum, so there
+ * they are an error.
  *
  * **Enum mappings.** A mapping is an enum mapping when one side is an enum of the contract or a string schema with
  * `enum`. This applies to the property at the end of a key or `source` path, and to properties mapped by name alone.
+ *
+ * **Collections.** The rules also hold for the elements of a list or set, and for the values of a map. The `members` of
+ * the entry then relate those elements or values. The keys of a map are not checked.
  *
  * **Open sides.** An extensible enum, a contract `string` and a string schema without `enum` can hold other values.
  *
@@ -39,31 +44,28 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class MappingValueChecks(
     private val context: CheckContext,
-    entry: MappingEntry,
+    private val pairs: List<MappingPair>,
 ) {
-    private val mapping = entry.mapping
-    private val source = entry.source
-    private val target = entry.target
-    private val at = entry.at
     private val lookup = MappingMemberLookup(ContractTypes(context.contract))
-    private val both = mapping.direction == ContractValues.BOTH
-    private val sourceConstants = entry.sourceConstants
-    private val targetConstants = entry.targetConstants
 
     /**
-     * The enum mapping of the target property [name].
+     * The enum mapping of one [pair].
      *
      * @property input the values of the source, whatever the direction
      * @property output the values of the target, whatever the direction
-     * @property at the place in the contract where a finding is reported
      */
     private class EnumEntry(
-        val name: String,
-        val entry: MappingProperty,
+        val pair: MappingPair,
         val input: MappingMembers,
         val output: MappingMembers,
-        val at: Pointer,
-    )
+    ) {
+        val name: String get() = pair.name
+        val entry: MappingProperty get() = pair.property
+        val at: Pointer get() = pair.pointer
+
+        /** Whether the values go in both directions, with or without a converter. */
+        val both: Boolean get() = pair.flows.size == 2
+    }
 
     /**
      * One direction of an enum mapping, from [input] to [output].
@@ -81,12 +83,12 @@ internal class MappingValueChecks(
     )
 
     fun run() {
-        // Each key, and each target property mapped by its name alone.
-        val keys = mapping.properties.keys + target.names.filter { it !in mapping.properties }
-        keys.forEach { name ->
-            val entry = mapping.properties[name] ?: MappingProperty()
-            if (byMembers(entry)) {
-                enumAt(name, entry)?.let { check(it) }
+        pairs.filter { it.unconverted.isNotEmpty() }.forEach { pair ->
+            val checked = enumAt(pair)
+            if (checked == null) {
+                unused(pair)
+            } else {
+                check(checked)
             }
         }
     }
@@ -97,66 +99,33 @@ internal class MappingValueChecks(
     ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.5")
 
     /**
-     * Returns whether [entry] maps an enum by its `members` in at least one direction (M2.4).
+     * Returns the enum mapping of [pair], or null when no enum is mapped there.
      *
-     * An entry with `custom: true` or a `source` per form does not. Neither does an entry with a converter for every
-     * direction that the mapping declares.
+     * The enum is the property itself, or the content of a collection ([MappingMemberPlace]).
      */
-    private fun byMembers(entry: MappingProperty): Boolean {
-        val custom = entry.custom || entry.source is MappingSourcePath.Forms
-        val unconverted = towardTarget(entry) || towardSource(entry)
-        return !custom && unconverted
-    }
-
-    /** Returns whether the mapping goes toward the target and [entry] has no converter for that direction. */
-    private fun towardTarget(entry: MappingProperty): Boolean =
-        mapping.direction != ContractValues.TO_SOURCE && entry.converter?.toTarget == null
-
-    /** Returns whether the mapping goes toward the source and [entry] has no converter for that direction. */
-    private fun towardSource(entry: MappingProperty): Boolean =
-        mapping.direction != ContractValues.TO_TARGET && entry.converter?.toSource == null
-
-    /** Returns the enum mapping at the target path [name], or null when no enum is mapped there. */
-    private fun enumAt(
-        name: String,
-        entry: MappingProperty,
-    ): EnumEntry? {
-        val sourceName = entry.sourcePath ?: name
-        if (constant(name, sourceName) || !mapped(name, sourceName)) {
-            return null
-        }
-
-        val input = lookup.of(source, sourceName) ?: return null
-        val output = lookup.of(target, name) ?: return null
-        return EnumEntry(name, entry, input, output, entryAt(name)).takeIf { listOf(input, output).any { it.enum } }
-    }
-
-    /** Returns whether either path is the discriminator of a variant, which is a constant and not an enum (K2.8). */
-    private fun constant(
-        name: String,
-        sourceName: String,
-    ): Boolean = sourceName in sourceConstants || name in targetConstants
-
-    /** Returns the pointer to the key [name], or to the whole mapping when [name] has no key. */
-    private fun entryAt(name: String): Pointer =
-        if (name in mapping.properties) {
-            at / ContractKeys.PROPERTIES / name
-        } else {
-            at
+    private fun enumAt(pair: MappingPair): EnumEntry? =
+        MappingMemberPlace.entries.firstNotNullOfOrNull { place ->
+            val input = lookup.of(pair.source, place) ?: return@firstNotNullOfOrNull null
+            val output = lookup.of(pair.target, place) ?: return@firstNotNullOfOrNull null
+            EnumEntry(pair, input, output).takeIf { listOf(input, output).any { it.enum } }
         }
 
     /**
-     * Returns whether the target path [name] is mapped from the source path [sourceName].
+     * Checks that [pair], which is no enum mapping, declares no key that only does something for one.
      *
-     * Both paths must start with a property of their side, and neither may be ignored. A shape only has the properties
-     * it selects, not every property of its source.
+     * Nothing is reported when one side is an enum, because [MappingTypeChecks] then checks the other. Nor is it when a
+     * property does not exist, which [MappingNameChecks] reports.
      */
-    private fun mapped(
-        name: String,
-        sourceName: String,
-    ): Boolean {
-        val named = sourceName.substringBefore('.') in source.names && name.substringBefore('.') in target.names
-        return named && listOf(name, sourceName).none { it in mapping.ignore }
+    private fun unused(pair: MappingPair) {
+        val key = pair.property.enumKey ?: return
+        val ends = listOf(pair.source, pair.target)
+        val values = ends.flatMap { end -> MappingMemberPlace.entries.mapNotNull { place -> lookup.of(end, place) } }
+        if (values.none { it.enum } && ends.all(lookup::resolves)) {
+            error(
+                message = "'${pair.name}' declares $key, but neither side is an enum, or a string schema with enum",
+                pointer = pair.pointer / key,
+            )
+        }
     }
 
     /**
@@ -166,40 +135,41 @@ internal class MappingValueChecks(
      * are checked, the extra rules for a `both` mapping apply too.
      */
     private fun check(checked: EnumEntry) {
-        val entry = checked.entry
         names(checked)
-        if (towardTarget(entry)) {
-            val toTarget =
-                Direction(
-                    input = checked.input,
-                    output = checked.output,
-                    mapped = entry.members.keys,
-                    fallback = entry.fallback,
-                    remedies = remedies(checked.output, toSource = false),
-                )
-            direction(checked, toTarget)
-        }
-
-        if (towardSource(entry)) {
-            val toSource =
-                Direction(
-                    input = checked.output,
-                    output = checked.input,
-                    mapped = entry.members.values.toSet(),
-                    // In a both mapping the fallback applies toward the target only.
-                    fallback = entry.fallback.takeUnless { both },
-                    remedies = remedies(checked.input, toSource = true),
-                )
-            direction(checked, toSource)
+        val unconverted = checked.pair.unconverted
+        unconverted.forEach { flow ->
+            val toTarget = flow.direction == MappingDirection.TO_TARGET
+            direction(checked, if (toTarget) towardTarget(checked) else towardSource(checked))
         }
 
         // Only a both mapping goes both ways. A converter in one direction undoes no members, so they need not go back
         // as they came.
-        if (towardTarget(entry) && towardSource(entry)) {
+        if (unconverted.size == 2) {
             oneToOne(checked)
             closedOntoOpen(checked)
         }
     }
+
+    private fun towardTarget(checked: EnumEntry): Direction =
+        Direction(
+            input = checked.input,
+            output = checked.output,
+            mapped = checked.entry.members.keys,
+            fallback = checked.entry.fallback,
+            remedies = remedies(checked.output, checked.both, toSource = false),
+        )
+
+    private fun towardSource(checked: EnumEntry): Direction =
+        Direction(
+            input = checked.output,
+            output = checked.input,
+            mapped =
+                checked.entry.members.values
+                    .toSet(),
+            // In a both mapping the fallback applies toward the target only.
+            fallback = checked.entry.fallback.takeUnless { checked.both },
+            remedies = remedies(checked.input, checked.both, toSource = true),
+        )
 
     /**
      * Returns the ways to declare what the other values of an open input become, as text for a finding.
@@ -208,10 +178,12 @@ internal class MappingValueChecks(
      * target. Between two open sides of such a mapping, only `unknown: keep` is suggested, because the direction toward
      * the source needs it anyway.
      *
+     * @param both whether the mapping goes in both directions
      * @param toSource whether the direction is toward the source
      */
     private fun remedies(
         output: MappingMembers,
+        both: Boolean,
         toSource: Boolean,
     ): String =
         when {
@@ -234,8 +206,9 @@ internal class MappingValueChecks(
         }
 
         // Toward the source only, the fallback is a member of the source.
-        val fallbackSide = if (mapping.direction == ContractValues.TO_SOURCE) checked.input else checked.output
-        entry.fallback?.let { member(it, fallbackSide, checked.at / FALLBACK) }
+        val first = checked.pair.flows.first()
+        val fallbackSide = if (first.direction == MappingDirection.TO_SOURCE) checked.input else checked.output
+        entry.fallback?.let { member(it, fallbackSide, checked.at / ContractKeys.FALLBACK) }
     }
 
     /** Checks that [member] is a member of [side], when the members of the side are known. */
@@ -301,7 +274,7 @@ internal class MappingValueChecks(
         if (checked.entry.keepsUnknown && direction.output.closed) {
             error(
                 message = "'${checked.name}' keeps unknown values, but the ${direction.output.label} is closed",
-                pointer = checked.at / UNKNOWN,
+                pointer = checked.at / ContractKeys.UNKNOWN,
             )
         }
     }
@@ -340,8 +313,7 @@ internal class MappingValueChecks(
     }
 
     private companion object {
-        const val FALLBACK = "fallback"
-        const val UNKNOWN = "unknown"
-        const val KEEP = "$UNKNOWN: keep"
+        const val FALLBACK = ContractKeys.FALLBACK
+        const val KEEP = "${ContractKeys.UNKNOWN}: ${ContractValues.KEEP}"
     }
 }

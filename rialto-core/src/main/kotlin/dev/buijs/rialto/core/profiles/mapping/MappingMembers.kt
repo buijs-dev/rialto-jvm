@@ -13,9 +13,11 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
-import dev.buijs.rialto.core.api.sources.Schema
+import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.MappingProperty
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
@@ -44,18 +46,83 @@ internal data class MappingMembers(
     val known: Boolean get() = closed || members.isNotEmpty()
 }
 
+/**
+ * The first key of this entry that relates the members of an enum, or null when it has none (M3.5).
+ *
+ * These keys are `members`, `fallback` and `unknown`.
+ */
+internal val MappingProperty.enumKey: String?
+    get() =
+        listOf(
+            ContractKeys.MEMBERS to members.isNotEmpty(),
+            ContractKeys.FALLBACK to (fallback != null),
+            ContractKeys.UNKNOWN to keepsUnknown,
+        ).firstOrNull { (_, declared) -> declared }?.first
+
+/** Where in a property the enum values of a mapping are (M3.5). */
+internal enum class MappingMemberPlace(
+    private val prefix: String,
+) {
+    /** The property itself. */
+    VALUE(""),
+
+    /** The elements of a list, a set or an array schema. */
+    ELEMENTS("elements of "),
+
+    /** The values of a map, or of a schema with `additionalProperties`. */
+    MAP_VALUES("map values of "),
+    ;
+
+    /** Returns the type of the values at this place in a property of type [type], or null when it has no such place. */
+    fun of(type: TypeExpression): TypeExpression? =
+        when (this) {
+            VALUE -> type
+            ELEMENTS -> elementOf(type)
+            MAP_VALUES -> (type as? TypeExpression.MapOf)?.value
+        }
+
+    /** Returns the schema of the values at this place in [schema], or null when it declares none. */
+    fun of(schema: Schema): Schema? =
+        when (this) {
+            VALUE -> schema
+            ELEMENTS -> schema.items
+            MAP_VALUES -> schema.additionalProperties
+        }
+
+    /** Returns how a finding names this place in the property [property]. */
+    fun label(property: String): String = prefix + property
+
+    private fun elementOf(type: TypeExpression): TypeExpression? =
+        when (type) {
+            is TypeExpression.ListOf -> type.element
+            is TypeExpression.SetOf -> type.element
+            else -> null
+        }
+}
+
 /** Looks up the [MappingMembers] at a path of a mapping side. */
 internal class MappingMemberLookup(
     private val types: ContractTypes,
 ) {
-    /** Returns the values at the path [name] of [side], or null when it holds neither an enum nor a string. */
+    /** Returns whether [end] names a property that its side declares. */
+    fun resolves(end: MappingEnd): Boolean =
+        when (val side = end.side) {
+            is MappingSide.Internal -> types.resolvePath(side.reference, end.path) != null
+            is MappingSide.External -> side.at(end.path) != null
+        }
+
+    /**
+     * Returns the values at [place] in the property at [end].
+     *
+     * The result is null when that place does not exist, or holds neither an enum nor a string.
+     */
     fun of(
-        side: MappingSide,
-        name: String,
+        end: MappingEnd,
+        place: MappingMemberPlace,
     ): MappingMembers? =
-        when (side) {
-            is MappingSide.Internal -> internal(side, name)
-            is MappingSide.External -> external(side, name)
+        when (val side = end.side) {
+            is MappingSide.Internal -> internal(side, end.path, place)
+            is MappingSide.External -> external(side, end.path, place)
         }
 
     /**
@@ -66,10 +133,12 @@ internal class MappingMemberLookup(
     private fun internal(
         side: MappingSide.Internal,
         name: String,
+        place: MappingMemberPlace,
     ): MappingMembers? {
-        val property = types.resolvePath(side.reference, name)?.property
-        val label = "${side.reference}.$name"
-        return when (val declaration = property?.let { types.declarationOf(it.typeExpression) }) {
+        val property = types.resolvePath(side.reference, name)?.property ?: return null
+        val type = place.of(property.typeExpression) ?: return null
+        val label = place.label("${side.reference}.$name")
+        return when (val declaration = types.declarationOf(type)) {
             is TypeDecl.Enum -> {
                 MappingMembers(
                     closed = !declaration.extensible,
@@ -79,8 +148,9 @@ internal class MappingMemberLookup(
                 )
             }
             else -> {
+                // A value object with `wraps` has the form of its scalar (M3.13).
                 MappingMembers(closed = false, members = emptyList(), label = "string $label")
-                    .takeIf { property?.type == TypeExpression.Scalar.STRING }
+                    .takeIf { types.scalarOf(type)?.name == TypeExpression.Scalar.STRING }
             }
         }
     }
@@ -97,9 +167,10 @@ internal class MappingMemberLookup(
     private fun external(
         side: MappingSide.External,
         name: String,
+        place: MappingMemberPlace,
     ): MappingMembers? {
-        val schema = side.at(name) ?: return null
-        val label = "values of ${side.reference}/$name"
+        val schema = side.at(name)?.let(place::of) ?: return null
+        val label = "values of ${place.label("${side.reference}/$name")}"
         val text = JSON_STRING in schema.types.orEmpty()
         val values = schema.enum?.filterNot { it.isNull }
         val strings = values.orEmpty().filter { it.isString }.map { it.asString() }

@@ -13,20 +13,20 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Mapping
-import dev.buijs.rialto.core.api.model.MappingProperty
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.ShapeUpdateStrategy
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.capabilities.selectedProperties
 import dev.buijs.rialto.core.model.ContractKeys
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Mapping
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.MappingProperty
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.Pointer
 
 /** Returns the mapping capabilities that each mapping entry and the properties of its contract sides need. */
@@ -42,7 +42,7 @@ private fun RequirementCollector.entry(
     at: Pointer,
     mapping: Mapping,
 ) {
-    if (mapping.direction == ContractValues.BOTH) {
+    if (mapping.direction == MappingDirection.BOTH) {
         add("direction.reverse", at / ContractKeys.DIRECTION)
     }
 
@@ -80,9 +80,7 @@ private fun RequirementCollector.property(
         add("custom", at / ContractKeys.CUSTOM)
     }
 
-    if (property.members.isNotEmpty()) {
-        add("enum", at / ContractKeys.MEMBERS)
-    }
+    property.enumKey?.let { add("enum", at / it) }
 
     input(at, property)
 }

@@ -15,9 +15,9 @@ package dev.buijs.rialto.export.annotations
 
 import dev.buijs.rialto.annotations.Phase
 import dev.buijs.rialto.annotations.RoleKind
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.export.ExportTestBase
 import dev.buijs.rialto.export.valueOrFail
 import org.assertj.core.api.Assertions.assertThat
@@ -80,6 +80,8 @@ class AnnotationArgumentTest : ExportTestBase() {
             "RIALTO-E003 Checked.d: @Length is written twice, but it is not repeatable",
             "RIALTO-E003 Checked.e: @Pattern needs the argument value",
             "RIALTO-E003 Checked.g: @RequiredWhen has members twice",
+            "RIALTO-E003 Checked.i: @RequiredWhen(members = \"a\") is not an array of strings",
+            "RIALTO-E003 Checked.j: @AbsentWhen(members = \"a\") is not an array of strings",
         )
         assertThat(diagnostics.mapNotNull { it.hint }.distinct()).containsExactly(
             "It is declared as @Entity(aggregateRoot = …, invariant = …)",
@@ -271,8 +273,8 @@ class AnnotationArgumentTest : ExportTestBase() {
         /**
          * Arguments that Kotlin refuses.
          *
-         * They use a name or a position that the annotation lacks, are given twice, or are missing. Only `h` is
-         * accepted, because it passes its members by position to the `vararg`.
+         * They use a name or a position that the annotation lacks, are given twice, are missing, or are one string for a
+         * `vararg` that needs an array. Only `h` is accepted, because it passes its members by position.
          */
         const val SIGNATURES =
             """
@@ -288,6 +290,8 @@ class AnnotationArgumentTest : ExportTestBase() {
                 @Pattern val e: String,
                 @RequiredWhen("kind", "a", members = ["b"]) val g: String?,
                 @RequiredWhen("kind", "a", "b") val h: String?,
+                @RequiredWhen("kind", members = "a") val i: String?,
+                @AbsentWhen("kind", *"a") val j: String?,
             )
             """
 

@@ -12,8 +12,8 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Mapping
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Mapping
 import dev.buijs.rialto.core.validation.Pointer
 
 /**

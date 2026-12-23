@@ -13,19 +13,19 @@
 
 package dev.buijs.rialto.core.profiles.presentation
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.capabilities.RequirementSide
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.View
-import dev.buijs.rialto.core.api.model.ViewAction
-import dev.buijs.rialto.core.api.model.ViewField
-import dev.buijs.rialto.core.api.model.ViewList
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
+import dev.buijs.rialto.core.capabilities.api.RequirementSide
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.capabilities.carriesBinary
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.View
+import dev.buijs.rialto.core.model.api.ViewAction
+import dev.buijs.rialto.core.model.api.ViewField
+import dev.buijs.rialto.core.model.api.ViewList
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 

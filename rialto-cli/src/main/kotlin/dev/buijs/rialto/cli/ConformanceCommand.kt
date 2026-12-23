@@ -76,10 +76,9 @@ internal class ConformanceArguments(
 ) {
     companion object {
         /**
-         * Parses [args], or returns null on wrong usage.
+         * Parses [args], or returns null when `--spec`, the `--` or the command after it is missing.
          *
-         * Examples of wrong usage are a missing `--spec`, no command after `--`, an unknown option and a `--jobs` below
-         * 1.
+         * @throws WrongUsage when an argument is wrong, such as an unknown option or a `--jobs` below 1
          */
         fun of(args: List<String>): ConformanceArguments? {
             val separator = args.indexOf("--")
@@ -92,14 +91,11 @@ internal class ConformanceArguments(
                 return null
             }
 
-            val options =
-                Options
-                    .of(args.take(separator), flags = setOf(VERBOSE), valued = setOf(SPEC, JOBS))
-                    ?.takeIf { it.operands.isEmpty() }
-                    ?: return null
+            val options = Options.of(args.take(separator), flags = setOf(VERBOSE), valued = setOf(SPEC, JOBS))
+            options.operands.firstOrNull()?.let { throw WrongUsage("unexpected argument $it before --") }
 
             val spec = options.values[SPEC] ?: return null
-            val jobs = options.values[JOBS]?.let { positiveNumber(it) ?: return null } ?: 1
+            val jobs = options.values[JOBS]?.let(::positiveNumber) ?: 1
             return ConformanceArguments(Path.of(spec), jobs, VERBOSE in options.flags, command)
         }
 
@@ -107,14 +103,13 @@ internal class ConformanceArguments(
         private const val JOBS = "--jobs"
         private const val VERBOSE = "--verbose"
 
-        /** Returns [text] as a number of at least 1, or null when it is not such a number. */
-        private fun positiveNumber(text: String): Int? {
-            val number = text.toIntOrNull() ?: return null
-            if (number < 1) {
-                return null
-            }
-
-            return number
-        }
+        /**
+         * Returns [text] as a number of at least 1.
+         *
+         * @throws WrongUsage when it is not such a number
+         */
+        private fun positiveNumber(text: String): Int =
+            text.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw WrongUsage("option $JOBS takes a number of at least 1, not $text")
     }
 }

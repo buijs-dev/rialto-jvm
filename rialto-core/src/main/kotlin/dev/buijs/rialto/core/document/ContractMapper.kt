@@ -14,13 +14,16 @@
 package dev.buijs.rialto.core.document
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.schema.CoreSchema
 import tools.jackson.core.json.JsonFactory
+import tools.jackson.core.util.DefaultIndenter
+import tools.jackson.core.util.DefaultPrettyPrinter
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.MapperFeature
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectWriter
 import tools.jackson.databind.SerializationFeature
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.dataformat.yaml.YAMLFactory
@@ -30,7 +33,7 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature
 import tools.jackson.module.kotlin.kotlinModule
 
 /**
- * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.api.model.Contract] model.
+ * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.api.Contract] model.
  *
  * Everything that reads or writes a contract uses these mappers, including the validator, the bundle and the lock. A
  * contract is therefore read in the same way everywhere.
@@ -88,7 +91,7 @@ internal object ContractMapper {
      * The mapper that reads trees into the model.
      *
      * Unknown keys, such as nested extensions, are left out of the model. The top-level extensions of a contract are
-     * kept in [extensions][dev.buijs.rialto.core.api.model.Contract.extensions].
+     * kept in [extensions][dev.buijs.rialto.core.model.api.Contract.extensions].
      */
     val json: ObjectMapper =
         JsonMapper
@@ -97,6 +100,14 @@ internal object ContractMapper {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .build()
+
+    /**
+     * The writer of JSON files, with an indent of two spaces.
+     *
+     * Every platform gets the same bytes, with `\n` as the line break. Jackson itself uses the line break of the platform.
+     */
+    val prettyJson: ObjectWriter =
+        json.writer().with(DefaultPrettyPrinter().withObjectIndenter(DefaultIndenter("  ", "\n")))
 
     /** The mapper that writes the model as YAML, in declaration order and without absent and empty values. */
     val yaml: ObjectMapper =

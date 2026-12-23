@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.document
 import dev.buijs.rialto.io.api.osMessage
 import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
 import tools.jackson.core.JacksonException
+import tools.jackson.core.TokenStreamLocation
 import java.io.IOException
 
 /**
@@ -43,7 +44,7 @@ internal data class Unreadable(
         /** Returns the reason and the place from [e], an exception that was thrown while a document was read. */
         fun of(e: Exception): Unreadable =
             when (e) {
-                is JsonYaml.NotJson -> Unreadable(e.reason, e.line, e.column)
+                is RefusedContent -> Unreadable(e.reason, e.line, e.column)
                 is JacksonException -> of(e)
                 // Thrown by the YAML parser itself, when it collects the anchors of a document.
                 is MarkedYamlEngineException -> of(e)
@@ -63,7 +64,9 @@ internal data class Unreadable(
                     of(yaml)
                 }
                 else -> {
-                    Unreadable(e.originalMessage.replace(START_MARKER, ""), e.location.lineNr, e.location.columnNr)
+                    // A document that goes over a limit of Jackson, such as 1000 digits in a number, has no location.
+                    val location: TokenStreamLocation? = e.location
+                    Unreadable(e.originalMessage.replace(START_MARKER, ""), location?.lineNr, location?.columnNr)
                 }
             }
 

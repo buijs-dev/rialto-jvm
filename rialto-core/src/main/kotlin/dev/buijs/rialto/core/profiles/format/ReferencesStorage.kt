@@ -13,19 +13,19 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.StorageBlob
-import dev.buijs.rialto.core.api.model.StorageChild
-import dev.buijs.rialto.core.api.model.StorageColumn
-import dev.buijs.rialto.core.api.model.StorageDelete
-import dev.buijs.rialto.core.api.model.StorageLink
-import dev.buijs.rialto.core.api.model.StorageUnion
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Storage
+import dev.buijs.rialto.core.model.api.StorageBlob
+import dev.buijs.rialto.core.model.api.StorageChild
+import dev.buijs.rialto.core.model.api.StorageColumn
+import dev.buijs.rialto.core.model.api.StorageDelete
+import dev.buijs.rialto.core.model.api.StorageLink
+import dev.buijs.rialto.core.model.api.StorageUnion
+import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
-
-private const val PARENT_KEY = "parentKey"
 
 /**
  * Returns the references of the `storage` section.
@@ -39,10 +39,13 @@ private const val PARENT_KEY = "parentKey"
  * - the keys and position columns of children and links
  * - the version, soft-delete and storage-key columns
  * - the columns of blobs
+ * - the discriminator column of a union
  */
 internal fun Contract.storageReferences(): List<Reference> =
     collectReferences {
+        val types = ContractTypes(this@storageReferences)
         storage.forEach { (name, storage) ->
+            val properties = types.propertiesOf(name).orEmpty()
             val at = Pointer.of(ContractKeys.STORAGE, name)
             val table = storage.table
             type(name, at)
@@ -53,18 +56,18 @@ internal fun Contract.storageReferences(): List<Reference> =
             }
 
             storage.children.forEach { (property, child) ->
-                child(table, child, targetTableOf(name, property), at / ContractKeys.CHILDREN / property)
+                child(table, child, targetTableOf(properties[property]), at / ContractKeys.CHILDREN / property)
             }
 
             storage.links.forEach { (property, link) ->
-                link(link, targetTableOf(name, property), at / ContractKeys.LINKS / property)
+                link(link, targetTableOf(properties[property]), at / ContractKeys.LINKS / property)
             }
 
             column(table, storage.version, at / ContractKeys.VERSION)
             softDelete(table, storage.delete, at / ContractKeys.DELETE)
             column(table, storage.storageKey, at / ContractKeys.STORAGE_KEY)
 
-            storage.union?.let { union(it, at / ContractKeys.UNION) }
+            storage.union?.let { union(storage, it, at / ContractKeys.UNION) }
 
             storage.blobs.forEach { (property, blob) ->
                 blob(table, blob, at / ContractKeys.BLOBS / property)
@@ -120,19 +123,27 @@ private fun ReferenceCollector.child(
 ) {
     column(table, child.ownerKey, at / ContractKeys.OWNER_KEY)
     if (childTable != null) {
-        column(childTable, child.parentKey, at / PARENT_KEY)
+        column(childTable, child.parentKey, at / ContractKeys.PARENT_KEY)
         column(childTable, child.order, at / ContractKeys.ORDER)
     }
 }
 
-/** Adds the type and the table of each variant in [union] (K1.13). */
+/**
+ * Adds the discriminator column of [union], and the type and the table of each variant (K1.13).
+ *
+ * The column is in the table of [storage], also when each variant has a table of its own (K1.2).
+ */
 private fun ReferenceCollector.union(
+    storage: Storage,
     union: StorageUnion,
     at: Pointer,
-) = union.variants.forEach { (variant, stored) ->
-    val stands = at / ContractKeys.VARIANTS / variant
-    type(variant, stands)
-    table(stored.getValue(ContractKeys.TABLE), stands / ContractKeys.TABLE)
+) {
+    column(storage.table, union.discriminator, at / ContractKeys.DISCRIMINATOR)
+    union.variants.forEach { (variant, stored) ->
+        val stands = at / ContractKeys.VARIANTS / variant
+        type(variant, stands)
+        table(stored.getValue(ContractKeys.TABLE), stands / ContractKeys.TABLE)
+    }
 }
 
 /**
@@ -195,18 +206,15 @@ private fun ReferenceCollector.blob(
 }
 
 /**
- * Returns the table of the type that [property] of the entity [owner] refers to.
+ * Returns the table of the type that [property] refers to.
  *
  * For a collection, that is the type of its elements or map values. For example: `map<Size, Line>` gives the table of
  * `Line`.
  *
- * @return the table, or null when [owner] is not an entity, or when the type is not a named type or is not stored
+ * @return the table, or null when there is no property, or when its type is not a named type or is not stored
  */
-private fun Contract.targetTableOf(
-    owner: String,
-    property: String,
-): String? {
-    val type = (types[owner] as? TypeDecl.Entity)?.properties?.get(property)?.type ?: return null
+private fun Contract.targetTableOf(property: Property?): String? {
+    val type = property?.type ?: return null
     val target = TypeExpression.parse(type)?.single as? TypeExpression.Named ?: return null
     return storage[target.name]?.table
 }

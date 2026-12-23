@@ -65,7 +65,12 @@ in the source, or at the line of the property; one about something of the base p
 The next export that succeeds removes it.
 
 With `exportSources`, the plugin needs no `contract`: the exported contract is its contract. So `rialtoValidate` and
-`rialtoBundle` run `rialtoExport` first, and then read what it wrote.
+`rialtoBundle` run `rialtoExport` first, and then read what it wrote. Setting both is an error, also with
+`-x rialtoExport`, unless `contract` is the file of `exportOutput`. What you write by hand goes in `exportBase`.
+
+The export refuses an `exportOutput` that would replace a file it reads: a Kotlin or Java source, the base, or a fragment
+or local source of the base. The same goes for its type index, its rejected file and the locks next to them. A rejected
+file that is a link to `exportOutput` is refused too.
 
 Gradle runs `rialtoExport` again only after one of its inputs has changed: a source file, the base, or a file the
 base depends on, which is its lock, a fragment or a local source. Until then the task is up to date, or its output
@@ -73,6 +78,8 @@ comes from the build cache. A run that writes the lock of the base is not cached
 
 ### Missing and empty sources
 
+- A directory is read with the directories below it, also those behind a symbolic link. A directory that cannot be read is
+  `RIALTO-E005`.
 - A source directory that does not exist adds nothing and is a warning, `RIALTO-E005`; the export goes on. So a
   build may name both `src/main/kotlin` and `src/main/java`, also in a project that has only one of them.
 - Sources without a `.kt` or `.java` file, such as an empty directory, export no types: the exported contract is
@@ -282,8 +289,8 @@ As in Kotlin and Java, a name can stand for another class than Rialto's:
   annotation is written in or in one around it, also when that class inherits it, or when it is a class of the
   file's own package, which goes before a wildcard import. An annotation on a class is not in the body of that
   class, so it does not see what the class nests.
-- A class of that name that another wildcard import brings beside Rialto's makes the name ambiguous, which neither
-  language compiles: `RIALTO-E003`, with a hint to import Rialto's by its name.
+- A class or `typealias` of that name that another wildcard import brings beside Rialto's makes the name ambiguous,
+  which neither language compiles: `RIALTO-E003`, with a hint to import Rialto's by its name.
 - A wildcard import brings in only the annotations Rialto has: `@Deprecated`, `@JvmInline` or `@Override` stay
   those of Kotlin and Java.
 
@@ -334,7 +341,8 @@ An argument is what Kotlin accepts in an annotation: a constant. The exporter co
 - `+` of a string and a value, `"a" + 1`, the arithmetic `+ - * / %` and the signs `-` and `+` of numbers, and `+`
   and `-` of a `Char` and an `Int`, each in the type Kotlin gives it (see [Values](#values));
 - arrays, `["a", "b"]` or `arrayOf("a", "b")`, also spread into the members of `@RequiredWhen` and `@AbsentWhen`
-  with `*`: `@RequiredWhen("status", *arrayOf("shipped", "delivered"))`; class literals, `Address::class`; enum
+  with `*`: `@RequiredWhen("status", *arrayOf("shipped", "delivered"))`. By name the members are always an array,
+  `members = ["shipped"]`, as Kotlin refuses one string there; class literals, `Address::class`; enum
   entries, `RoleKind.APPLICATION`, by the name of their enum as the file imports it, or by their own name,
   `APPLICATION`, when an import brings it. An entry of another enum is `RIALTO-E003`.
 
@@ -360,7 +368,9 @@ the wrong kind: `@Length(maxLength = "80")`.
 
 A name in an argument is found as the compiler of its language finds it: the same name can mean another constant in
 another file, and the one the compiler takes is the one exported. Where the compiler finds none, or two, the export
-does neither, and the argument is `RIALTO-E003`.
+does neither, and the argument is `RIALTO-E003`. Both compilers pass over a constant that the name cannot see and look further, and
+so does the export: a `private` one of another file, class or superclass, and in Java also one without `public` of
+another package.
 
 In Kotlin, a name is looked up in this order; the first place that has it wins:
 
@@ -565,7 +575,8 @@ entity or a value is the first of these that is there:
 
 The exporter reads a Java documentation comment in Markdown too, `///` (JEP 467). A code block between fences,
 ` ``` ` or `~~~`, is kept as written, and a line in it that starts with `@` is no tag. In Javadoc, such a line inside
-an inline tag, such as `<pre>{@code` up to its closing `}`, is no tag either, as the `javadoc` tool reads it.
+an inline tag, such as `<pre>{@code` up to its closing `}`, is no tag either, as the `javadoc` tool reads it. For the
+same reason a `{@` in a code block opens an inline tag in a `/** */` comment, but not in a Markdown one.
 
 ### Unions and variants
 
@@ -580,7 +591,7 @@ A variant without `@Entity` or `@ValueObject` is exported as a value, so it has 
   is `RIALTO-E003`. An `object`, or a record without components, is a variant without properties;
 - it is neither `abstract` nor `sealed`: a `sealed class Voucher : Payment`, whose subclasses are the real
   variants, is `RIALTO-E003`. Let those subclasses implement `Payment` instead;
-- it is no `enum class`: that is `RIALTO-E003` as well.
+- it is no `enum class` and no `value class`: those are `RIALTO-E003` as well.
 
 Two variants of a union with one discriminator value are `RIALTO-E003`.
 
@@ -610,8 +621,8 @@ A wrapper wraps a value that is never null: one over `String?`, or over `@Nullab
 ### Enums
 
 An `enum class` or a Java `enum` is a closed enum; its members are the names of its entries. An extensible enum (K2.7) keeps a value it does not know, which an enum class
-cannot hold. It is a sealed interface with a `data object` per member and a `data class Other` for the unknown value,
-all nested in its body:
+cannot hold. It is a sealed interface with a `data object` per member (a plain `object` is read too) and a
+`data class Other` for the unknown value, all nested in its body:
 
 ```kotlin
 @Enumeration(extensible = true)
@@ -722,6 +733,9 @@ of the sources goes first, in this order:
 4. imported with `*`. A built-in class of Kotlin, such as `String`, `List` or `Enum`, goes before a class imported
    with `*`, and in Java a class of `java.lang` makes a class of its name imported with `*` ambiguous, which `javac`
    refuses.
+
+A class that the name cannot see is passed over, such as a `private` class of another file or of a superclass, or a Java
+class of another package without `public`.
 
 A class of the package without a name is found from that package, or through an import by its name, which only
 Kotlin has; another package does not see it.

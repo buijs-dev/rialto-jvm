@@ -13,20 +13,20 @@
 
 package dev.buijs.rialto.core.profiles.persistence
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.ShapeCommand
-import dev.buijs.rialto.core.api.model.ShapeUpdateStrategy
-import dev.buijs.rialto.core.api.model.Storage
-import dev.buijs.rialto.core.api.model.StorageColumn
-import dev.buijs.rialto.core.api.model.StorageDelete
-import dev.buijs.rialto.core.api.model.TypeDecl
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.ShapeCommand
+import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
+import dev.buijs.rialto.core.model.api.Storage
+import dev.buijs.rialto.core.model.api.StorageColumn
+import dev.buijs.rialto.core.model.api.StorageDelete
+import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 

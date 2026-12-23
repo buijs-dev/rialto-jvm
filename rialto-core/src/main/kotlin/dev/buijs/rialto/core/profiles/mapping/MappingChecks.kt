@@ -47,9 +47,9 @@ internal object MappingChecks : ContractChecks {
             MappingNameChecks(context, entry).run()
             MappingCoverageChecks(context, entry).run()
             MappingPresenceChecks(context, entry).run()
-            MappingValueChecks(context, entry).run()
-            MappingUnionChecks(context, entry, own).run()
             val pairs = MappingPair.of(entry)
+            MappingValueChecks(context, pairs).run()
+            MappingUnionChecks(context, entry, own).run()
             MappingNullChecks(context, pairs).run()
             MappingTypeChecks(context, entry, own, pairs).run()
         }

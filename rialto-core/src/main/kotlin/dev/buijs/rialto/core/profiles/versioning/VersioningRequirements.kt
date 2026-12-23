@@ -13,16 +13,16 @@
 
 package dev.buijs.rialto.core.profiles.versioning
 
-import dev.buijs.rialto.core.api.capabilities.Requirement
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.Operation
-import dev.buijs.rialto.core.api.model.OperationRest
-import dev.buijs.rialto.core.api.model.SourceKind
-import dev.buijs.rialto.core.api.model.SourceStatus
 import dev.buijs.rialto.core.capabilities.Profiles
 import dev.buijs.rialto.core.capabilities.RequirementCollector
+import dev.buijs.rialto.core.capabilities.api.Requirement
 import dev.buijs.rialto.core.capabilities.capabilities
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Operation
+import dev.buijs.rialto.core.model.api.OperationRest
+import dev.buijs.rialto.core.model.api.SourceKind
+import dev.buijs.rialto.core.model.api.SourceStatus
 import dev.buijs.rialto.core.validation.Pointer
 
 /** Finds the versioning capabilities, which cover multiple OpenAPI sources and deprecation. */

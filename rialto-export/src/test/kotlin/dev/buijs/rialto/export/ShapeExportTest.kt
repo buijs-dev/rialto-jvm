@@ -13,13 +13,13 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.ShapeProperty
-import dev.buijs.rialto.core.api.model.ShapeRole
-import dev.buijs.rialto.core.api.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.ShapeRole
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -138,7 +138,8 @@ class ShapeExportTest : ExportTestBase() {
     fun `a second class of the name of a projection is reported, and held against no source`() {
         // expect
         assertThat(buildFiles(TWO_VIEWS).diagnostics.map { "${it.id} ${it.message}" }).containsExactly(
-            "RIALTO-E002 'OrderView' is exported as a type by two classes, here and at Billing.kt:10:1",
+            "RIALTO-E002 'OrderView' is exported as a type by two classes, " +
+                "shipping.OrderView here and billing.OrderView at Billing.kt:10:1",
         )
     }
 

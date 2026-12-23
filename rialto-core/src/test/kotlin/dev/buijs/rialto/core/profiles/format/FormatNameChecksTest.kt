@@ -12,7 +12,7 @@
  */
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
+import dev.buijs.rialto.core.diagnostics.api.Code
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir

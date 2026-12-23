@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.ContractWriter
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.index.TypeIndex.IndexedClass
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.PropertyDefaultPhase
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.sources.RemoteMode
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractWriter
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.sources.api.RemoteMode
 import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach

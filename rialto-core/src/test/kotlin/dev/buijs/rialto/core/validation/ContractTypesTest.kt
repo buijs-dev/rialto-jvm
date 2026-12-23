@@ -13,16 +13,17 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.api.model.Contract
-import dev.buijs.rialto.core.api.model.ContractInfo
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.Shape
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
-import dev.buijs.rialto.core.api.model.propertiesOf
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.model.api.propertiesOf
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 
 /** Tests the properties of each kind of type and shape, and the resolution of property paths through them. */
 class ContractTypesTest {
@@ -183,6 +184,27 @@ class ContractTypesTest {
         assertThat(lookup.propertiesOf("NodeView")).containsOnlyKeys("id")
         assertThat(lookup.resolvePath("Node", "parent.again")).isNull()
         assertThat(lookup.resolvePath("Node", "parent.id")).isNotNull()
+    }
+
+    @Test
+    @Timeout(20)
+    fun `a long chain of projections is resolved once per property`() {
+        // given: each projection takes its property from the one before it
+        val chain =
+            (1..2000).associate {
+                "P$it" to
+                    TypeDecl.Projection(if (it == 1) "Node" else "P${it - 1}", mapOf("id" to "id"))
+            }
+
+        val contract =
+            Contract("1.0.0", ContractInfo("o", "1"), types = mapOf("Node" to entity("id" to "uuid")) + chain)
+
+        // when
+        val lookup = ContractTypes(contract)
+        val properties = chain.keys.map { lookup.propertiesOf(it) }
+
+        // then
+        assertThat(properties).allMatch { it == mapOf("id" to Property("uuid")) }
     }
 
     @Test

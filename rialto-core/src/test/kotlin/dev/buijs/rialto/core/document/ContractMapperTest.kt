@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.core.document
 
-import dev.buijs.rialto.core.api.document.LocatedDocument
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

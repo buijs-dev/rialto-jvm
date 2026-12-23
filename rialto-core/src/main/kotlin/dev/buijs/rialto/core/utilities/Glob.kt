@@ -95,28 +95,64 @@ internal object Glob {
         val rest: List<String> = pattern.removePrefix(fixed).split('/')
     }
 
+    /**
+     * One segment of a pattern, in which each `*` stands for any text.
+     *
+     * The parts between the stars are looked up from left to right, each as early as possible. A regular expression
+     * would try every combination, which takes seconds for a few stars and a long name.
+     */
+    private class Segment(
+        pattern: String,
+    ) {
+        private val parts = pattern.split('*')
+        private val start = parts.first()
+        private val end = parts.last()
+
+        fun matches(name: String): Boolean {
+            if (!name.startsWith(start) || !name.endsWith(end)) {
+                return false
+            }
+
+            var index = start.length
+            for (part in parts.subList(1, parts.size - 1)) {
+                val found = name.indexOf(part, index)
+                if (found < 0) {
+                    return false
+                }
+
+                index = found + part.length
+            }
+
+            return index <= name.length - end.length
+        }
+    }
+
     private class Search(
         private val base: Path,
     ) {
-        /** Returns the files below [directory] that [segments] match, each once. */
+        /**
+         * Returns the files below [directory] that [segments] match, each once.
+         *
+         * A directory that a segment matches in several ways is searched once for the next segment. Otherwise every
+         * `**` would double the work.
+         */
         fun files(
             directory: Path,
             segments: List<String>,
         ): List<Path> {
-            val segment = segments.first()
-            val after = segments.drop(1)
-            if (after.isEmpty()) {
-                return last(directory, segment).filter { it.isRegularFile() }
-            }
-
             val directories =
-                when {
-                    segment == "**" -> listOf(directory) + below(directory).filter(::isRealDirectory)
-                    '*' in segment -> matching(directory, segment).filter(::isRealDirectory)
-                    else -> named(directory, segment)
+                segments.dropLast(1).fold(listOf(directory)) { found, segment ->
+                    found
+                        .flatMap {
+                            when {
+                                segment == "**" -> listOf(it) + below(it).filter(::isRealDirectory)
+                                '*' in segment -> matching(it, segment).filter(::isRealDirectory)
+                                else -> named(it, segment)
+                            }
+                        }.distinct()
                 }
 
-            return directories.flatMap { files(it, after) }.distinct()
+            return directories.flatMap { last(it, segments.last()) }.filter { it.isRegularFile() }.distinct()
         }
 
         private fun last(
@@ -132,20 +168,18 @@ internal object Glob {
         /**
          * Returns the entry [name] of [directory], which may not exist.
          *
-         * The result is empty for `..`, because a search does not go back up.
+         * The result is empty for a name that leads out of [directory], because a search does not go back up. That is
+         * `..`, and on Windows also a name such as `..\..`, as a backslash separates names there.
          */
         private fun named(
             directory: Path,
             name: String,
-        ): List<Path> = if (name == "..") emptyList() else listOf(localPath(directory, name))
+        ): List<Path> = listOf(localPath(directory, name)).filter { it.startsWith(directory) }
 
         private fun matching(
             directory: Path,
             segment: String,
-        ): List<Path> {
-            val regex = Regex(segment.split('*').joinToString(".*") { Regex.escape(it) }, RegexOption.DOT_MATCHES_ALL)
-            return entries(directory).filter { regex.matches(it.name) }
-        }
+        ): List<Path> = Segment(segment).let { pattern -> entries(directory).filter { pattern.matches(it.name) } }
 
         /** Returns everything below [directory], at any depth, without following links to directories. */
         private fun below(directory: Path): List<Path> =

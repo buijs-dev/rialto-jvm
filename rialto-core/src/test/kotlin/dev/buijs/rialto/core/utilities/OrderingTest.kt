@@ -45,6 +45,12 @@ class OrderingTest {
 
         // expect
         assertThat(sorted.shuffled().sortedWith(pointerOrder)).isEqualTo(sorted)
+    }
+
+    @Test
+    fun `a number comes before a name, whichever is compared first`() {
+        // expect
+        assertThat(pointerOrder.compare("/a/2", "/a/x")).isNegative()
         assertThat(pointerOrder.compare("/a/x", "/a/2")).isPositive()
     }
 }

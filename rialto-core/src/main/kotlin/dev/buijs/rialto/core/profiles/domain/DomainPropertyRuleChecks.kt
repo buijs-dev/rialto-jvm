@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.core.profiles.domain
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -69,11 +69,11 @@ internal class DomainPropertyRuleChecks(
         at: Pointer,
     ) {
         val checked = Checked(name, property, properties, at)
-        condition(REQUIRED_WHEN, property.requiredWhen, checked)
-        condition(ABSENT_WHEN, property.absentWhen, checked)
+        condition(ContractKeys.REQUIRED_WHEN, property.requiredWhen, checked)
+        condition(ContractKeys.ABSENT_WHEN, property.absentWhen, checked)
         both(name, property, at)
-        bound(MINIMUM_OF, property.minimumOf, checked)
-        bound(MAXIMUM_OF, property.maximumOf, checked)
+        bound(ContractKeys.MINIMUM_OF, property.minimumOf, checked)
+        bound(ContractKeys.MAXIMUM_OF, property.maximumOf, checked)
         if (property.uniqueItems && property.typeExpression !is TypeExpression.ListOf) {
             error(
                 message = "'uniqueItems' applies to list<T> only, not to '${property.type}'",
@@ -160,7 +160,7 @@ internal class DomainPropertyRuleChecks(
                 message =
                     "'$name' is required while ${property.requiredWhen.keys} and absent while " +
                         "${property.absentWhen.keys}: both rules name the same property",
-                at = at / ABSENT_WHEN,
+                at = at / ContractKeys.ABSENT_WHEN,
                 requirement = "D3.6",
             )
             return
@@ -172,7 +172,7 @@ internal class DomainPropertyRuleChecks(
                 if (member in required) {
                     error(
                         message = "'$name' is both required and absent while '$other' is '$member'",
-                        at = at / ABSENT_WHEN / other / index,
+                        at = at / ContractKeys.ABSENT_WHEN / other / index,
                         requirement = "D3.6",
                     )
                 }
@@ -224,11 +224,4 @@ internal class DomainPropertyRuleChecks(
     /** Returns the ordered scalar that a property holds, directly or through a wrapper, or null for any other type. */
     private fun orderedScalar(property: Property): String? =
         types.scalarOf(property.typeExpression)?.name?.takeIf { it in TypeExpression.Scalar.ORDERED }
-
-    private companion object {
-        const val REQUIRED_WHEN = "requiredWhen"
-        const val ABSENT_WHEN = "absentWhen"
-        const val MINIMUM_OF = "minimumOf"
-        const val MAXIMUM_OF = "maximumOf"
-    }
 }

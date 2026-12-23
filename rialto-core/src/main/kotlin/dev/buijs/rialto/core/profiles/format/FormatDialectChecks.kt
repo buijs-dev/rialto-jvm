@@ -13,12 +13,12 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.SourceKind
-import dev.buijs.rialto.core.api.sources.SchemaDialect
-import dev.buijs.rialto.core.api.sources.SourceContent
+import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.document.shortText
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.SourceKind
+import dev.buijs.rialto.core.sources.api.SchemaDialect
+import dev.buijs.rialto.core.sources.api.SourceContent
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 

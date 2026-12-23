@@ -11,8 +11,8 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 
 | Class | Role |
 |---|---|
-| `api.ContractValidator` | The entry point: `validate(file, remote, access)` runs the steps in order; `SUPPORTED_VERSION`, `checks`, `model` |
-| `api.ValidContract` | A contract that passed: the model, its `LocatedDocument` and its loaded `Sources`; only inside an `Outcome.Ok` |
+| `contract.api.ContractValidator` | The entry point: `validate(file, remote, access)` runs the steps in order; `SUPPORTED_VERSION`, `checks`, `model` |
+| `contract.api.ValidContract` | A contract that passed: the model, its `LocatedDocument` and its loaded `Sources`; only inside an `Outcome.Ok` |
 | `validation.ContractChecks`, `CheckContext` | One set of checks over the model, and what it reads and reports into; `needsSources` says whether a set reads the sources |
 | `validation.Pointer` | A JSON Pointer built one segment at a time: the place of a finding |
 | `validation.ContractTypes` | The properties of a type or shape, also through a projection, and where a property path ends |
@@ -23,21 +23,21 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 | `profiles.format.FormatTypeExpressionChecks` | `FormatTypeUse` and the type expressions of `types` and of view slots: `RIALTO-K006`, `RIALTO-P021` |
 | `profiles.format.FormatPropertyPathChecks`, `FormatNameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
 | `profiles.domain.DomainChecks` | The domain profile: `DomainTypeChecks` (`P001`, `P002`, `P012`), `DomainContradictionChecks` with `DomainDefaults` (`P047`), `DomainPropertyRuleChecks` (`P038`), `DomainRelationChecks` (`P048`, `P049`), `DomainShapeChecks` (`P014`, `P046`) |
-| `profiles.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks` and `MappingCoverageChecks` (`P025`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
-| `api.capabilities.Requirements` | The capabilities and strategies a contract uses, per profile |
+| `profiles.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks` and `MappingCoverageChecks` (`P025`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`), `MappingUnionChecks` (the variants of a union, M3.10), `MappingOwnEntries` (whether two values have a mapping of their own, M4.1); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
+| `capabilities.api.Requirements` | The capabilities and strategies a contract uses, per profile |
 | `schema.ContractSchema` | The JSON Schema of the format, and `check`, which turns each violation into a `RIALTO-K002` |
 | `schema.Ecma262` | ECMA-262 regular expressions (joni): the one engine for `pattern`, in the JSON Schema and for defaults |
-| `api.document.LocatedDocument`, `Position` | A document as a tree, with the file, line and column of every element by JSON Pointer |
+| `document.api.LocatedDocument`, `document.Position` | A document as a tree, with the file, line and column of every element by JSON Pointer |
 | `document.ContractMapper` | The Jackson factories and mappers: strict JSON, YAML 1.2 |
 | `document.JsonYaml` | K1.11: a YAML contract or fragment uses only what JSON can express |
-| `api.ContractFiles` | Step 1: the file, or the bundled form of a contract over several files (K5) |
-| `api.sources.Sources` | Step 5: the OpenAPI, AsyncAPI, JSON Schema and SQL sources, local or remote |
-| `api.diagnostics.Diagnostic`, `Location`, `Severity` | One finding: what, where, how to fix it, and whether it fails the run |
+| `contract.api.ContractFiles` | Step 1: the file, or the bundled form of a contract over several files (K5) |
+| `sources.api.Sources` | Step 5: the OpenAPI, AsyncAPI, JSON Schema and SQL sources, local or remote |
+| `diagnostics.api.Diagnostic`, `Location`, `Severity` | One finding: what, where, how to fix it, and whether it fails the run |
 | `diagnostics.Diagnostics` | Collects the findings inside one step |
-| `api.diagnostics.Outcome` | `Ok` with a value and warnings, or `Nok` with at least one error |
-| `api.diagnostics.Code` | The standard diagnostic codes, each with its first requirement and a summary |
+| `diagnostics.api.Outcome` | `Ok` with a value and warnings, or `Nok` with at least one error |
+| `diagnostics.api.Code` | The standard diagnostic codes, each with its first requirement and a summary |
 | `rialto-cli`: `Commands.kt` | `rialto validate`, as text or `--format json`, and the exit code |
-| `rialto-cli`: `Options.kt` | The arguments of a command in one pass: flags, options with a value, and operands, with `--` ending the options; `null` on wrong usage |
+| `rialto-cli`: `Options.kt` | The arguments of a command in one pass: flags, options with a value, and operands, with `--` ending the options; `WrongUsage`, which names the argument, on wrong usage |
 | `rialto-gradle-plugin`: `ValidateTask` | `rialtoValidate`: logs the findings and fails the build on an error |
 
 A run goes through one call of `ContractValidator.validate`:
@@ -120,8 +120,8 @@ the author sees every mistake they can find in one run. Step 7 only runs on a co
 
 | Input | Message |
 |---|---|
-| A key used twice in one mapping, in YAML or JSON | `Duplicate key '<name>' at line <l>, column <c>` |
-| Content after the first document: a second YAML document, or a second JSON value | `Only one document is expected, but more follows at line <l>, column <c>` |
+| A key used twice in one mapping, in YAML or JSON | `Duplicate key '<name>'`, at the second one |
+| Content after the first document: a second YAML document, or a second JSON value | `Only one document is expected, but more follows`, where it starts |
 | A top level that is not a mapping | `The document is not a mapping but a list` (or `null`, or `a single value`) |
 
 A document start or end marker alone (`---`, `...`) is no second document. An empty text is an empty mapping, so an
@@ -219,6 +219,7 @@ is the path as given, and that of a diagnostic is relative to the directory of t
 | `0` | Every contract is valid |
 | `1` | A contract has an error, or does not exist |
 | `64` | Wrong usage, such as no contract, a `--format` other than `text` or `json`, an option the command does not know or that is given twice, or a path the file system cannot have |
+| `130` | The run is interrupted, such as during a fetch |
 | `70` | An exception no command expects: printed as a bug in rialto, with its stack trace |
 
 `rialtoValidate` (`ValidateTask`) calls the same `ContractValidator.validate`, so it gives the same verdict. It logs

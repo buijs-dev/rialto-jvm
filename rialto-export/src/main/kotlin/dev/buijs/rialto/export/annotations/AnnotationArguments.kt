@@ -113,7 +113,7 @@ internal class AnnotationArguments(
     /**
      * Returns the strings of the array [expr], which holds the members of the vararg [name] of [usage].
      *
-     * A single string counts as an array of one, because Java can write it without braces.
+     * In Java a single string counts as an array of one, because Java can write it without braces. Kotlin refuses it.
      *
      * Null when [expr] has no value, or when an element is empty or not a string. Each of these mistakes is reported.
      */
@@ -126,7 +126,7 @@ internal class AnnotationArguments(
         val texts =
             read(passed, "an array of strings") { value ->
                 when (value) {
-                    is String -> listOf(value)
+                    is String -> listOf(value).takeIf { scope.isJava }
                     is List<*> -> value.filterIsInstance<String>().takeIf { it.size == value.size }
                     else -> null
                 }

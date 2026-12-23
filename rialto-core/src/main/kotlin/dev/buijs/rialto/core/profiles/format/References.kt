@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.core.profiles.format
 
-import dev.buijs.rialto.core.api.model.SourceKind
 import dev.buijs.rialto.core.model.ContractKeys
+import dev.buijs.rialto.core.model.api.SourceKind
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -82,6 +82,8 @@ internal sealed interface Reference {
         val use: ReferenceSourceUse,
         /** Whether the reference must point at an OpenAPI operation, as a REST binding does. */
         val operation: Boolean = false,
+        /** The source that the key of this reference names, or null when the key is not the name of a source. */
+        val source: String? = null,
     ) : Reference
 }
 
@@ -161,12 +163,24 @@ internal class ReferenceCollector {
         }
     }
 
-    /** Adds a reference that must point at an OpenAPI operation, written as `<source>#/paths/<path>/<method>`. */
+    /**
+     * Adds a reference that must point at an OpenAPI operation, written as `<source>#/paths/<path>/<method>`.
+     *
+     * @param source the source that the key of the reference names, or null when its key is `rest` itself
+     */
     fun restOperation(
         reference: String,
         at: Pointer,
+        source: String? = null,
     ) {
-        references += Reference.External(reference, at, ReferenceSourceUse.OPENAPI, operation = true)
+        references +=
+            Reference.External(
+                reference = reference,
+                pointer = at,
+                use = ReferenceSourceUse.OPENAPI,
+                operation = true,
+                source = source,
+            )
     }
 
     /** Adds a reference to a table of an SQL source, written as `<source>#<table>`. */

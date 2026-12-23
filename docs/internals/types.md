@@ -13,9 +13,9 @@ for generated code.
 
 | Class | Package | Role |
 |---|---|---|
-| `TypeExpression` | `core.api.model` | The parser of type expressions, and its result: `Scalar`, `Named`, `ListOf`, `SetOf`, `MapOf` |
-| `Property` | `core.api.model` | A property as declared: `type` as text, `nullable`, the constraints, `maxSize`, `mediaTypes`; `typeExpression` parses `type` |
-| `TypeDecl.Enum`, `TypeDecl.Union` | `core.api.model` | An enum (`members`, `extensible`) and a union (`discriminator`, `variants`) |
+| `TypeExpression` | `core.model.api` | The parser of type expressions, and its result: `Scalar`, `Named`, `ListOf`, `SetOf`, `MapOf` |
+| `Property` | `core.model.api` | A property as declared: `type` as text, `nullable`, the constraints, `maxSize`, `mediaTypes`; `typeExpression` parses `type` |
+| `TypeDecl.Enum`, `TypeDecl.Union` | `core.model.api` | An enum (`members`, `extensible`) and a union (`discriminator`, `variants`) |
 | `FormatTypeExpressionChecks` | `core.profiles.format` | Reports an invalid type expression (`RIALTO-K006`), a named type that is not declared (`RIALTO-K004`), and a `binary` in a collection or without `maxSize` (`RIALTO-P021`) |
 | `ContractTypes` | `core.validation` | Looks up the properties of a type and resolves property paths through named types, lists and sets |
 | `ContractSchema` | `core.schema` | The JSON Schema of the specification; checks the structure. A type expression is only a non-empty string there (K1.7) |
@@ -26,7 +26,7 @@ A type goes through two steps of `ContractValidator.validate`:
 ContractValidator.validate
   ├─ 3. ContractSchema.check                  a type that is no string, or empty  → K002
   │                                           a count above 2147483647            → K002
-  └─ 6. FormatChecks → TypeExpressionChecks   only when the schema found no error
+  └─ 6. FormatChecks → FormatTypeExpressionChecks   only when the schema found no error
        ├─ TypeExpression.parse(type) == null  → K006 "Invalid type '…'"
        ├─ a name of the expression undeclared → K004 "Unknown type '…'"
        ├─ a map key names a non-enum type     → K006 "Map key '…' must be an enum"

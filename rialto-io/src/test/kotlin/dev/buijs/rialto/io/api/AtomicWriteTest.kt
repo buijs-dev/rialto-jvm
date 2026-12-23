@@ -15,6 +15,7 @@ package dev.buijs.rialto.io.api
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.DisabledOnOs
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
@@ -27,6 +28,7 @@ import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileSystemException
 import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
@@ -206,6 +208,31 @@ class AtomicWriteTest {
     }
 
     @Test
+    fun `a move of a file in use is tried again, and one that cannot succeed is not`() {
+        // given: Windows reports a sharing violation as an exception without a class of its own
+        val file = work.resolve("out.yaml")
+        val failures = ArrayDeque<IOException>(listOf(FileSystemException("out.yaml", null, "used by another process")))
+        val moveFile: MoveFile = { from, to, options ->
+            failures.removeFirstOrNull()?.let { throw it }
+            Files.move(from, to, *options)
+        }
+
+        // when
+        file.writeAtomically("new".toByteArray(), moveFile)
+
+        // then
+        assertThat(file.readText()).isEqualTo("new")
+
+        // given
+        failures += NoSuchFileException("out.yaml")
+
+        // expect
+        assertThatThrownBy { file.writeAtomically("newer".toByteArray(), moveFile) }
+            .isInstanceOf(NoSuchFileException::class.java)
+        assertThat(failures).isEmpty()
+    }
+
+    @Test
     fun `a move that the system denies is tried again, for a moment`() {
         // given
         val file = work.resolve("out.yaml")
@@ -354,6 +381,18 @@ class AtomicWriteTest {
 
     @Test
     @EnabledOnOs(OS.WINDOWS)
+    fun `a move that Windows denies because the old file is open is tried again`() {
+        replacesWhileOpen { _, to -> to }
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun `a move that Windows denies because the temporary file is open, as a virus scanner does, is tried again`() {
+        replacesWhileOpen { from, _ -> from }
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
     fun `a file that another reads is replaced once it is closed`() {
         // given: java.io opens a file so that Windows does not let it be replaced
         val file = work.resolve("out.yaml")
@@ -385,6 +424,36 @@ class AtomicWriteTest {
         assertThatThrownBy { file.writeAtomically("x".toByteArray()) }
             .isInstanceOf(FileSystemException::class.java)
             .hasMessageContaining("Too many levels of symbolic links")
+    }
+
+    /**
+     * Checks that a file is replaced although the first move is denied, with the exception that Windows itself gives.
+     *
+     * @param inUse returns the file that is open during that first move, which is the temporary or the old file
+     */
+    private fun replacesWhileOpen(inUse: (from: Path, to: Path) -> Path) {
+        // given: java.io opens a file so that Windows does not let it be moved or replaced
+        val file = work.resolve("out.yaml").apply { writeText("old") }
+        val denials = mutableListOf<IOException>()
+        val moveFile: MoveFile = { from, to, options ->
+            if (denials.isEmpty()) {
+                FileInputStream(inUse(from, to).toFile()).use {
+                    denials += assertThrows<IOException> { Files.move(from, to, *options) }
+                }
+
+                throw denials.single()
+            }
+
+            Files.move(from, to, *options)
+        }
+
+        // when
+        file.writeAtomically("new".toByteArray(), moveFile)
+
+        // then
+        assertThat(denials).hasSize(1)
+        assertThat(file.readText()).isEqualTo("new")
+        assertThat(work.listDirectoryEntries()).containsExactly(file)
     }
 
     private companion object {

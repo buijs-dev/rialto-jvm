@@ -12,16 +12,16 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.model.Property
-import dev.buijs.rialto.core.api.model.PropertyRelation
-import dev.buijs.rialto.core.api.model.ShapeAs
-import dev.buijs.rialto.core.api.model.ShapeProperty
-import dev.buijs.rialto.core.api.model.TypeDecl
-import dev.buijs.rialto.core.api.model.TypeExpression
-import dev.buijs.rialto.core.api.sources.Schema
-import dev.buijs.rialto.core.model.ContractValues
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.model.api.MappingDirection
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyRelation
+import dev.buijs.rialto.core.model.api.ShapeAs
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.profiles.domain.DomainIdentities
+import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 
@@ -53,15 +53,15 @@ internal class MappingTypeChecks(
 
     fun run() {
         pairs.forEach { pair ->
-            if (pair.flows.any { it.converter == null }) {
+            if (pair.unconverted.isNotEmpty()) {
                 check(pair)
             }
         }
     }
 
     private fun check(pair: MappingPair) {
-        val input = formOf(MappingEnd(source, pair.sourceName)) ?: return
-        val output = formOf(MappingEnd(target, pair.name)) ?: return
+        val input = formOf(pair.source) ?: return
+        val output = formOf(pair.target) ?: return
         if (!MappingJsonForm.correspond(input, output)) {
             context.error(
                 code = Code.TYPE_MAPPING,
@@ -73,7 +73,7 @@ internal class MappingTypeChecks(
                 requirement = "M3.13",
             )
         } else if (!MappingJsonForm.byIdentity(input, output)) {
-            // A reference that is sent as its entity, not as its identity, maps as that entity.
+            // A reference that is sent as a scalar identity needs no mapping of its own.
             ownMappings(pair)
         }
     }
@@ -86,14 +86,7 @@ internal class MappingTypeChecks(
     private fun formOf(end: MappingEnd): MappingJsonForm? =
         when (val side = end.side) {
             is MappingSide.External -> {
-                side.at(end.path)?.let {
-                    // A schema with `enum` and another type, such as integer, has the form of that type.
-                    if (it.enum != null && it.types == TEXT) {
-                        MappingJsonForm.Enumerated
-                    } else {
-                        MappingJsonForm.OfSchema(it)
-                    }
-                }
+                side.at(end.path)?.let(MappingJsonForm::of)
             }
             is MappingSide.Internal -> {
                 internalForm(end)
@@ -145,20 +138,21 @@ internal class MappingTypeChecks(
      */
     private fun ownMappings(pair: MappingPair) {
         val (sourceOwn, targetOwn) = ownEnds(pair) ?: return
-        pair.flows.filter { it.converter == null }.forEach { flow ->
+        pair.unconverted.forEach { flow ->
             val (from, to) =
-                if (flow.direction == ContractValues.TO_TARGET) {
+                if (flow.direction == MappingDirection.TO_TARGET) {
                     sourceOwn to targetOwn
                 } else {
                     targetOwn to sourceOwn
                 }
 
-            if (!own.maps(from, to)) {
+            if (from.none { input -> to.any { own.maps(input, it) } }) {
+                val (input, output) = from.first() to to.first()
                 context.error(
                     code = Code.TYPE_MAPPING,
-                    message = "No mapping maps $from toward $to, as '${pair.name}' of ${target.reference} needs",
+                    message = "No mapping maps $input toward $output, as '${pair.name}' of ${target.reference} needs",
                     pointer = pair.pointer.text,
-                    hint = "Map $from with $to in this direction",
+                    hint = "Map $input with $output in this direction",
                     requirement = "M4.1",
                 )
             }
@@ -168,10 +162,13 @@ internal class MappingTypeChecks(
     /**
      * Returns the source and target that a mapping of their own must connect for [pair].
      *
+     * Each side is a list, because a reference may be sent as its identity or as its entity. A mapping of one of them is
+     * enough.
+     *
      * The result is null when the pair needs no such mapping. It is also null when a schema cannot have one, which
      * [unnamed] reports.
      */
-    private fun ownEnds(pair: MappingPair): Pair<MappingOwnEntries.End, MappingOwnEntries.End>? {
+    private fun ownEnds(pair: MappingPair): Pair<List<MappingOwnEntries.End>, List<MappingOwnEntries.End>>? {
         val (source, target) = heldEnds(pair) ?: return null
         if (!needsOwn(source, target)) {
             return null
@@ -179,19 +176,19 @@ internal class MappingTypeChecks(
 
         val sourceOwn = ownEnd(source)
         val targetOwn = ownEnd(target)
-        if (sourceOwn == null || targetOwn == null) {
+        if (sourceOwn.isEmpty() || targetOwn.isEmpty()) {
             unnamed(listOf(source to sourceOwn, target to targetOwn), pair)
             return null
         }
 
         // The same type, or the same schema, passes as it is.
-        return (sourceOwn to targetOwn).takeIf { sourceOwn != targetOwn }
+        return (sourceOwn to targetOwn).takeIf { sourceOwn.none(targetOwn::contains) }
     }
 
     /** Returns the source and target of [pair] at their place, or null for a property that is mapped onto itself. */
     private fun heldEnds(pair: MappingPair): Pair<Held, Held>? {
         val first = pair.flows.first()
-        val toTarget = first.direction == ContractValues.TO_TARGET
+        val toTarget = first.direction == MappingDirection.TO_TARGET
         val sourceEnd = if (toTarget) first.input else first.output
         val targetEnd = if (toTarget) first.output else first.input
         // A property mapped onto itself, by a side mapped onto itself, is the same value.
@@ -246,7 +243,7 @@ internal class MappingTypeChecks(
     ): Held =
         when (end.side) {
             is MappingSide.Internal -> {
-                Held(end, place, ownTypeOf(end), null)
+                Held(end, place, ownTypesOf(end))
             }
             is MappingSide.External -> {
                 val schema = schemaOf(end)
@@ -257,15 +254,18 @@ internal class MappingTypeChecks(
                         Place.MAP_VALUES -> schema.additionalProperties
                     }
 
-                Held(end, place, null, placed)
+                Held(end, place, schema = placed, onlyNull = listOfNotNull(schema, placed).any(::holdsOnlyNull))
             }
         }
+
+    /** Returns whether the types of [schema] admit no value other than null. */
+    private fun holdsOnlyNull(schema: Schema): Boolean = schema.types?.isEmpty() == true
 
     /**
      * Returns whether the pair of [source] and [target] needs a mapping of its own.
      *
      * With a contract type on either side, every contract end must hold a type that maps through its own mapping.
-     * Between two schemas, it is enough that one of them has properties.
+     * Between two schemas, it is enough that one of them has properties. A side that holds only null has nothing to map.
      */
     private fun needsOwn(
         source: Held,
@@ -273,42 +273,48 @@ internal class MappingTypeChecks(
     ): Boolean {
         val ends = listOf(source, target)
         val contract = ends.filter { it.end.side is MappingSide.Internal }
-        return if (contract.isEmpty()) {
-            ends.any {
-                it.schema
-                    ?.properties
-                    .orEmpty()
-                    .isNotEmpty()
+        return when {
+            ends.any { it.onlyNull } -> {
+                false
             }
-        } else {
-            contract.none { it.name == null }
+            contract.isEmpty() -> {
+                ends.any {
+                    it.schema
+                        ?.properties
+                        .orEmpty()
+                        .isNotEmpty()
+                }
+            }
+            else -> {
+                contract.none { it.names.isEmpty() }
+            }
         }
     }
 
     /**
      * Returns how a mapping of its own refers to [held].
      *
-     * For the contract this is the type or shape, and for a document the schema that the `$ref` points at. The result
-     * is null for a schema without a `$ref`, or when a collection declares no schema for its content. Such a schema
+     * For the contract these are the types or shapes, and for a document the schema that the `$ref` points at. The result
+     * is empty for a schema without a `$ref`, or when a collection declares no schema for its content. Such a schema
      * cannot have a mapping of its own (K1.13).
      */
-    private fun ownEnd(held: Held): MappingOwnEntries.End? =
+    private fun ownEnd(held: Held): List<MappingOwnEntries.End> =
         when (val side = held.end.side) {
-            is MappingSide.Internal -> MappingOwnEntries.End.Contract(held.name!!)
-            is MappingSide.External -> held.schema?.named?.let { MappingOwnEntries.schema(side, it) }
+            is MappingSide.Internal -> held.names.map(MappingOwnEntries.End::Contract)
+            is MappingSide.External -> listOfNotNull(held.schema?.named).map { MappingOwnEntries.schema(side, it) }
         }
 
     /**
      * Reports the schemas of [pair] that cannot have a mapping of their own, in a single finding.
      *
-     * These are the entries of [ends] whose second value is null. The schema is missing at the place of the pair, or it
+     * These are the entries of [ends] whose second value is empty. The schema is missing at the place of the pair, or it
      * is not a `$ref`.
      */
     private fun unnamed(
-        ends: List<Pair<Held, MappingOwnEntries.End?>>,
+        ends: List<Pair<Held, List<MappingOwnEntries.End>>>,
         pair: MappingPair,
     ) {
-        val missing = ends.filter { it.second == null }.map { it.first }
+        val missing = ends.filter { it.second.isEmpty() }.map { it.first }
         val held = missing.first()
         val other = ends.map { it.first }.first { it !== held }
         val both = missing.size == ends.size
@@ -337,7 +343,7 @@ internal class MappingTypeChecks(
     private fun describe(held: Held): String = "'${held.end.path}' of ${held.end.side.reference}"
 
     /** Returns how a finding names [other] as a partner, by its type or shape, or else by its schema. */
-    private fun partner(other: Held): String = other.name ?: "the schema of ${describe(other)}"
+    private fun partner(other: Held): String = other.names.firstOrNull() ?: "the schema of ${describe(other)}"
 
     /** Returns why the schema of [held] cannot have a mapping of its own, as text for a finding. */
     private fun missing(held: Held): String =
@@ -363,75 +369,95 @@ internal class MappingTypeChecks(
         TypeExpression.parse(types.resolvePath(end.side.reference, end.path)!!.property.type)!!
 
     /**
-     * Returns the type or shape at the contract [end] that needs a mapping of its own.
+     * Returns the types or shapes at the contract [end] of which one needs a mapping of its own.
      *
-     * The result is null when there is none. For a list, set or map, the type of the elements or values counts.
+     * The result is empty when there is none. For a list, set or map, the type of the elements or values counts.
      *
      * An entity counts when it can be sent as the entity itself. This includes a reference whose identity does not
      * correspond to the other side (see [check]). An entity that can be sent as a command counts as the shape of that
-     * command.
+     * command. When it can be sent as its identity and that is a value object, the value object counts too.
      */
-    private fun ownTypeOf(end: MappingEnd): String? {
+    private fun ownTypesOf(end: MappingEnd): List<String> {
         val property = types.resolvePath(end.side.reference, end.path)!!.property
         val sent = sent(end, property)
         val shape = shapeProperty(end)?.shape
         // A scalar maps by the table of M3.13; a contract has no collection of collections (`RIALTO-K006`).
-        return when (val expression = expressionOf(end)) {
-            is TypeExpression.ListOf -> expression.element
-            is TypeExpression.SetOf -> expression.element
-            is TypeExpression.MapOf -> expression.value
-            else -> expression
-        }.let { (it as? TypeExpression.Named)?.let { named -> ownType(named.name, sentAs(named.name, sent), shape) } }
+        val content =
+            when (val expression = expressionOf(end)) {
+                is TypeExpression.ListOf -> expression.element
+                is TypeExpression.SetOf -> expression.element
+                is TypeExpression.MapOf -> expression.value
+                else -> expression
+            }
+
+        return ownTypes(content, sent, shape)
     }
 
     /**
-     * Returns the type or shape by which a value of the type [name] is mapped on its own.
+     * Returns the types or shapes by which a value of [type] is mapped on its own.
      *
-     * The result is null for an enum, a wrapper, and an entity that is sent as its identity.
+     * The result is empty for a scalar, an enum and a wrapper.
      */
-    private fun ownType(
+    private fun ownTypes(
+        type: TypeExpression,
+        sent: Sent,
+        shape: String?,
+    ): List<String> {
+        val name = (type as? TypeExpression.Named)?.name ?: return emptyList()
+        return when (val declaration = contract.types.getValue(name)) {
+            is TypeDecl.Enum -> emptyList()
+            is TypeDecl.Value -> listOf(name).filter { declaration.wraps == null }
+            is TypeDecl.Projection -> listOf(name)
+            is TypeDecl.Entity -> ownEntity(name, sentAs(name, sent), shape)
+            is TypeDecl.Union -> ownUnion(name, sent, shape)
+        }
+    }
+
+    /** Returns the same for the union [name], which is an entity when its variants are, and else a value. */
+    private fun ownUnion(
         name: String,
         sent: Sent,
         shape: String?,
-    ): String? =
-        when (val type = contract.types.getValue(name)) {
-            is TypeDecl.Enum -> null
-            is TypeDecl.Value -> name.takeIf { type.wraps == null }
-            is TypeDecl.Projection -> name
-            is TypeDecl.Entity -> ownEntity(name, sent, shape)
-            is TypeDecl.Union -> if (entityBehind(name) != null) ownEntity(name, sent, shape) else name
-        }
+    ): List<String> = if (entityBehind(name) == null) listOf(name) else ownEntity(name, sentAs(name, sent), shape)
 
     /**
-     * Returns the [shape] of the command for an entity, or the entity [name] when there is no shape.
+     * Returns the types or shapes by which the entity [name], or a union of entities, is mapped on its own.
      *
-     * The result is null for an entity that is sent as its identity, because an identity needs no mapping of its own.
+     * That is the [shape] of the command, or the entity when there is no shape. When the entity can be sent as its
+     * identity, the types of that identity come first.
      */
     private fun ownEntity(
         name: String,
         sent: Sent,
         shape: String?,
-    ): String? = if (sent == Sent.IDENTITY) null else shape ?: name
-
-    /** Returns the entity [name], or the first entity variant when [name] is a union. Other types give null. */
-    private fun entityBehind(name: String): TypeDecl.Entity? =
-        when (val type = contract.types.getValue(name)) {
-            is TypeDecl.Entity -> {
-                type
-            }
-            is TypeDecl.Union -> {
-                type.variants.values
-                    .map(contract.types::getValue)
-                    .filterIsInstance<TypeDecl.Entity>()
-                    .firstOrNull()
-            }
-            else -> {
-                null
-            }
+    ): List<String> {
+        val value = shape ?: name
+        return when (sent) {
+            Sent.VALUE -> listOf(value)
+            Sent.IDENTITY -> ownIdentity(name)
+            Sent.EITHER -> ownIdentity(name) + value
         }
+    }
 
     /**
-     * Returns how a value of the type [name] is really sent, given the declared form [sent].
+     * Returns the types by which the identity of [name] is mapped on its own, which are none for a scalar.
+     *
+     * The identity resolves, because a value without a known form is not checked.
+     */
+    private fun ownIdentity(name: String): List<String> {
+        val (type, sent) = identityOf(name)!!
+        return ownTypes(type, sent, shape = null)
+    }
+
+    /** Returns the entity [name], or the first entity variant when [name] is a union. Other types give null. */
+    private fun entityBehind(name: String): TypeDecl.Entity? {
+        val type = contract.types.getValue(name)
+        val names = if (type is TypeDecl.Union) type.variants.values else listOf(name)
+        return names.firstNotNullOfOrNull { contract.types.getValue(it) as? TypeDecl.Entity }
+    }
+
+    /**
+     * Returns how a value of the entity or union of entities [name] is really sent, given the declared form [sent].
      *
      * An identity of more than one property is an object. It needs a mapping of its own with the entity, so it is
      * treated as the entity itself (M3.13, M4.1).
@@ -441,7 +467,7 @@ internal class MappingTypeChecks(
         sent: Sent,
     ): Sent = if (sent != Sent.VALUE && composite(name)) Sent.VALUE else sent
 
-    private fun composite(name: String): Boolean = (entityBehind(name)?.identity?.size ?: 0) > 1
+    private fun composite(name: String): Boolean = entityBehind(name)!!.identity.size > 1
 
     /** The way an entity is sent, which is as its identity, as the entity itself, or as either. */
     private enum class Sent { IDENTITY, VALUE, EITHER }
@@ -517,29 +543,31 @@ internal class MappingTypeChecks(
      *
      * The result is null when an identity does not resolve, which `RIALTO-P001` reports.
      */
-    private fun identity(name: String): MappingJsonForm? {
+    private fun identity(name: String): MappingJsonForm? = identityOf(name)?.let { (type, sent) -> form(type, sent) }
+
+    /** Returns the type of the only identity property of [name] and how it is sent, or null when it does not resolve. */
+    private fun identityOf(name: String): Pair<TypeExpression, Sent>? {
         val property = identities.of(name)!!.firstNotNullOfOrNull { it.values.singleOrNull() } ?: return null
         val sent = if (property.relation == PropertyRelation.REFERENCE) Sent.IDENTITY else Sent.VALUE
-        return form(TypeExpression.parse(property.type)!!, sent)
+        return TypeExpression.parse(property.type)!! to sent
     }
 
     /**
      * One end of a pair, with what it holds at its [place].
      *
-     * @property name the contract type or shape that needs a mapping of its own, or null when there is none
+     * @property names the contract types and shapes of which one needs a mapping of its own, or none
      * @property schema the schema at the [place], or null for a contract end or when the document declares none
+     * @property onlyNull whether the document admits no value other than null here
      */
     private class Held(
         val end: MappingEnd,
         val place: Place,
-        val name: String?,
-        val schema: Schema?,
+        val names: List<String> = emptyList(),
+        val schema: Schema? = null,
+        val onlyNull: Boolean = false,
     )
 
     private companion object {
         const val ARRAY = "array"
-
-        /** The value of [Schema.types] for a schema that only admits strings. */
-        val TEXT = setOf("string")
     }
 }

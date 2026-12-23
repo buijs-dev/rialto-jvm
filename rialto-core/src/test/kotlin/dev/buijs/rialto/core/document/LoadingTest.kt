@@ -13,16 +13,15 @@
 
 package dev.buijs.rialto.core.document
 
-import dev.buijs.rialto.core.api.ContractValidator
-import dev.buijs.rialto.core.api.diagnostics.Code
-import dev.buijs.rialto.core.api.diagnostics.Diagnostic
-import dev.buijs.rialto.core.api.diagnostics.Location
-import dev.buijs.rialto.core.api.diagnostics.Outcome
-import dev.buijs.rialto.core.api.diagnostics.Severity
-import dev.buijs.rialto.core.api.diagnostics.valueOrFail
-import dev.buijs.rialto.core.api.document.LocatedDocument
-import dev.buijs.rialto.core.api.document.Position
+import dev.buijs.rialto.core.contract.api.ContractValidator
 import dev.buijs.rialto.core.diagnostics.Diagnostics
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.diagnostics.api.Severity
+import dev.buijs.rialto.core.diagnostics.api.valueOrFail
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -157,9 +156,24 @@ class LoadingTest {
 
         // then
         assertThat(yaml.diagnostics.single().code).isEqualTo(Code.UNREADABLE)
-        assertThat(yaml.diagnostics.single().message).isEqualTo("Duplicate key 'rialto' at line 3, column 1")
+        assertThat(yaml.diagnostics.single().message).isEqualTo("Duplicate key 'rialto'")
+        assertThat(
+            yaml.diagnostics
+                .single()
+                .location.line,
+        ).isEqualTo(3)
+        assertThat(
+            yaml.diagnostics
+                .single()
+                .location.column,
+        ).isEqualTo(1)
         assertThat(json.diagnostics.single().code).isEqualTo(Code.UNREADABLE)
-        assertThat(json.diagnostics.single().message).startsWith("Duplicate key 'A' at line 1, column ")
+        assertThat(json.diagnostics.single().message).isEqualTo("Duplicate key 'A'")
+        assertThat(
+            json.diagnostics
+                .single()
+                .location.line,
+        ).isEqualTo(1)
     }
 
     @Test
@@ -175,8 +189,12 @@ class LoadingTest {
 
         // then
         assertThat(second.diagnostics.single().code).isEqualTo(Code.UNREADABLE)
-        assertThat(second.diagnostics.single().message)
-            .startsWith("Only one document is expected, but more follows at line ")
+        assertThat(second.diagnostics.single().message).isEqualTo("Only one document is expected, but more follows")
+        assertThat(
+            second.diagnostics
+                .single()
+                .location.line,
+        ).isNotNull()
         assertThat(trailing.diagnostics.single().code).isEqualTo(Code.UNREADABLE)
         assertThat(markers.diagnostics).isEmpty()
     }
@@ -233,6 +251,42 @@ class LoadingTest {
     }
 
     @Test
+    fun `a document over a limit of the parser is a finding without a place, not a crash`() {
+        // given: Jackson reads numbers of 1000 digits and 500 levels
+        val number = "9".repeat(1500)
+        val nested = "[".repeat(600) + "]".repeat(600)
+        write("number.json", "{\"x-n\": $number}")
+        val contract = "rialto: '1.0.0'\ninfo: {name: x, version: 1.0.0}\n"
+        val source = "sources:\n  s: {kind: jsonschema, path: number.json, version: 1.0.0, status: current}\n"
+
+        // when
+        val results =
+            listOf(
+                validate("number.yaml", "${contract}x-n: $number\n"),
+                validate("nested.yaml", "${contract}x-n: $nested\n"),
+                validate("source.yaml", contract + source),
+            )
+
+        // then
+        assertThat(results.map { it.diagnostics.single().code })
+            .containsExactly(Code.UNREADABLE, Code.UNREADABLE, Code.SOURCE_UNREADABLE)
+        assertThat(
+            results
+                .first()
+                .diagnostics
+                .single()
+                .location.line,
+        ).isNull()
+        assertThat(
+            results
+                .first()
+                .diagnostics
+                .single()
+                .message,
+        ).contains("1500")
+    }
+
+    @Test
     fun `a contract file that does not exist is RIALTO-K001`() {
         // when
         val result = ContractValidator.validate(work.resolve("missing.yaml"))
@@ -278,6 +332,32 @@ class LoadingTest {
         assertThat(root.code).isEqualTo(Code.SCHEMA)
         assertThat(root.location.pointer).isEmpty()
         assertThat(root.message).contains("info")
+    }
+
+    @Test
+    fun `a pattern that is refused says why, and any other the message of the validator`() {
+        // given
+        val contract =
+            """
+            rialto: '1.0.0'
+            info: {name: x, version: 1.0.0}
+            types:
+              A:
+                kind: value
+                properties:
+                  flags: {type: string, pattern: '(?i)a'}
+                  number: {type: string, pattern: '(a)\1'}
+                  open: {type: string, pattern: '('}
+            """.trimIndent()
+
+        // when
+        val messages = validate("c.yaml", contract).diagnostics.map { it.message }
+
+        // then
+        assertThat(messages).hasSize(3)
+        assertThat(messages[0]).startsWith("'(?i)a' is no ECMA-262 regular expression: a group (?")
+        assertThat(messages[1]).startsWith("'(a)\\1' has a back reference by number")
+        assertThat(messages[2]).contains("must be a valid ECMA-262 regular expression")
     }
 
     @Test

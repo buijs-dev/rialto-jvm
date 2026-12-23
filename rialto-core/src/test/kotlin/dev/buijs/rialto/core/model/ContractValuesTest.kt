@@ -42,19 +42,6 @@ class ContractValuesTest {
             .filter { it.type == String::class.java }
             .associate { it.name to it.get(null) as String }
 
-    /** Returns every text that [schema] allows in an `enum` or a `const`, at any depth. */
-    private fun allowed(schema: JsonNode): Set<String> =
-        schema
-            .properties()
-            .flatMap { (keyword, value) ->
-                when {
-                    keyword == "enum" && value.isArray -> value.filter { it.isString }.map { it.asString() }
-                    keyword == "const" && value.isString -> listOf(value.asString())
-                    value.isArray -> value.flatMap(::allowed)
-                    else -> allowed(value)
-                }
-            }.toSet()
-
     @Test
     fun `every value is a value the JSON Schema of the specification allows`() {
         // expect
@@ -67,4 +54,17 @@ class ContractValuesTest {
         // expect
         assertThat(values.values).doesNotHaveDuplicates()
     }
+
+    /** Returns every text that [schema] allows in an `enum` or a `const`, at any depth. */
+    private fun allowed(schema: JsonNode): Set<String> =
+        schema
+            .properties()
+            .flatMap { (keyword, value) ->
+                when {
+                    keyword == "enum" && value.isArray -> value.filter { it.isString }.map { it.asString() }
+                    keyword == "const" && value.isString -> listOf(value.asString())
+                    value.isArray -> value.flatMap(::allowed)
+                    else -> allowed(value)
+                }
+            }.toSet()
 }
