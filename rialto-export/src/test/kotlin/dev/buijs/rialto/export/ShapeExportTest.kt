@@ -13,19 +13,22 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Role
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.ShapeProperty
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.ShapeProperty
+import dev.buijs.rialto.core.model.api.ShapeRole
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
-/** Tests the export of shapes and projections: their source, what they take from it, and their properties' roles. */
+/**
+ * Tests the export of shapes and projections, with their sources and the roles of their properties.
+ *
+ * It also covers what they take from their source.
+ */
 class ShapeExportTest : ExportTestBase() {
     @Test
     fun `a shape takes its roles and narrower constraints from its parameters`() {
@@ -60,20 +63,21 @@ class ShapeExportTest : ExportTestBase() {
                         description = "A note as typed in.",
                         properties =
                             mapOf(
-                                "id" to ShapeProperty(role = Role.APPLICATION, provider = "newNoteId"),
+                                "id" to ShapeProperty(role = ShapeRole.APPLICATION, provider = "newNoteId"),
                                 "text" to
                                     ShapeProperty(
-                                        role = Role.CALLER,
+                                        role = ShapeRole.CALLER,
                                         minLength = 1,
                                         maxLength = 80,
                                         pattern = "^[a-z]+$",
                                         format = "hostname",
                                     ),
-                                "tags" to ShapeProperty(role = Role.CALLER, maxItems = 5, uniqueItems = true),
-                                "score" to ShapeProperty(role = Role.DERIVED, maximum = BigDecimal("9")),
+                                "tags" to ShapeProperty(role = ShapeRole.CALLER, maxItems = 5, uniqueItems = true),
+                                "score" to ShapeProperty(role = ShapeRole.DERIVED, maximum = BigDecimal("9")),
                             ),
                     ),
-                "NoteView" to Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = Role.CALLER))),
+                "NoteView" to
+                    Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = ShapeRole.CALLER))),
             ),
         )
     }
@@ -134,7 +138,8 @@ class ShapeExportTest : ExportTestBase() {
     fun `a second class of the name of a projection is reported, and held against no source`() {
         // expect
         assertThat(buildFiles(TWO_VIEWS).diagnostics.map { "${it.id} ${it.message}" }).containsExactly(
-            "RIALTO-E002 'OrderView' is exported as a type by two classes, here and at Billing.kt:10:1",
+            "RIALTO-E002 'OrderView' is exported as a type by two classes, " +
+                "shipping.OrderView here and billing.OrderView at Billing.kt:10:1",
         )
     }
 
@@ -170,7 +175,7 @@ class ShapeExportTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types =
                     mapOf(
                         "Note" to
@@ -190,12 +195,12 @@ class ShapeExportTest : ExportTestBase() {
 
         // then
         assertThat(outcome.valueOrFail().shapes["NoteView"]).isEqualTo(
-            Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = Role.CALLER))),
+            Shape(source = "Note", properties = mapOf("text" to ShapeProperty(role = ShapeRole.CALLER))),
         )
     }
 
     private companion object {
-        /** Shapes and projections whose classes differ from their source; verified with Kotlin 2.4.21. */
+        /** Shapes and projections whose classes differ from their source. The code compiles with Kotlin 2.4.21. */
         val DERIVED =
             """
             @Entity
@@ -240,7 +245,11 @@ class ShapeExportTest : ExportTestBase() {
             )
             """
 
-        /** Two projections of one name in two packages, the second with other properties; Kotlin 2.4.21. */
+        /**
+         * Two projections with the same name in two packages, where the second has other properties.
+         *
+         * The code compiles with Kotlin 2.4.21.
+         */
         val TWO_VIEWS =
             mapOf(
                 "Billing.kt" to
@@ -253,8 +262,9 @@ class ShapeExportTest : ExportTestBase() {
             )
 
         /**
-         * Two projections whose sources form a circle, and a projection and a shape that lead into it; verified with
-         * Kotlin 2.4.21.
+         * Two projections whose sources form a circle.
+         *
+         * Another projection and a shape lead into that circle. The code compiles with Kotlin 2.4.21.
          */
         val CIRCLE =
             """
@@ -271,7 +281,7 @@ class ShapeExportTest : ExportTestBase() {
             data class NewCycle(val x: Int)
             """
 
-        /** Projections and shapes of a union of values and of an enum, neither of which has a property to take. */
+        /** Projections and shapes of a union of values and of an enum. Neither source has properties to take. */
         val NO_PROPERTIES =
             """
             @Union("kind")

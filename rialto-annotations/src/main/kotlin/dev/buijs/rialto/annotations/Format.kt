@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets the `format` of a property: a JSON Schema format, such as `email`. */
+/** Sets the `format` of a property to a JSON Schema format, such as `email`. */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Format(
+public annotation class Format(
     val value: String,
 )

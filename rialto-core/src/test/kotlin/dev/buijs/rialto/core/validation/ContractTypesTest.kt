@@ -13,15 +13,17 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.model.TypeExpression
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.model.api.propertiesOf
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 
 /** Tests the properties of each kind of type and shape, and the resolution of property paths through them. */
 class ContractTypesTest {
@@ -76,7 +78,7 @@ class ContractTypesTest {
         ContractTypes(
             Contract(
                 rialto = "1.0.0",
-                info = Info("orders", "1.0.0"),
+                info = ContractInfo("orders", "1.0.0"),
                 types = types,
                 shapes = mapOf("CreateOrder" to Shape("Order"), "Lost" to Shape("Nope")),
             ),
@@ -85,7 +87,7 @@ class ContractTypesTest {
     @Test
     fun `a contract tells the properties of a type or shape as the checks resolve them`() {
         // given
-        val contract = Contract(rialto = "1.0.0", info = Info("orders", "1.0.0"), types = types)
+        val contract = Contract(rialto = "1.0.0", info = ContractInfo("orders", "1.0.0"), types = types)
 
         // expect
         assertThat(contract.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
@@ -111,8 +113,14 @@ class ContractTypesTest {
 
         // when
         val shared = lookup.propertiesOf("Party")
-        val sharedWithGuest = ContractTypes(Contract("1.0.0", Info("o", "1"), types = withGuest)).propertiesOf("Party")
-        val sharedWithKeyless = ContractTypes(Contract("1.0.0", Info("o", "1"), types = keyless)).propertiesOf("Party")
+        val sharedWithGuest =
+            ContractTypes(
+                Contract("1.0.0", ContractInfo("o", "1"), types = withGuest),
+            ).propertiesOf("Party")
+        val sharedWithKeyless =
+            ContractTypes(
+                Contract("1.0.0", ContractInfo("o", "1"), types = keyless),
+            ).propertiesOf("Party")
 
         // then
         assertThat(shared!!.keys).containsExactly("id")
@@ -151,7 +159,7 @@ class ContractTypesTest {
             )
 
         // when
-        val lookup = ContractTypes(Contract("1.0.0", Info("o", "1"), types = back))
+        val lookup = ContractTypes(Contract("1.0.0", ContractInfo("o", "1"), types = back))
 
         // then
         assertThat(lookup.propertiesOf("NodeView"))
@@ -170,12 +178,33 @@ class ContractTypesTest {
             )
 
         // when
-        val lookup = ContractTypes(Contract("1.0.0", Info("o", "1"), types = circle))
+        val lookup = ContractTypes(Contract("1.0.0", ContractInfo("o", "1"), types = circle))
 
         // then
         assertThat(lookup.propertiesOf("NodeView")).containsOnlyKeys("id")
         assertThat(lookup.resolvePath("Node", "parent.again")).isNull()
         assertThat(lookup.resolvePath("Node", "parent.id")).isNotNull()
+    }
+
+    @Test
+    @Timeout(20)
+    fun `a long chain of projections is resolved once per property`() {
+        // given: each projection takes its property from the one before it
+        val chain =
+            (1..2000).associate {
+                "P$it" to
+                    TypeDecl.Projection(if (it == 1) "Node" else "P${it - 1}", mapOf("id" to "id"))
+            }
+
+        val contract =
+            Contract("1.0.0", ContractInfo("o", "1"), types = mapOf("Node" to entity("id" to "uuid")) + chain)
+
+        // when
+        val lookup = ContractTypes(contract)
+        val properties = chain.keys.map { lookup.propertiesOf(it) }
+
+        // then
+        assertThat(properties).allMatch { it == mapOf("id" to Property("uuid")) }
     }
 
     @Test

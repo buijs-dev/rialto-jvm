@@ -2,11 +2,14 @@ plugins {
     id("dev.buijs.conventions.library")
     // The test contracts and the JSON Schema of the specification.
     id("rialto-spec")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
 
 description = "Rialto tooling: the contract model, loading, bundling and validation of contracts"
 
 dependencies {
+    implementation(project(":rialto-io"))
     // Exposed: the contract model and diagnostics carry Jackson 3 nodes.
     api(libs.jackson.databind)
     implementation(libs.jackson.dataformat.yaml)

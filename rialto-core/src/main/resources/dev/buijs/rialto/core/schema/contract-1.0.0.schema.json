@@ -175,7 +175,7 @@
     },
     "scalar": {
       "type": "string",
-      "pattern": "^(?:boolean|int32|int64|decimal(\\((?:[1-9]\\d?),(?:0|[1-9]\\d?)\\))?|float64|string|uuid|date|time|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
+      "pattern": "^(?:boolean|int32|int64|decimal(\\((?:[1-9]\\d?),(?:0|[1-9]\\d?)\\))?|float64|string|uuid|date|localTime|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
     },
     "info": {
       "type": "object",
@@ -1516,9 +1516,6 @@
           "description": "An enum value outside members is carried over unchanged (M3.5).",
           "const": "keep"
         },
-        "nullAs": {
-          "const": "empty"
-        },
         "onDuplicate": {
           "enum": [
             "reject",
@@ -1610,11 +1607,6 @@
                 {
                   "required": [
                     "unknown"
-                  ]
-                },
-                {
-                  "required": [
-                    "nullAs"
                   ]
                 },
                 {
@@ -2011,6 +2003,7 @@
               ]
             },
             "discriminator": {
+              "description": "The column that tells the variants apart, in the table of the union, for each strategy (K1.2).",
               "type": "string",
               "minLength": 1
             },

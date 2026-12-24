@@ -13,54 +13,60 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.model.TypeExpression
-
-/**
- * Returns the properties of the type or shape [name] as validation resolves them.
- *
- * An entity or value object has its own properties. A projection has, for each path, the property the path ends at,
- * nullable when any property on the path is. A shape has those of the type it shapes, and a union the identity
- * properties its entity variants share. An enum has none, and neither has a union of value objects: that is known,
- * so the result is an empty map. The result is null when it cannot be told: for an unknown name, or for sources that
- * go round in a circle. A generator, or the export from code (C8.1), uses this to see a type as the checks see it.
- */
-fun Contract.propertiesOf(name: String): Map<String, Property>? = ContractTypes(this).propertiesOf(name)
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeExpression
 
 /**
  * Looks up the properties of types and shapes, and resolves property paths.
  *
- * Several kinds of type have no property list of their own: a projection takes its properties from its source,
- * a shape from the type it shapes, and a union only shares the identity of its variants. Checks that ask
- * "does `destination.city` exist on this type?" use this class, so that answer is the same in every check.
+ * Several kinds of type have no property list of their own. A projection takes its properties from its source, and a
+ * shape from the type it shapes. A union only has the identity that its variants share.
+ *
+ * Checks use this class for questions such as "does `destination.city` exist on this type?". That way, every check gets
+ * the same answer.
+ *
+ * The properties of projections are remembered, because the path of one can lead through many others. An instance is
+ * therefore for one thread.
  */
 internal class ContractTypes(
     private val contract: Contract,
 ) {
+    /** The property of each projection that was resolved before, by `Type.property`. Null when it does not resolve. */
+    private val projected = mutableMapOf<String, Property?>()
+
     /**
-     * Returns the properties of the type or shape [name], following a projection or shape to its source.
+     * Returns the properties of the type or shape [name].
      *
-     * For a union these are the identity properties that every entity variant has, with the same type; value object
-     * variants are ignored. An enum, or a union of value objects, is known to have none: the result is an empty map,
-     * so a property asked of it does not resolve. The result is null when the properties cannot be told, for an
-     * unknown name or for sources that go round in a circle; the checks that report those ask nothing further.
+     * **Projections and shapes.** These are followed to their source. A shape gives all properties of its source, not
+     * only the ones it selects. A projection leaves out a property whose path does not resolve.
+     *
+     * **Unions.** The result holds the identity properties that every entity variant has with the same type. Variants
+     * that are value objects are ignored.
+     *
+     * **Empty map.** An enum has no properties, and neither has a union of only value objects. A property looked up on
+     * such a type does not resolve.
+     *
+     * **Null.** The properties are unknown when [name] or a source does not exist, or when the sources form a circle.
+     * Other checks report those mistakes, so a caller can skip a null.
      */
     fun propertiesOf(name: String): Map<String, Property>? = propertiesOf(name, open = emptySet())
 
     /**
      * Returns the properties of the type or shape [name] in a contract that passed the checks of the format.
      *
-     * The checks of the profiles use this: in such a contract every name resolves and no sources go round in a circle
-     * (K1.2), so the properties can always be told. It throws a [NullPointerException] otherwise.
+     * The checks of the profiles use this function. By then every name resolves and no sources form a circle, so the
+     * properties are always known (K1.2).
+     *
+     * @throws NullPointerException when the properties are unknown, because the contract did not pass those checks
      */
     fun knownPropertiesOf(name: String): Map<String, Property> = propertiesOf(name)!!
 
     /**
-     * Checks whether following the source of the projection [name], and that of its source, goes round in a circle.
+     * Checks whether following the source of the projection [name], step by step, ends up in a circle.
      *
-     * The source of a projection is a type (K1.2), so the way only leads through projections.
+     * Only projections are followed, because the source of a projection is always a type and never a shape (K1.2).
      */
     fun circularSource(name: String): Boolean {
         val seen = mutableSetOf<String>()
@@ -77,17 +83,16 @@ internal class ContractTypes(
     }
 
     /**
-     * Returns the properties of [name], or null when they cannot be told; see the public [propertiesOf].
+     * Returns the properties of [name], or null when they are unknown, as the public [propertiesOf] describes.
      *
-     * [open] holds what is being looked up, so that a circle ends where it meets itself: a projection or shape by its
-     * name while its source is followed, and a projection property as `Type.property` while its path is resolved.
+     * A projection or shape whose sources go round in a circle has no properties. [open] holds the projection properties
+     * whose path is still being resolved, as `Type.property`, so that a circle of paths ends where it started.
      */
     private fun propertiesOf(
         name: String,
         open: Set<String>,
     ): Map<String, Property>? {
-        // A projection or shape whose sources go round in a circle has no properties.
-        if (name in open) {
+        if (!isKnown(name)) {
             return null
         }
 
@@ -99,31 +104,12 @@ internal class ContractTypes(
                 type.properties
             }
             is TypeDecl.Union -> {
-                val variants =
-                    type.variants.values.mapNotNull {
-                        contract.types[it] as? TypeDecl.Entity
-                    }
-
-                val first = variants.firstOrNull()
-                val shared =
-                    first?.properties?.filter { (property, declaration) ->
-                        property in first.identity &&
-                            variants.all {
-                                property in it.identity &&
-                                    it.properties[property]?.type == declaration.type
-                            }
-                    }
-
-                shared.orEmpty()
+                sharedIdentity(type)
             }
             is TypeDecl.Enum -> {
                 emptyMap()
             }
             is TypeDecl.Projection -> {
-                if (propertiesOf(type.source, open + name) == null) {
-                    return null
-                }
-
                 // Each projection property is the property its source path ends in.
                 val properties = mutableMapOf<String, Property>()
                 type.paths.keys.forEach { property ->
@@ -136,18 +122,51 @@ internal class ContractTypes(
                 properties
             }
             null -> {
-                contract.shapes[name]?.let { propertiesOf(it.source, open + name) }
+                propertiesOf(contract.shapes.getValue(name).source, open)
             }
         }
+    }
+
+    /** Returns the identity properties that every entity variant of [union] has with the same type. */
+    private fun sharedIdentity(union: TypeDecl.Union): Map<String, Property> {
+        val variants = union.variants.values.mapNotNull { contract.types[it] as? TypeDecl.Entity }
+        val first = variants.firstOrNull() ?: return emptyMap()
+        return first.properties.filter { (property, declaration) ->
+            val type = TypeExpression.parse(declaration.type)
+            property in first.identity && variants.all { property in it.identity && typeOf(it, property) == type }
+        }
+    }
+
+    /** Returns the type of [property] of [entity], so that types are not compared by how they are written. */
+    private fun typeOf(
+        entity: TypeDecl.Entity,
+        property: String,
+    ): TypeExpression? = entity.properties[property]?.type?.let(TypeExpression::parse)
+
+    /** Returns whether [name] and every source it leads to exist, without going round in a circle. */
+    private fun isKnown(name: String): Boolean {
+        val seen = mutableSetOf<String>()
+        var current = name
+        while (seen.add(current)) {
+            val type = contract.types[current]
+            val source = if (type == null) contract.shapes[current]?.source else (type as? TypeDecl.Projection)?.source
+            current = source ?: return type != null
+        }
+
+        return false
     }
 
     /**
      * Returns the property [property] of the type or shape [owner], or null when it does not resolve.
      *
-     * For a projection it resolves the path of that one property, not of every property: a path may pass through a
-     * type that refers back to the projection (`parent.id`, where `parent` is the projection itself), and only a path
-     * that leads back to the same property is a circle. A projection property is nullable when its path can end in
-     * null, as `address.city` through a nullable `address` does.
+     * **Circles.** For a projection, only the path of this one property is resolved. That path may pass through a type
+     * that refers back to the projection, as `parent.id` does when `parent` is the projection itself. Only a path that
+     * leads back to the same property is a circle.
+     *
+     * **Null values.** A projection property is nullable when any property on its path is. For example: `address.city`
+     * is nullable when `address` is, and `stops.city` when `stops` is a `list<Stop?>`.
+     *
+     * **Other types.** These are looked up with [propertiesOf].
      */
     private fun propertyOf(
         owner: String,
@@ -160,20 +179,24 @@ internal class ContractTypes(
 
         val path = projection.paths[property] ?: return null
         val key = "$owner.$property"
-        return if (key in open) {
-            null
-        } else {
-            resolve(projection.source, path, crossed = false, nullable = false, open + key)?.let { resolved ->
-                resolved.property.copy(nullable = resolved.nullable)
-            }
+        if (key in open) {
+            return null
         }
+
+        // A property that is only null because of a circle in [open] is on that circle, or leads to it: null either way.
+        if (key !in projected) {
+            val resolved = resolve(projection.source, path, crossed = false, nullable = false, open + key)
+            projected[key] = resolved?.property?.copy(nullable = resolved.nullable)
+        }
+
+        return projected[key]
     }
 
     /**
-     * Returns the scalar that [type] stands for: the scalar itself, or the scalar a value object wraps.
+     * Returns the scalar that [type] stands for, which is the scalar itself or the one a value object wraps.
      *
-     * Returns null for any other type, including a collection, and for a `wraps` that is not a scalar (K2.12 reports
-     * that).
+     * Returns null for any other type, including a collection. It also returns null when `wraps` is not a scalar, which
+     * another check reports (K2.12).
      */
     fun scalarOf(type: TypeExpression): TypeExpression.Scalar? =
         when (type) {
@@ -193,19 +216,29 @@ internal class ContractTypes(
     fun declarationOf(type: TypeExpression): TypeDecl? =
         (type as? TypeExpression.Named)?.let { contract.types[it.name] }
 
-    /** A resolved property path: its final property and whether it crossed a collection. */
+    /**
+     * A resolved property path.
+     *
+     * @property property the last property on the path
+     * @property crossesCollection whether any property on the path, including the last one, is a list or a set
+     */
     data class ResolvedPath(
         val property: Property,
         val crossesCollection: Boolean,
-        /** Whether any property on the path is nullable, the last one included, so that the path can end in null. */
+        /**
+         * Whether the path can end in null.
+         *
+         * That is so when any property on it is nullable, including the last one. It is also so when the path goes through
+         * a collection whose elements can be null.
+         */
         val nullable: Boolean,
     )
 
     /**
-     * Resolves the dotted property [path] (`destination.city`) from the type [root].
+     * Resolves the dotted property [path], such as `destination.city`, from the type or shape [root].
      *
-     * It steps through named types and through the elements of lists and sets, but not into maps. It returns null when
-     * a segment is not a property of the type before it, also when a segment follows a scalar or a map.
+     * The path can go through named types and through the elements of lists and sets, but not into maps. Returns null
+     * when a segment is not a property of the type before it. A segment after a scalar or a map never resolves.
      */
     fun resolvePath(
         root: String,
@@ -222,11 +255,11 @@ internal class ContractTypes(
         val property = propertyOf(owner, path.substringBefore('.'), open) ?: return null
         val canBeNull = nullable || property.nullable
         val expression = TypeExpression.parse(property.type) ?: return null
-        val element =
+        val (element, nullableElement) =
             when (expression) {
-                is TypeExpression.ListOf -> expression.element
-                is TypeExpression.SetOf -> expression.element
-                else -> expression
+                is TypeExpression.ListOf -> expression.element to expression.nullableElements
+                is TypeExpression.SetOf -> expression.element to expression.nullableElements
+                else -> expression to false
             }
 
         val crosses = crossed || element != expression
@@ -236,6 +269,6 @@ internal class ContractTypes(
 
         // A scalar has no properties: a further segment does not resolve.
         val next = (element as? TypeExpression.Named)?.name ?: return null
-        return resolve(next, path.substringAfter('.'), crosses, canBeNull, open)
+        return resolve(next, path.substringAfter('.'), crosses, canBeNull || nullableElement, open)
     }
 }

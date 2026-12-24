@@ -14,12 +14,15 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.annotations.Entity
+import dev.buijs.rialto.export.annotations.AnnotationSignature
+import dev.buijs.rialto.export.constants.SourceConstants
 import dev.buijs.rialto.export.jvmsource.ClassDecl
 import dev.buijs.rialto.export.jvmsource.ClassKind
 import dev.buijs.rialto.export.jvmsource.Expr
 import dev.buijs.rialto.export.jvmsource.JavaLexer
 import dev.buijs.rialto.export.jvmsource.JavaParser
 import dev.buijs.rialto.export.jvmsource.SourceFile
+import dev.buijs.rialto.export.names.SourceClasses
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -40,11 +43,19 @@ import kotlin.io.path.walk
 /**
  * Tests the Java parser against `javac`, which compiles the Java fixtures against the annotations.
  *
- * What the export reads of the fixtures is held to the class files javac writes: the classes, the components of each
- * record, the constants of each enum, the subtypes of each sealed type, and the value of each `static final` field,
- * which is a constant only when javac makes it one. This also shows the annotations work from Java as
- * docs/annotations.md writes them: on records and their components, with `Shipment.class` and `members = {…}`. The
- * class files of the annotations themselves are checked too: Java 17, with the Kotlin metadata of 2.2.
+ * **Parser.** What the export reads from the fixtures must match the class files that `javac` writes. The test compares
+ * these parts:
+ *
+ * - the classes
+ * - the components of each record
+ * - the constants of each enum
+ * - the subtypes of each sealed type
+ * - the value of each `static final` field, which is a constant only when `javac` makes it one
+ *
+ * **Use from Java.** The fixtures also show that the annotations work in Java as docs/annotations.md writes them. They
+ * stand on records and their components, with arguments such as `Shipment.class` and `members = {…}`.
+ *
+ * **Annotations.** The class files of the annotations themselves must be Java 17, with the Kotlin metadata of 2.2.
  */
 class JavaFixturesCompileTest {
     @TempDir
@@ -64,8 +75,8 @@ class JavaFixturesCompileTest {
         // given
         compile()
         val files = FIXTURES.map(::parse)
-        val classes = Classes(files)
-        val constants = Constants(files, classes)
+        val classes = SourceClasses(files)
+        val constants = SourceConstants(files, classes)
         val compiled = classFiles().map { ClassFile.of().parse(it) }
 
         // when
@@ -79,7 +90,7 @@ class JavaFixturesCompileTest {
     fun `the annotations are class files of Java 17, older than the Java the tools run on`() {
         // when
         val versions =
-            (Signature.ALL.keys + listOf("Phase", "RoleKind")).associateWith { name ->
+            (AnnotationSignature.ALL.keys + listOf("Phase", "RoleKind")).associateWith { name ->
                 val bytes = ANNOTATIONS.getResourceAsStream("$name.class")!!.use { it.readAllBytes() }
                 ClassFile.of().parse(bytes).majorVersion()
             }
@@ -92,7 +103,7 @@ class JavaFixturesCompileTest {
     fun `the annotations carry the Kotlin metadata of 2_2, so Kotlin 2_2 and later read them`() {
         // when
         val versions =
-            (Signature.ALL.keys + listOf("Phase", "RoleKind")).associateWith { name ->
+            (AnnotationSignature.ALL.keys + listOf("Phase", "RoleKind")).associateWith { name ->
                 Class
                     .forName("${ANNOTATIONS.packageName}.$name")
                     .getAnnotation(Metadata::class.java)
@@ -115,7 +126,7 @@ class JavaFixturesCompileTest {
         assertThat(compiled).withFailMessage { errors.toString() }.isTrue()
     }
 
-    /** Returns what the class file [model] holds, one line each, in the same form as [read]. */
+    /** Returns the content of the class file [model], one line per part, in the same form as [read]. */
     private fun written(model: ClassModel): List<String> {
         val name = qualified(model.thisClass().asInternalName())
         val record = model.findAttribute(Attributes.record()).orElse(null)
@@ -134,11 +145,11 @@ class JavaFixturesCompileTest {
         ) + fields(model).map { "$name.${it.fieldName().stringValue()} ${shown(constant(it))}" }
     }
 
-    /** Returns what the export reads of the class of [model], in the same lines as [written]. */
+    /** Returns what the export reads of the class of [model], in the same form as [written]. */
     private fun read(
         model: ClassModel,
-        classes: Classes,
-        constants: Constants,
+        classes: SourceClasses,
+        constants: SourceConstants,
     ): List<String> {
         val name = qualified(model.thisClass().asInternalName())
         val located = classes.qualified(name)!!
@@ -171,9 +182,10 @@ class JavaFixturesCompileTest {
         }
 
     /**
-     * Returns the constant value javac gives [field], as a value of the field's type; null when it has none.
+     * Returns the constant value that `javac` gives [field], or null when it has none.
      *
-     * The class file holds a `byte`, `short`, `char` or `boolean` as an `int`, so it is converted back here.
+     * The class file holds a `byte`, `short`, `char` or `boolean` as an `int`. This function converts it back to the
+     * type of the field.
      */
     private fun constant(field: FieldModel): Any? {
         val value: Any? =
@@ -192,7 +204,11 @@ class JavaFixturesCompileTest {
         }
     }
 
-    /** Returns [value] with its type, such as `Int 1`, to compare both in one line; `none` for no value. */
+    /**
+     * Returns [value] with its type, such as `Int 1`, or `none` when it is null.
+     *
+     * This makes the type and the value comparable in one line.
+     */
     private fun shown(value: Any?): String = value?.let { "${it::class.simpleName} $it" } ?: "none"
 
     private fun parse(file: Path): SourceFile {
@@ -227,7 +243,7 @@ class JavaFixturesCompileTest {
     private fun binaryName(classFile: Path): String =
         classFile.relativeTo(work).invariantSeparatorsPathString.removeSuffix(".class")
 
-    /** Returns the qualified name of the internal name [internal]: `q.Outer.Inner` for `q/Outer$Inner`. */
+    /** Returns the qualified name for the internal name [internal], such as `q.Outer.Inner` for `q/Outer$Inner`. */
     private fun qualified(internal: String): String = internal.replace('/', '.').replace('$', '.')
 
     private companion object {
@@ -244,7 +260,7 @@ class JavaFixturesCompileTest {
         /** A class of the annotations, used to find them on the classpath of the tests. */
         val ANNOTATIONS = Entity::class.java
 
-        /** Matches the name of an anonymous class: a number after a `$`. */
+        /** Matches the name of an anonymous class, which has a number after a `$`. */
         val ANONYMOUS = Regex("\\$\\d")
     }
 }

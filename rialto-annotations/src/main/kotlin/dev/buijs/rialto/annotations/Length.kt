@@ -13,10 +13,15 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets `minLength` and `maxLength`, the bounds of the length of a string; `-1` is no bound. */
+/**
+ * Limits the length of a string property.
+ *
+ * @property minLength the shortest length allowed, or `-1` for no limit
+ * @property maxLength the longest length allowed, or `-1` for no limit
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Length(
+public annotation class Length(
     val minLength: Int = -1,
     val maxLength: Int = -1,
 )

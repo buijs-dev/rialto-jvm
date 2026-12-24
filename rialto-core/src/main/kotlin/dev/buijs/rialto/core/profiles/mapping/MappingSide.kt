@@ -1,0 +1,206 @@
+/**
+ * Copyright (c) 2021 - 2026 Buijs Software
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+ * an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations under the License.
+ */
+
+package dev.buijs.rialto.core.profiles.mapping
+
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.sources.SchemaVariants
+import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.sources.api.SchemaDialect
+import dev.buijs.rialto.core.sources.api.SourceContent
+import dev.buijs.rialto.core.sources.api.Sources
+import dev.buijs.rialto.core.validation.ContractTypes
+
+/**
+ * The `source` or `target` of a mapping entry.
+ *
+ * A side is a type or shape of the contract, or a schema in a document.
+ *
+ * @property reference the side as the entry names it
+ * @property names the names of its properties
+ * @property required the names of the properties it requires (M2.8). An external schema lists them in `required`. In an
+ *   entity, value object or projection, they are the properties that are not nullable and have no default. The value is
+ *   null for a shape, union or enum, whose coverage the generators check.
+ */
+internal sealed class MappingSide {
+    abstract val reference: String
+    abstract val names: Set<String>
+    abstract val required: Set<String>?
+
+    /**
+     * Whether the side tells an absent property apart from null (M3.11).
+     *
+     * This is true for an external schema, and for a shape that is partial or updates by merge patch.
+     */
+    abstract val keepsPresence: Boolean
+
+    /** A schema in an OpenAPI, AsyncAPI or JSON Schema document. */
+    class External(
+        override val reference: String,
+        val schema: Schema,
+        /** The discriminators of the union schemas in the document that this side is a variant of (M3.10). */
+        val variantOf: Set<String>,
+    ) : MappingSide() {
+        override val names: Set<String> = schema.properties.keys
+        override val required: Set<String> = schema.required
+        override val keepsPresence: Boolean = true
+
+        /** The discriminators that the side itself declares, which are empty when it is not a union. */
+        val discriminators: Set<String> = schema.discriminators
+
+        /** Returns the schema at the dotted [path] of property names, or null when one of them is missing. */
+        fun at(path: String): Schema? = schema.at(path)
+    }
+
+    /** A type or shape of the contract. */
+    class Internal(
+        override val reference: String,
+        override val names: Set<String>,
+        /**
+         * The declaration of each property by name.
+         *
+         * For a shape or projection, this is the declaration that its source gives. For a union, only the identity
+         * properties that all entity variants share are included.
+         */
+        val properties: Map<String, Property>,
+        override val required: Set<String>? = null,
+        override val keepsPresence: Boolean = false,
+        /** The entity that the side is, or that its shape or projection reads from. Null when there is none. */
+        val entity: String? = null,
+        /** The union that the side is, or null when it is not a union. */
+        val union: TypeDecl.Union? = null,
+    ) : MappingSide()
+
+    companion object {
+        /** Returns the side that [reference] names, in a contract whose references all resolve. */
+        fun of(
+            reference: String,
+            contract: Contract,
+            sources: Sources,
+        ): MappingSide =
+            if ('#' in reference) {
+                external(reference, contract, sources)
+            } else {
+                internal(reference, contract)
+            }
+
+        private fun external(
+            reference: String,
+            contract: Contract,
+            sources: Sources,
+        ): External {
+            val name = reference.substringBefore('#')
+            val source = sources.loaded.getValue(name) as SourceContent.Document
+            val dialect = SchemaDialect.of(contract.sources.getValue(name).kind, source.document.root)
+            val node = sources.element(reference)!!
+            return External(
+                reference = reference,
+                schema = Schema(source.document, dialect, listOf(node)),
+                variantOf = SchemaVariants(source.document, dialect).discriminatorsOf(node),
+            )
+        }
+
+        private fun internal(
+            reference: String,
+            contract: Contract,
+        ): Internal {
+            val properties = ContractTypes(contract).knownPropertiesOf(reference)
+            val shape = contract.shapes[reference] ?: return type(reference, contract, properties)
+            return Internal(
+                reference = reference,
+                names = shape.properties.keys,
+                properties = properties.filterKeys { it in shape.properties },
+                keepsPresence = shape.partial || shape.strategy == ShapeUpdateStrategy.MERGE_PATCH,
+                entity = entityOf(shape.source, contract),
+            )
+        }
+
+        /**
+         * Returns the side for the contract type [reference], with its [properties] as [ContractTypes] resolves them.
+         */
+        private fun type(
+            reference: String,
+            contract: Contract,
+            properties: Map<String, Property>,
+        ): Internal =
+            when (val type = contract.types.getValue(reference)) {
+                is TypeDecl.Entity -> {
+                    Internal(
+                        reference = reference,
+                        names = type.properties.keys,
+                        properties = properties,
+                        required = required(type.properties),
+                        entity = reference,
+                    )
+                }
+                is TypeDecl.Value -> {
+                    Internal(
+                        reference = reference,
+                        names = type.properties.keys,
+                        properties = properties,
+                        required = required(type.properties),
+                    )
+                }
+                is TypeDecl.Projection -> {
+                    // A projection property is nullable when its path can end in null (ContractTypes).
+                    Internal(
+                        reference = reference,
+                        names = type.paths.keys,
+                        properties = properties,
+                        required = required(properties),
+                        entity = entityOf(type.source, contract),
+                    )
+                }
+                is TypeDecl.Union -> {
+                    Internal(
+                        reference = reference,
+                        names = variantNames(type, contract) + type.discriminator,
+                        properties = properties,
+                        union = type,
+                    )
+                }
+                is TypeDecl.Enum -> {
+                    Internal(reference = reference, names = emptySet(), properties = emptyMap())
+                }
+            }
+
+        /** Returns the names of the properties of all variants of [union]. */
+        private fun variantNames(
+            union: TypeDecl.Union,
+            contract: Contract,
+        ): Set<String> {
+            val types = ContractTypes(contract)
+            return union.variants.values
+                .flatMap { types.knownPropertiesOf(it).keys }
+                .toSet()
+        }
+
+        /** Returns the names of the [properties] that are not nullable and have no default (M2.8). */
+        private fun required(properties: Map<String, Property>): Set<String> =
+            properties.filterValues { !it.nullable && it.default == null }.keys
+
+        /** Returns the entity [name], or the entity that the projection [name] reads from. Other types give null. */
+        private fun entityOf(
+            name: String,
+            contract: Contract,
+        ): String? =
+            when (val type = contract.types[name]) {
+                is TypeDecl.Entity -> name
+                is TypeDecl.Projection -> entityOf(type.source, contract)
+                else -> null
+            }
+    }
+}

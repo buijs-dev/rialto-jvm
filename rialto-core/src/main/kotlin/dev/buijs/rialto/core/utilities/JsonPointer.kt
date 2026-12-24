@@ -15,7 +15,7 @@ package dev.buijs.rialto.core.utilities
 import java.net.URLDecoder
 
 /** JSON Pointers (RFC 6901), as diagnostics use them to point at an element of a document. */
-object JsonPointer {
+internal object JsonPointer {
     /** Escapes one JSON Pointer segment. */
     fun segment(name: String): String = name.replace("~", "~0").replace("/", "~1")
 
@@ -26,9 +26,9 @@ object JsonPointer {
     fun of(segments: Iterable<String>): String = segments.joinToString("") { "/" + segment(it) }
 
     /**
-     * Returns the JSON Pointer that [fragment], the fragment of a URI without its `#`, stands for (RFC 6901 §6).
+     * Returns the JSON Pointer in [fragment], the part of a URI after the `#` (RFC 6901 §6).
      *
-     * The fragment is percent-decoded, with a `+` kept as itself. Returns null when a `%` in it is not followed by two
+     * The fragment is percent-decoded, but a `+` stays a `+`. Returns null when a `%` is not followed by two
      * hexadecimal digits.
      */
     fun ofFragment(fragment: String): String? =
@@ -41,7 +41,11 @@ object JsonPointer {
 
     private val NO_ESCAPE = Regex("%(?![0-9A-Fa-f]{2})")
 
-    /** Returns the unescaped segments of [pointer]; none for the whole document, null when it is no JSON Pointer. */
+    /**
+     * Returns the unescaped segments of [pointer], or null when [pointer] is no JSON Pointer.
+     *
+     * The pointer to the whole document is empty and has no segments.
+     */
     fun segments(pointer: String): List<String>? =
         when {
             pointer.isEmpty() -> emptyList()

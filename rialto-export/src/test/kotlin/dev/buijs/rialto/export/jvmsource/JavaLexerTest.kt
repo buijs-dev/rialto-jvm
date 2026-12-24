@@ -17,7 +17,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 
-/** The lexical grammar of Java, as far as the exporter reads it (docs/annotations.md). */
+/**
+ * Tests that [JavaLexer] follows the lexical grammar of Java, for the parts that the exporter reads
+ * (docs/annotations.md).
+ */
 class JavaLexerTest {
     @Test
     fun `a source splits into names, keywords and symbols, without line breaks`() {
@@ -234,7 +237,7 @@ class JavaLexerTest {
         /** Three quotes, which open and close a text block. */
         const val Q = "\"\"\""
 
-        /** Sources that do not read, with the line and message of the failure. */
+        /** Sources that cannot be read, each with the line and message of the failure. */
         val FAILURES =
             linkedMapOf(
                 "a\n/* open /* nested" to "2 A comment is not closed",

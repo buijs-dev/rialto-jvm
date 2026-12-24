@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests the export of Java enums and sealed interfaces: closed and extensible enums, and unions of records. */
+/** Tests the export of closed and extensible Java enums, and of unions of records. */
 class JavaEnumAndUnionTest : ExportTestBase() {
     @Test
     fun `a Java enum is a closed enum, and an extensible one needs the sealed form`() {
@@ -46,6 +46,25 @@ class JavaEnumAndUnionTest : ExportTestBase() {
         assertThat("${extensible.id} ${extensible.message} | ${extensible.hint}").isEqualTo(
             "RIALTO-E003 @Enumeration(extensible = true) on enum Open: an enum cannot hold an unknown value | " +
                 "Declare a sealed interface with a record per member and record Other(String wire) implements Open",
+        )
+    }
+
+    @Test
+    fun `a wire that the enum itself gives is not read, so each record without its own is reported`() {
+        // expect
+        assertThat(
+            javaFindings(
+                """
+                @Enumeration
+                sealed interface Speed {
+                    default String wire() { return getClass().getSimpleName(); }
+                    record SameDay() implements Speed {}
+                    record Express() implements Speed { public String wire() { return "express"; } }
+                }
+                """,
+            ),
+        ).containsExactly(
+            "RIALTO-E003 Speed.SameDay: its wire is the one of Speed, which the export does not compute",
         )
     }
 

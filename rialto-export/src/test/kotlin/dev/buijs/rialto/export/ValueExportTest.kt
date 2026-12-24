@@ -13,12 +13,16 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests wrappers of one scalar: a value class or `@ValueObject(wraps = true)`, also of a `@Decimal`. */
+/**
+ * Tests the export of wrappers of one scalar, including a `@Decimal`.
+ *
+ * A wrapper is a value class or a class with `@ValueObject(wraps = true)`.
+ */
 class ValueExportTest : ExportTestBase() {
     @Test
     fun `an enum as a map key, wrappers with modifiers, value variants and nested enums`() {

@@ -13,17 +13,18 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.files.ContractWriter
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.utilities.relativePath
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractWriter
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.export.api.ContractExporter
+import dev.buijs.rialto.io.api.relativePath
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
-/** Tests that code mirroring a test contract of the specification exports that contract again (C8.2). */
+/** Tests that code written after a test contract of the specification exports that same contract (C8.2). */
 class ContractExporterRoundTripTest {
     @TempDir
     lateinit var work: Path
@@ -34,7 +35,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain/Domain.kt")), base = null).valueOrFail()
+        val exported = exported(fixture("domain/Domain.kt"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -46,7 +47,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("property-rules")), base = null).valueOrFail()
+        val exported = exported(fixture("property-rules"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -58,7 +59,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("domain-java")), base = null).valueOrFail()
+        val exported = exported(fixture("domain-java"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -70,7 +71,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("property-rules.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("property-rules-java")), base = null).valueOrFail()
+        val exported = exported(fixture("property-rules-java"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -82,7 +83,7 @@ class ContractExporterRoundTripTest {
         val original = specContract("domain.yaml")
 
         // when
-        val exported = ContractExporter.build(listOf(fixture("mixed")), base = null).valueOrFail()
+        val exported = exported(fixture("mixed"))
 
         // then
         assertThat(exported.types).isEqualTo(original.types)
@@ -124,6 +125,13 @@ class ContractExporterRoundTripTest {
 
     private fun specContract(name: String): Contract =
         ContractValidator.validate(valid.resolve(name)).valueOrFail().contract
+
+    /** Returns the contract that the annotated classes in [sources] export, without a base. */
+    private fun exported(sources: Path): Contract =
+        ContractExporter
+            .build(listOf(sources), base = null)
+            .valueOrFail()
+            .contract
 
     private fun fixture(name: String): Path = Path.of(javaClass.getResource("/export/$name")!!.toURI())
 }

@@ -1,7 +1,7 @@
 package values.other;
 
-import static values.Values.Limits.MAX;
 import static values.Values.Limits.*;
+import static values.Values.Limits.MAX;
 
 // Constants of another package, brought by import static.
 public class Other {

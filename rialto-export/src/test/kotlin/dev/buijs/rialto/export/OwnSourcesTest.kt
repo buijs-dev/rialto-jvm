@@ -25,10 +25,10 @@ import kotlin.io.path.relativeTo
 import kotlin.io.path.walk
 
 /**
- * Tests the Kotlin parser against Kotlin nobody wrote for a test: every source of this repository.
+ * Tests the Kotlin parser against every source file of this repository.
  *
- * The compiler accepts these sources, so a form the parser cannot read shows up here, also when no test case was
- * thought up for it.
+ * Nobody wrote these sources to test the parser, and the compiler accepts them. A form that the parser cannot read
+ * therefore shows up here, even when no other test covers it.
  */
 class OwnSourcesTest {
     @Test
@@ -56,7 +56,9 @@ class OwnSourcesTest {
             .filter { it.extension == "kt" }
 
     private companion object {
-        /** The root of the repository: the parent of this module's directory, where Gradle runs its tests. */
+        /**
+         * The root of the repository, which is the parent of the directory where Gradle runs the tests of this module.
+         */
         val ROOT: Path = Path.of("..").toAbsolutePath().normalize()
     }
 }

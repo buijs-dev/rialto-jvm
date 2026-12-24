@@ -18,10 +18,12 @@ import kotlin.reflect.KClass
 /**
  * Exports the class as a contract `projection` of [source] (D2.5).
  *
- * Its properties are the constructor parameters, or the components of a record, each with an optional [Source].
+ * The properties are the `val` and `var` parameters of the primary constructor, or the components of a Java record. A
+ * Kotlin class also has the properties of its superclasses. Use [Source] on a property that has another name or place
+ * in the source.
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Projection(
+public annotation class Projection(
     val source: KClass<*>,
 )

@@ -14,12 +14,15 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Exports a sealed interface or class as a contract `union`; every direct subtype is a variant.
+ * Exports a sealed interface or sealed class as a contract `union` (K2.8).
  *
- * A variant need not declare the [discriminator] as a property; when it does, it is a `String` (K2.8).
+ * Every direct subtype is a variant of the union. A variant does not have to declare the [discriminator] as a property.
+ * If it does, the type of that property is `String`.
+ *
+ * @property discriminator the name of the property that tells the variants apart
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Union(
+public annotation class Union(
     val discriminator: String,
 )

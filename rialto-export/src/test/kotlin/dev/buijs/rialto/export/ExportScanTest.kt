@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.model.Default
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefault
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
 /** Tests how the annotations of a class become types and shapes, and how a mistake in them is reported (`RIALTO-E`). */
@@ -72,7 +72,11 @@ class ExportScanTest : ExportTestBase() {
                                 type = "decimal",
                                 minimum = BigDecimal("0.5"),
                                 maximum = BigDecimal("10"),
-                                default = Default(ContractMapper.json.readTree("1"), DefaultPhase.BUSINESS),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("1"),
+                                        PropertyDefaultPhase.BUSINESS,
+                                    ),
                             ),
                         "seats" to Property(type = "set<int32>", minItems = 1, maxItems = 3),
                         "contact" to Property(type = "string", format = "email"),
@@ -82,7 +86,11 @@ class ExportScanTest : ExportTestBase() {
                         "code" to
                             Property(
                                 type = "string",
-                                default = Default(ContractMapper.json.readTree("\"x\""), DefaultPhase.DECODE),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("\"x\""),
+                                        PropertyDefaultPhase.DECODE,
+                                    ),
                             ),
                     ),
             ),
@@ -100,7 +108,7 @@ class ExportScanTest : ExportTestBase() {
         // expect
         assertThat(
             build("@ValueObject\ndata class Thing(val id: UUID)").valueOrFail().info,
-        ).isEqualTo(Info("exported", "0.1.0"))
+        ).isEqualTo(ContractInfo("exported", "0.1.0"))
     }
 
     @Test
@@ -208,10 +216,14 @@ class ExportScanTest : ExportTestBase() {
 
     private companion object {
         /**
-         * Classes that break a rule of the export; each compiles with Kotlin 2.4.21.
+         * Classes that break a rule of the export, although each compiles with Kotlin 2.4.21.
          *
-         * They are an entity without identity, a projection of a class that is not exported, wrappers of a value
-         * and of a list, a sealed and an abstract variant, an abstract value, and decimals out of range.
+         * - an entity without an identity
+         * - a projection of a class that is not exported
+         * - wrappers of a value and of a list
+         * - a sealed and an abstract variant
+         * - an abstract value
+         * - decimals out of range
          */
         val RULES =
             """
@@ -259,7 +271,10 @@ class ExportScanTest : ExportTestBase() {
 
         const val DECIMAL = "its precision is 1 to 38, and its scale 0 to the precision"
 
-        /** Mistakes on lines of their own, below their classes, so each finding has its own line; starts on line 14. */
+        /**
+         * Mistakes on separate lines, below their classes, so each finding has its own line. The code starts on line
+         * 14.
+         */
         val LINES =
             """
             @Entity

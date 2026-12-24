@@ -14,10 +14,11 @@ package dev.buijs.rialto.core.schema
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-/** Tests that the patterns of a contract are ECMA-262, also where the engine under it reads more. */
+/** Tests that only ECMA-262 patterns are accepted, even though the underlying engine accepts more. */
 class Ecma262Test {
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(
@@ -35,6 +36,7 @@ class Ecma262Test {
             "a{2,3}+",
             "[[:alpha:]]",
             "[a[:digit:]]",
+            "[[:^alpha:]]",
             "a(?",
         ],
     )
@@ -43,6 +45,18 @@ class Ecma262Test {
         assertThatThrownBy { Ecma262.factory.getRegularExpression(pattern) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageStartingWith("'$pattern' is no ECMA-262 regular expression: ")
+    }
+
+    @Test
+    fun `a back reference by number is refused with the form to use instead`() {
+        // expect
+        assertThat(Ecma262.refusal("(a)\\1"))
+            .isEqualTo(
+                "'(a)\\1' has a back reference by number, which is not read: name the group and write \\k<name>",
+            )
+        assertThat(Ecma262.refusal("(?<x>a)\\k<x>")).isNull()
+        assertThat(Ecma262.refusal("\\0\\d")).isNull()
+        assertThat(Ecma262.refusal("a\\")).isNull()
     }
 
     @ParameterizedTest(name = "[{0}]")

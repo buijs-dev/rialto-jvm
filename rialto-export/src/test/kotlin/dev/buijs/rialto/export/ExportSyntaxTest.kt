@@ -13,13 +13,15 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.model.Default
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.PropertyDefault
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 
 /**
@@ -71,7 +73,11 @@ class ExportSyntaxTest : ExportTestBase() {
                         "speed" to
                             Property(
                                 type = "string",
-                                default = Default(ContractMapper.json.readTree("\"standard\""), DefaultPhase.DECODE),
+                                default =
+                                    PropertyDefault(
+                                        JsonMapper().readTree("\"standard\""),
+                                        PropertyDefaultPhase.DECODE,
+                                    ),
                             ),
                         "code" to Property(type = "string", pattern = "^\\d+"),
                         "note" to Property(type = "string"),
@@ -350,6 +356,145 @@ class ExportSyntaxTest : ExportTestBase() {
             .containsExactly("RIALTO-E005 15 Half: ')' expected, but the file ends")
     }
 
+    @Test
+    fun `a line break after an infix name is reported on one line, with how to write it`() {
+        // given
+        val quotes = "\"".repeat(3)
+        val kotlin = "val pair = \"a\" to\n    $quotes\n    raw\n    $quotes"
+
+        // when
+        val finding = build(kotlin).diagnostics.single()
+
+        // then
+        assertThat(finding.message).isEqualTo("a declaration expected, but found '\"\"\"…'")
+        assertThat(finding.hint).startsWith("The export does not read on after the name of an infix function")
+        listOf("class A\n]", "class\nA\n]", "val a = b\n]", "val a = 1\n]", "]").forEach {
+            assertThat(build(it).diagnostics.single().hint).startsWith("Write it as the Kotlin of")
+        }
+
+        assertThat(
+            buildFiles(mapOf("A.kt" to "fun\n]")).diagnostics.single().hint,
+        ).startsWith("Write it as the Kotlin of")
+        assertThat(build("val a = f(1) to\n]").diagnostics.single().hint).startsWith("The export does not read on")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["fun f() { @", "fun f() { @A", "fun f() { @field:", "fun f() { @a."])
+    fun `code that ends in an annotation is reported as not closed`(kotlin: String) {
+        // expect
+        assertThat(lines(kotlin)).containsExactly("RIALTO-E005 14 '}' expected, but the file ends")
+    }
+
+    @Test
+    fun `an annotation of Rialto inside code is reported, as the class it is on is not exported`() {
+        // given
+        val kotlin =
+            """
+            fun make() {
+                @Shape(source = Box::class) data class Local(val a: Int)
+                listOf(1).forEach { return@forEach }
+                @Suppress("unused") val b = 1
+            }
+
+            class Holder {
+                init { run({ @dev.buijs.rialto.annotations.ValueObject class Inner }) }
+                val computed: Int get() { @field:Length val c = 1; return c }
+            }
+            """.trimIndent()
+        val java =
+            """
+            class Service {
+                Object made = make((@ValueObject Object) null);
+                void run() { @ValueObject record Local(int a) {} }
+            }
+            """.trimIndent()
+
+        // expect
+        assertThat(lines(kotlin)).containsExactly(
+            "RIALTO-E003 15 " + inCode("Shape"),
+            "RIALTO-E003 21 " + inCode("ValueObject"),
+            "RIALTO-E003 22 " + inCode("Length"),
+        )
+        assertThat(javaFindings(java)).containsExactly("RIALTO-E003 " + inCode("ValueObject"))
+    }
+
+    @Test
+    fun `a declaration after super with a type and a label is read`() {
+        // when
+        val types =
+            types(
+                """
+                interface B {
+                    fun foo() = 1
+                }
+
+                class A : B {
+                    val typed = super<B>@A.foo()
+
+                    @ValueObject
+                    class First(val c: Int)
+
+                    val labelled = super@A.hashCode()
+
+                    @ValueObject
+                    class Second(val c: Int)
+
+                    val plain = super<B>.foo()
+
+                    @ValueObject
+                    class Third(val c: Int)
+                }
+                """,
+            )
+
+        // then
+        assertThat(types.keys).containsExactly("First", "Second", "Third")
+    }
+
+    @Test
+    fun `an annotation of Rialto inside code is found after a name and in brackets, and a label is none`() {
+        // given
+        val found =
+            listOf(
+                "@Deprecated @ValueObject class X",
+                "data @ValueObject class X(val a: Int)",
+                "@[ValueObject] class X",
+                "@[Suppress(\"a\", \"b\") ValueObject] class X",
+                "@[kotlin.Deprecated dev.buijs.rialto.annotations.ValueObject] class X",
+            )
+        val none =
+            listOf(
+                "listOf(1).forEach ValueObject@{ return@ValueObject }",
+                "listOf(1).forEach `a b`@{ return@`a b` }",
+                "@[Suppress(ValueObject.NAME) Other<ValueObject, ValueObject>] class X",
+            )
+
+        // expect
+        val finding = "RIALTO-E003 14 " + inCode("ValueObject")
+        found.forEach { code -> assertThat(lines("fun f() { $code }")).describedAs(code).containsExactly(finding) }
+
+        none.forEach { code -> assertThat(lines("fun f() { $code }")).describedAs(code).isEmpty() }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["fun f() { @[", "fun f() { @[A", "fun f() { @[A."])
+    fun `code that ends in a list of annotations is reported as not closed`(kotlin: String) {
+        // expect
+        assertThat(lines(kotlin)).containsExactly("RIALTO-E005 14 ']' expected, but the file ends")
+    }
+
+    @Test
+    fun `the KDoc of a parameter may stand after its annotations`() {
+        // when
+        val types = types("@ValueObject\ndata class Box(@Length(maxLength = 2) /** Its code. */ val code: String)")
+
+        // then
+        assertThat((types["Box"] as TypeDecl.Value).properties.getValue("code").description).isEqualTo("Its code.")
+    }
+
+    private fun inCode(annotation: String): String =
+        "@$annotation is inside code, such as the body of a function, which the export does not read"
+
     /** Returns [kotlin] after [HEADER], with every line ending in `\r\n`. */
     private fun windows(kotlin: String): String = (HEADER + kotlin).replace("\n", "\r\n")
 
@@ -361,7 +506,7 @@ class ExportSyntaxTest : ExportTestBase() {
         /** Three quotes, which open and close a raw string. */
         const val Q = "\"\"\""
 
-        /** Line breaks at places where Kotlin's grammar allows one; `kotlinc` compiles them. */
+        /** Line breaks at places where the grammar of Kotlin allows one. `kotlinc` compiles this code. */
         val LINES =
             """
             val ready = true
@@ -396,10 +541,10 @@ class ExportSyntaxTest : ExportTestBase() {
             )
             """
 
-        /** The unicode escape of `A`, in two parts: written as one, it would not reach the source as an escape. */
+        /** The unicode escape of `A`, written in two parts because Kotlin would replace it when written as one. */
         const val UNICODE_A = "\\" + "u0041"
 
-        /** A value documented with KDoc for itself and its property; after [HEADER], `data class` is on line 20. */
+        /** A value with KDoc for itself and its property. After [HEADER], `data class` is on line 20. */
         val BOX =
             """
             /**

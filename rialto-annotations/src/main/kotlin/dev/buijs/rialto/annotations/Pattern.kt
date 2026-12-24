@@ -13,9 +13,13 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets the `pattern` of a string property: an ECMA-262 regular expression (K2.6). */
+/**
+ * Sets the `pattern` that a string property must match (K2.6).
+ *
+ * @property value an ECMA-262 regular expression
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Pattern(
+public annotation class Pattern(
     val value: String,
 )

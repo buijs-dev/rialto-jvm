@@ -21,6 +21,6 @@ import kotlin.system.exitProcess
  * All behavior lives in [run], which the tests call in process. This file is left out of the coverage, since exiting
  * ends the test JVM.
  */
-fun main(args: Array<String>) {
+public fun main(args: Array<String>) {
     exitProcess(run(args.toList(), System.out, System.err))
 }

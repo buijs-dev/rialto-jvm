@@ -3,8 +3,8 @@
 How rialto-jvm reads, merges and bundles a contract over several files. What a tool must do, and why, is in the guide
 [Contracts over several files](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/contracts-over-several-files.md)
 and in [K5](https://github.com/buijs-dev/rialto-spec/blob/develop/spec/contract.md#k5-contract-over-several-files);
-this document is about the code. The classes are in `rialto-core`, package `dev.buijs.rialto.core.files`, unless the
-table says otherwise.
+this document is about the code. The classes are in `rialto-core`, package `dev.buijs.rialto.core.contract.api`, unless
+the table says otherwise.
 
 ## Overview
 
@@ -13,9 +13,9 @@ table says otherwise.
 | `ContractFiles` | Reads the root with its fragments as one document (`read`), writes the bundled form (`bundle`), lists the files a run depends on (`inputs`) |
 | `ContractFiles.Bundle` | The merge: the root with each fragment added in reading order, and who declared what |
 | `Glob` (`core.utilities`) | The path patterns of `include` (`below`) and of an SQL source over migrations (`files`) |
-| `LocatedDocument`, `Position` (`core.document`) | A document as a tree, with the file, line and column of every element by JSON Pointer |
+| `LocatedDocument` (`core.document.api`), `Position` (`core.document`) | A document as a tree, with the file, line and column of every element by JSON Pointer |
 | `ContractSchema` (`core.schema`) | The schemas cut from the contract schema: `contract`, `include` and `fragment` |
-| `ContractValidator` (`core.validation`) | Step 1 of `validate` is `ContractFiles.read`; every step after it works on the bundled form |
+| `ContractValidator` (`core.contract.api`) | Step 1 of `validate` is `ContractFiles.read`; every step after it works on the bundled form |
 | `Commands.kt` (rialto-cli) | `rialto bundle --output <file> <contract>` |
 | `BundleTask`, `RialtoPlugin` (rialto-gradle-plugin) | `rialtoBundle`, and the inputs of `rialtoValidate` and `rialtoBundle` |
 
@@ -75,8 +75,12 @@ pattern without `*`. When a directory does not exist the pattern matches nothing
 | `..` after a segment with `*` | nothing |
 | anything else | itself: `?`, `[ab]`, `+` and `(` are literal |
 
+A file with two names is one fragment: a link to a fragment, or another spelling on a file system that ignores case. The
+root is never its own fragment, whatever name leads to it.
+
 A symbolic link to a directory is followed where the pattern names it (`link/*.yaml`), not where a star meets it, so a
-link that leads back up is no endless search. A directory that the pattern can match but that cannot be read, or a
+link that leads back up is no endless search. Such a link may lead outside the directory of the contract: the author writes
+the patterns, so they are trusted. After a star a pattern never goes back up, also not with `\` on Windows. A directory that the pattern can match but that cannot be read, or a
 pattern that is no path on the file system, is an `IOException` with the reason: `K007` for `include`, `S001` for
 migrations.
 
@@ -98,7 +102,8 @@ reported in the fragment.
 1. It reads the fragment with `readMapping`, as YAML or, for a name ending in `.json`, as JSON.
 2. It compares `rialto` with the root's `rialto` as strings. A fragment without `rialto` compares as `""`, so it is
    `K003` too: "Fragment has format '2.0.0', the root '1.0.0'".
-3. It reports each of `info`, `sources` and `include` as `K008`: "'sources' belongs in the root, not in a fragment".
+3. It reports each of `info`, `sources` and `include` as `K008`: "'sources' belongs in the root, not in a fragment". For
+   `info` a hint says that the file may be a bundle that `include` matches.
 4. It checks the fragment against `ContractSchema.fragment`: the definitions of the contract schema with
    `$ref: #/$defs/fragment` at the top.
 
@@ -140,7 +145,12 @@ finding it writes nothing. Otherwise `ContractWriter` creates the directory of `
 document, as JSON when the name of `output` ends in `.json` and as YAML otherwise. It replaces `output` in one step.
 
 An `output` that is one of the `inputs` of the contract, such as the root or a fragment, is refused before anything is
-written: the bundled form would replace the comments and the `include` of the author.
+written: the bundled form would replace the comments and the `include` of the author. The same goes for the lock of
+`output`, which the bundle writes or removes (`RialtoLock.targetOf`), unless the contract has that same lock.
+`refuseInput` follows the links of each of these files with `followLinks`, as the write does: the system may give up on
+a row of links that the write follows. An input that is still missing counts too, or the run would read what it wrote
+itself. It also refuses two outputs that are one file, such as an exported contract and a link to it in the place of its
+rejected file.
 
 Local source paths are relative to the contract, so they follow it to its new place: `bundle` rewrites the `path` of
 every local source relative to the directory of `output` (`api.json` becomes `../../api.json` for
@@ -152,7 +162,14 @@ the cache. References, names and sources are checked by `ContractValidator.valid
 `ContractFiles.bundle` only when there is no error. The command line and `rialtoBundle` use it; `--no-validate` calls
 `ContractFiles.bundle` alone.
 
-An `IOException` on writing is thrown, not returned: it is not a finding about the contract.
+The pins of the remote sources go along: before the bundled document, `RialtoLock.copy` writes the pins of the root into
+the lock of `output` (`bundled.rialto.lock`), as an export does with those of its base. The bundle then reads the same
+documents as the contract (K4.1, K5.1). Without remote sources there is no lock, and one of an earlier bundle is removed.
+An `output` that would share its lock file with the root (`shipment.yaml` next to `shipment.rialto.yaml`) or with
+another contract is `K010`, and nothing is written. With `--no-validate`, a source that the root does not pin yet is
+pinned by the first validation of the bundle.
+
+An `IOException` on writing the document is thrown, not returned: it is not a finding about the contract.
 
 | Entry point | Output | On errors |
 |---|---|---|
@@ -161,7 +178,8 @@ An `IOException` on writing is thrown, not returned: it is not a finding about t
 
 `BundleTask` is a `@CacheableTask`. Its `contractLocation` input is the path of the contract seen from the directory
 of the output: the bundle writes source paths relative to the output, so that layout belongs in the cache key. So does
-its `json` input, the format that the name of the output gives: Gradle does not look at the name of an output.
+its `outputName` input, which gives the format and stands in the lock: Gradle does not look at the name of an output. The
+lock of the output is an output of the task too.
 
 ## Inputs for build tools
 
@@ -170,17 +188,18 @@ its `json` input, the format that the name of the output gives: Gradle does not 
 1. the root;
 2. its lock (`RialtoLock.of(root).file`, K4.6);
 3. its fragments, in reading order (`fragmentsOf`);
-4. its local sources, a migrations glob (`*` in the `path`) as each file it matches (`migrations`).
+4. its local sources, a migrations glob (`*` in the `path`) as each file it matches (`sqlMigrations`).
 
 A remote source is tracked through its hash in the lock. A root that does not exist yields only itself; one that
 cannot be read yields itself and its lock, so a build still notices when either changes.
 
 `RialtoPlugin` hands this list to the `contractInputs` of `rialtoValidate` and `rialtoBundle`
 (`@InputFiles`, `@PathSensitive(RELATIVE)`), so a task is up to date until one of those files changes. A change in a
-fragment runs `rialtoValidate` again. For a list of files Gradle only looks at their names, so `contractPaths` adds where
-each lies, seen from the contract: a fragment that moves to another directory may match another pattern, or be read in
-another order. `rialtoExport` has the same for its base, `baseInputs` and `basePaths`, and the name of its output
-(`outputName`), which the lock of the output holds.
+fragment runs `rialtoValidate` again. For a list of files Gradle only looks at their names, so `contractContents` adds
+the path of each, seen from the contract, with the hash of its content. A fragment that moves to another directory may
+match another pattern, or be read in another order. Two sources `a/api.json` and `b/api.json` may swap their contents.
+`rialtoExport` has the same for its base, `baseInputs` and `baseContents`, and the name of its output (`outputName`),
+which the lock of the output holds.
 
 **The build cache.** A run writes the lock of the contract when it does not pin exactly the remote sources. That lock
 lies next to the contract and is no output of the task, so a result from the cache would leave it out. The tasks are
@@ -188,6 +207,10 @@ therefore cached only when `RemoteSources.isPinned(contract)` (`outputs.cacheIf`
 
 **Without a contract** the inputs are absent (`@Optional`) and the action fails with a message that names
 `rialto.contract` and `rialto.exportSources`; without `@Optional`, Gradle would name a property of the task.
+
+**With both** `rialto.contract` and `rialto.exportSources`, `rialtoExport` and `rialtoSourcesUpdate` fail, unless the
+contract is the file of `exportOutput`. `rialtoValidate` and `rialtoBundle` run `rialtoExport` first, so they fail too.
+`ambiguous` is an input of the task: an earlier export may otherwise be up to date.
 
 ## Failure handling
 
@@ -210,7 +233,7 @@ those of the first.
 
 | Test class | What it covers |
 |---|---|
-| `IncludeTest` | Merging keyed sections and `mappings` in path order, positions in fragments, the schema of `include`, `K007` per entry, a final `**`, the root never including itself, an include outside the root's directory, `K008` per key, `K009` and `K005` naming the first file, `K003` also without a version, `K002` and `K001` in a fragment, a finding of another check in a fragment (K5.5), a root section of the wrong type, `bundle` and its source paths, the patterns of `Glob`, directories that cannot be read and what is no path, `inputs` |
+| `ContractFilesTest` | Merging keyed sections and `mappings` in path order, positions in fragments, the schema of `include`, `K007` per entry, a final `**`, the root never including itself, an include outside the root's directory, `K008` per key, `K009` and `K005` naming the first file, `K003` also without a version, `K002` and `K001` in a fragment, a finding of another check in a fragment (K5.5), a root section of the wrong type, `bundle` and its source paths, the patterns of `Glob`, directories that cannot be read and what is no path, `inputs` |
 | `ContractValidatorTest` | The test contracts of the specification, including `valid/fragments/`, `valid/fragments-recursive/` and every `invalid/fragment-*/`; the split Shipment bundles to the single-file Shipment; the bundled form written elsewhere is valid |
 | `CommandsTest` | `rialto bundle`: a valid bundled form, a contract with errors, `--no-validate` and `--offline`, an output that cannot be written, wrong usage |
 | `RialtoPluginTest` | `rialtoBundle` and its output, its `contractLocation`, the tracked inputs, a contract that does not exist or cannot be read |

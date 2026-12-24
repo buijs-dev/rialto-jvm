@@ -13,17 +13,12 @@
 
 package dev.buijs.rialto.gradle
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.gradle.task.AbstractRialtoTask
-import dev.buijs.rialto.gradle.task.AbstractRialtoTask.Companion.isPinned
-import dev.buijs.rialto.gradle.task.BundleTask
-import dev.buijs.rialto.gradle.task.ExportTask
-import dev.buijs.rialto.gradle.task.SourcesUpdateTask
-import dev.buijs.rialto.gradle.task.ValidateTask
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.diagnostics.api.Severity
+import dev.buijs.rialto.gradle.AbstractRialtoTask.Companion.isPinned
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.gradle.api.GradleException
@@ -34,7 +29,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Path
 
-/** Tests the plugin in the project model: its tasks, their inputs, and their actions run in this JVM. */
+/** Tests the tasks of the plugin, their inputs and their actions in this JVM, without running a Gradle build. */
 class RialtoPluginTest {
     @TempDir
     lateinit var temporary: File
@@ -43,7 +38,10 @@ class RialtoPluginTest {
     private val dir: File
         get() = temporary.canonicalFile
 
-    /** The test contracts of this module, copies of a few of the specification's (see [testContracts]). */
+    /**
+     * The test contracts of this module, which are copies of some test contracts of the specification (see
+     * [testContracts]).
+     */
     private val contracts = testContracts()
 
     private fun project(contract: String? = null): Project =
@@ -83,8 +81,9 @@ class RialtoPluginTest {
         assertThat(bundle.description).isNotBlank()
         assertThat(bundle.output.get().asFile).isEqualTo(dir.resolve("build/rialto/bundled.rialto.yaml"))
         assertThat(bundle.contractLocation.get()).isEqualTo("../../contract.rialto.yaml")
-        assertThat(bundle.contractPaths.get()).containsExactly("contract.rialto.yaml")
-        assertThat(bundle.json.get()).isFalse()
+        assertThat(bundle.contractContents.get().keys).containsExactly("contract.rialto.yaml")
+        assertThat(bundle.outputName.get()).isEqualTo("bundled.rialto.yaml")
+        assertThat(bundle.outputLock.get()).isEqualTo(dir.resolve("build/rialto/bundled.rialto.lock"))
     }
 
     @Test
@@ -117,7 +116,10 @@ class RialtoPluginTest {
                 "db/V2__b.sql",
             )
         assertThat(inputs.map { it.relativeTo(dir).invariantSeparatorsPath }).containsExactlyElementsOf(paths)
-        assertThat(task.contractPaths.get()).containsExactlyElementsOf(paths)
+        assertThat(task.contractContents.get().keys).containsExactlyElementsOf(paths)
+        // The lock and the OpenAPI document do not exist.
+        val missing = task.contractContents.get().filterValues(String::isEmpty)
+        assertThat(missing.keys).containsExactly("contract.rialto.lock", "api.json")
     }
 
     @Test
@@ -297,7 +299,7 @@ class RialtoPluginTest {
                 )
         }
 
-        assertThat(validate.contractPaths.isPresent).isFalse()
+        assertThat(validate.contractContents.isPresent).isFalse()
         assertThat(bundle.contractLocation.isPresent).isFalse()
     }
 
@@ -364,9 +366,10 @@ class RialtoPluginTest {
         assertThat(export.offline.get()).isFalse()
         assertThat(export.baseInputs.files).contains(dir.resolve("base.rialto.yaml"))
         assertThat(export.baseLocation.get()).isEqualTo("../../base.rialto.yaml")
-        assertThat(export.basePaths.get()).containsExactly("base.rialto.yaml", "base.rialto.lock")
+        assertThat(export.baseContents.get().keys).containsExactly("base.rialto.yaml", "base.rialto.lock")
         assertThat(export.outputName.get()).isEqualTo("contract.rialto.yaml")
         assertThat(export.outputLock.get()).isEqualTo(dir.resolve("build/rialto/contract.rialto.lock"))
+        assertThat(export.typeIndex.get()).isEqualTo(dir.resolve("build/rialto/contract.jvm.json"))
         assertThat(export.onlyIf.isSatisfiedBy(export)).isTrue()
         assertThat(project.task<ValidateTask>("rialtoValidate").taskDependencies.getDependencies(null)).contains(export)
         assertThat(project.task<BundleTask>("rialtoBundle").taskDependencies.getDependencies(null)).contains(export)
@@ -376,6 +379,41 @@ class RialtoPluginTest {
 
         // then
         assertThat(output.readText()).contains("name: shipment").contains("Thing:")
+        assertThat(export.typeIndex.get().readText()).contains("\"Thing\"")
+    }
+
+    @Test
+    fun `a contract next to export sources is refused, unless it is the file that the export writes`() {
+        // given
+        write("src/Thing.kt", THING)
+        write("contract.rialto.yaml", BASE)
+        val project = project("contract.rialto.yaml")
+        val extension = project.extensions.getByType(RialtoExtension::class.java)
+        extension.exportSources.from(project.file("src"))
+        val export = project.task<ExportTask>("rialtoExport")
+        val update = project.task<SourcesUpdateTask>("rialtoSourcesUpdate")
+        // Also without rialtoExport, which -x leaves out.
+        val validate = project.task<ValidateTask>("rialtoValidate")
+        val bundle = project.task<BundleTask>("rialtoBundle")
+
+        // expect
+        listOf(export::export, update::update, validate::validate, bundle::bundle).forEach { action ->
+            assertThatThrownBy { action() }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessage(
+                    "Both rialto.contract and rialto.exportSources are set: leave out one of them. " +
+                        "What the annotations do not describe goes in rialto.exportBase",
+                )
+        }
+
+        assertThat(extension.exportOutput.get().asFile).doesNotExist()
+
+        // when
+        extension.contract.set(extension.exportOutput)
+        export.export()
+
+        // then
+        assertThat(extension.exportOutput.get().asFile).exists()
     }
 
     @Test
@@ -431,7 +469,7 @@ class RialtoPluginTest {
     }
 }
 
-/** A Rialto task that reports a given outcome, to test [AbstractRialtoTask.report] on its own. */
+/** A Rialto task that reports a given outcome, so that a test can call [AbstractRialtoTask.report] directly. */
 abstract class ProbeTask : AbstractRialtoTask() {
     fun <T> probe(outcome: Outcome<T>): T = report(outcome)
 }

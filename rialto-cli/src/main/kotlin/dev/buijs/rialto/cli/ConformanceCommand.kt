@@ -13,16 +13,19 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.conformance.Conformance
-import dev.buijs.rialto.core.conformance.ConformanceResult
 import java.io.PrintStream
 import java.nio.file.Path
 
 /**
- * Runs `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...`.
+ * Runs `rialto conformance --spec <dir> [--jobs <n>] [--verbose] -- <command>...` and returns its exit code.
  *
- * Runs the command once per test contract of the specification and prints per test contract whether it passed. The
- * exit code is `0` when every test contract passed, `1` when one failed or there are none, and `64` on wrong usage.
+ * The command runs once per test contract of the specification. The output says for each test contract whether it
+ * passed.
+ *
+ * The exit code is `0` when every test contract passed and `1` when one failed or there are none. Wrong usage gives
+ * `64`.
+ *
+ * @throws InterruptedException when the run is interrupted
  */
 internal fun conformance(
     args: List<String>,
@@ -30,7 +33,7 @@ internal fun conformance(
     stderr: PrintStream,
 ): Int {
     val arguments = ConformanceArguments.of(args) ?: return usage(stderr)
-    val results = Conformance.run(arguments.spec, arguments.command, arguments.jobs)
+    val results = Conformance.run(arguments.spec, arguments.command, ConformanceOptions(arguments.jobs))
     if (results.isEmpty()) {
         stderr.println("error: no test contracts in ${arguments.spec.resolve(Conformance.CONTRACTS)}")
         return 1
@@ -44,7 +47,7 @@ internal fun conformance(
     return if (failed == 0) 0 else 1
 }
 
-/** Prints `PASS <name>` or `FAIL <name>: <why>`, followed by the output of a failed run when [verbose]. */
+/** Prints `PASS <name>` or `FAIL <name>: <why>`. With [verbose], the output of a failed run follows. */
 private fun printResult(
     result: ConformanceResult,
     verbose: Boolean,
@@ -64,7 +67,7 @@ private fun printResult(
     }
 }
 
-/** The arguments of `rialto conformance`: the options before `--` and the command after it. */
+/** The arguments of `rialto conformance`, which are the options before `--` and the [command] after it. */
 internal class ConformanceArguments(
     val spec: Path,
     val jobs: Int,
@@ -73,8 +76,9 @@ internal class ConformanceArguments(
 ) {
     companion object {
         /**
-         * Parses [args]; null on wrong usage, such as no `--spec`, no command after `--`, an unknown option or a
-         * `--jobs` below 1.
+         * Parses [args], or returns null when `--spec`, the `--` or the command after it is missing.
+         *
+         * @throws WrongUsage when an argument is wrong, such as an unknown option or a `--jobs` below 1
          */
         fun of(args: List<String>): ConformanceArguments? {
             val separator = args.indexOf("--")
@@ -87,14 +91,11 @@ internal class ConformanceArguments(
                 return null
             }
 
-            val options =
-                Options
-                    .of(args.take(separator), flags = setOf(VERBOSE), valued = setOf(SPEC, JOBS))
-                    ?.takeIf { it.operands.isEmpty() }
-                    ?: return null
+            val options = Options.of(args.take(separator), flags = setOf(VERBOSE), valued = setOf(SPEC, JOBS))
+            options.operands.firstOrNull()?.let { throw WrongUsage("unexpected argument $it before --") }
 
             val spec = options.values[SPEC] ?: return null
-            val jobs = options.values[JOBS]?.let { positiveNumber(it) ?: return null } ?: 1
+            val jobs = options.values[JOBS]?.let(::positiveNumber) ?: 1
             return ConformanceArguments(Path.of(spec), jobs, VERBOSE in options.flags, command)
         }
 
@@ -102,14 +103,13 @@ internal class ConformanceArguments(
         private const val JOBS = "--jobs"
         private const val VERBOSE = "--verbose"
 
-        /** [text] as a number of at least 1, or null when it is no such number. */
-        private fun positiveNumber(text: String): Int? {
-            val number = text.toIntOrNull() ?: return null
-            if (number < 1) {
-                return null
-            }
-
-            return number
-        }
+        /**
+         * Returns [text] as a number of at least 1.
+         *
+         * @throws WrongUsage when it is not such a number
+         */
+        private fun positiveNumber(text: String): Int =
+            text.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw WrongUsage("option $JOBS takes a number of at least 1, not $text")
     }
 }

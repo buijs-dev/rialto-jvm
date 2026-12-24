@@ -13,10 +13,10 @@ for generated code.
 
 | Class | Package | Role |
 |---|---|---|
-| `TypeExpression` | `core.model` | The parser of type expressions, and its result: `Scalar`, `Named`, `ListOf`, `SetOf`, `MapOf` |
-| `Property` | `core.model` | A property as declared: `type` as text, `nullable`, the constraints, `maxSize`, `mediaTypes`; `typeExpression` parses `type` |
-| `TypeDecl.Enum`, `TypeDecl.Union` | `core.model` | An enum (`members`, `extensible`) and a union (`discriminator`, `variants`) |
-| `TypeExpressionChecks` | `core.validation.format` | Reports an invalid type expression (`RIALTO-K006`), a named type that is not declared (`RIALTO-K004`), and a `binary` in a collection or without `maxSize` (`RIALTO-P021`) |
+| `TypeExpression` | `core.model.api` | The parser of type expressions, and its result: `Scalar`, `Named`, `ListOf`, `SetOf`, `MapOf` |
+| `Property` | `core.model.api` | A property as declared: `type` as text, `nullable`, the constraints, `maxSize`, `mediaTypes`; `typeExpression` parses `type` |
+| `TypeDecl.Enum`, `TypeDecl.Union` | `core.model.api` | An enum (`members`, `extensible`) and a union (`discriminator`, `variants`) |
+| `FormatTypeExpressionChecks` | `core.profiles.format` | Reports an invalid type expression (`RIALTO-K006`), a named type that is not declared (`RIALTO-K004`), and a `binary` in a collection or without `maxSize` (`RIALTO-P021`) |
 | `ContractTypes` | `core.validation` | Looks up the properties of a type and resolves property paths through named types, lists and sets |
 | `ContractSchema` | `core.schema` | The JSON Schema of the specification; checks the structure. A type expression is only a non-empty string there (K1.7) |
 
@@ -26,7 +26,7 @@ A type goes through two steps of `ContractValidator.validate`:
 ContractValidator.validate
   ├─ 3. ContractSchema.check                  a type that is no string, or empty  → K002
   │                                           a count above 2147483647            → K002
-  └─ 6. FormatChecks → TypeExpressionChecks   only when the schema found no error
+  └─ 6. FormatChecks → FormatTypeExpressionChecks   only when the schema found no error
        ├─ TypeExpression.parse(type) == null  → K006 "Invalid type '…'"
        ├─ a name of the expression undeclared → K004 "Unknown type '…'"
        ├─ a map key names a non-enum type     → K006 "Map key '…' must be an enum"
@@ -57,7 +57,7 @@ apart.
 
 ## The checks
 
-`TypeExpressionChecks` checks every type expression (`TypeUse`): the types of properties under `types`
+`FormatTypeExpressionChecks` checks every type expression (`FormatTypeUse`): the types of properties under `types`
 (`Contract.typeExpressions()`), and the `context` of each slot of a view (`Contract.slotExpressions()`):
 
 | Where | Check | Code |
@@ -112,7 +112,7 @@ and `MappingChecks`. The union and discriminator rules of the type checks report
 |---|---|
 | `TypeExpressionTest` | Scalars, decimals, names, collections with nullable elements, `names()`, and invalid expressions: `decimal(2,3)`, too many digits, `map<boolean, string>`, `string?`, `list<>`, a lowercase name, nested collections, spaces |
 | `ModelTest` | `Property.typeExpression` parses a type, and throws on an invalid one |
-| `TypeExpressionChecksTest` | `RIALTO-K006` and `RIALTO-K004` at their pointers on the Shipment example: a non-enum map key, an unknown map key or value, `decimal(2,3)` on a property and on `wraps`, too many digits, a nested collection, `map<boolean, string>`, the context of a view slot; `RIALTO-P021` for `list<binary>`, `set<binary>` and `map<string, binary?>`; `map<Status, string>` is valid |
+| `FormatTypeExpressionChecksTest` | `RIALTO-K006` and `RIALTO-K004` at their pointers on the Shipment example: a non-enum map key, an unknown map key or value, `decimal(2,3)` on a property and on `wraps`, too many digits, a nested collection, `map<boolean, string>`, the context of a view slot; `RIALTO-P021` for `list<binary>`, `set<binary>` and `map<string, binary?>`; `map<Status, string>` is valid |
 | `ContractTypesTest` | Paths through named types, lists and sets; a path does not resolve past a scalar or through an invalid type |
 | `ContractValidatorTest` | The test contracts of the specification, including `invalid/map-key.yaml` and `invalid/type-expression.yaml` (K006), `invalid/binary-in-list.yaml` (P021), `invalid/unknown-type.yaml` (K004) and `invalid/integer-overflow.yaml` (K002) |
 | `SpecSnippetsTest` | The YAML blocks of the specification, including those of the Types section, are valid against the JSON Schema |

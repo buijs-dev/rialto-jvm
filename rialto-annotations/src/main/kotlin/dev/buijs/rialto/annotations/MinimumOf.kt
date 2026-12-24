@@ -13,9 +13,13 @@
 
 package dev.buijs.rialto.annotations
 
-/** Sets `minimumOf` (D3.7): the property is at least the property [value] of the same type. */
+/**
+ * Requires the property to be at least the value of another property (`minimumOf`, D3.7).
+ *
+ * @property value the name of the other property, which belongs to the same type
+ */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class MinimumOf(
+public annotation class MinimumOf(
     val value: String,
 )

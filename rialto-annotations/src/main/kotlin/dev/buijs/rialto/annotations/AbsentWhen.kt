@@ -14,13 +14,17 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Marks a nullable property as null while another enum property holds one of [members] (`absentWhen`, D3.6).
+ * Requires a nullable property to be null while an enum property holds one of [members] (`absentWhen`, D3.6).
  *
- * [property] names an enum property of the same type, such as `@AbsentWhen("winCondition", "elimination", "time")`.
+ * For example: with `@AbsentWhen("winCondition", "elimination", "time")`, the property is null while `winCondition` is
+ * `elimination` or `time`.
+ *
+ * @property property the name of an enum property of the same type
+ * @property members the enum values for which the annotated property is null
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class AbsentWhen(
+public annotation class AbsentWhen(
     val property: String,
     vararg val members: String,
 )

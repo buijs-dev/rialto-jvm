@@ -1,15 +1,16 @@
+
 package example.domain
 
 import dev.buijs.rialto.annotations.Decimal
 import dev.buijs.rialto.annotations.Entity
 import dev.buijs.rialto.annotations.Enumeration
-import dev.buijs.rialto.annotations.Source
 import dev.buijs.rialto.annotations.Identity
 import dev.buijs.rialto.annotations.Length
 import dev.buijs.rialto.annotations.Owned
 import dev.buijs.rialto.annotations.Pattern
 import dev.buijs.rialto.annotations.Projection
 import dev.buijs.rialto.annotations.Reference
+import dev.buijs.rialto.annotations.Source
 import dev.buijs.rialto.annotations.Union
 import dev.buijs.rialto.annotations.ValueObject
 import dev.buijs.rialto.annotations.Variant

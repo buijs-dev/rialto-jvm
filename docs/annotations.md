@@ -57,12 +57,20 @@ rialto {
 `rialtoExport` reads the sources, merges their types and shapes into the base, validates the result and writes it to
 `exportOutput`. An error fails the task; a warning never does.
 
-A result that is not valid never takes the place of an earlier export. It is written next to `exportOutput`, as
-`contract.rejected.rialto.yaml` for `contract.rialto.yaml`, and the findings point at the lines of that file. The next
-export that succeeds removes it.
+Next to the contract it writes the [type index](#the-type-index), `contract.jvm.json` for `contract.rialto.yaml`.
+
+A result that is not valid never takes the place of an earlier export or its type index. It is written next to `exportOutput`, as
+`contract.rejected.rialto.yaml` for `contract.rialto.yaml`. A finding about an exported type or shape points at its class
+in the source, or at the line of the property; one about something of the base points at the line of the rejected file.
+The next export that succeeds removes it.
 
 With `exportSources`, the plugin needs no `contract`: the exported contract is its contract. So `rialtoValidate` and
-`rialtoBundle` run `rialtoExport` first, and then read what it wrote.
+`rialtoBundle` run `rialtoExport` first, and then read what it wrote. Setting both is an error, also with
+`-x rialtoExport`, unless `contract` is the file of `exportOutput`. What you write by hand goes in `exportBase`.
+
+The export refuses an `exportOutput` that would replace a file it reads: a Kotlin or Java source, the base, or a fragment
+or local source of the base. The same goes for its type index, its rejected file and the locks next to them. A rejected
+file that is a link to `exportOutput` is refused too.
 
 Gradle runs `rialtoExport` again only after one of its inputs has changed: a source file, the base, or a file the
 base depends on, which is its lock, a fragment or a local source. Until then the task is up to date, or its output
@@ -70,6 +78,8 @@ comes from the build cache. A run that writes the lock of the base is not cached
 
 ### Missing and empty sources
 
+- A directory is read with the directories below it, also those behind a symbolic link. A directory that cannot be read is
+  `RIALTO-E005`.
 - A source directory that does not exist adds nothing and is a warning, `RIALTO-E005`; the export goes on. So a
   build may name both `src/main/kotlin` and `src/main/java`, also in a project that has only one of them.
 - Sources without a `.kt` or `.java` file, such as an empty directory, export no types: the exported contract is
@@ -279,8 +289,8 @@ As in Kotlin and Java, a name can stand for another class than Rialto's:
   annotation is written in or in one around it, also when that class inherits it, or when it is a class of the
   file's own package, which goes before a wildcard import. An annotation on a class is not in the body of that
   class, so it does not see what the class nests.
-- A class of that name that another wildcard import brings beside Rialto's makes the name ambiguous, which neither
-  language compiles: `RIALTO-E003`, with a hint to import Rialto's by its name.
+- A class or `typealias` of that name that another wildcard import brings beside Rialto's makes the name ambiguous,
+  which neither language compiles: `RIALTO-E003`, with a hint to import Rialto's by its name.
 - A wildcard import brings in only the annotations Rialto has: `@Deprecated`, `@JvmInline` or `@Override` stay
   those of Kotlin and Java.
 
@@ -331,7 +341,8 @@ An argument is what Kotlin accepts in an annotation: a constant. The exporter co
 - `+` of a string and a value, `"a" + 1`, the arithmetic `+ - * / %` and the signs `-` and `+` of numbers, and `+`
   and `-` of a `Char` and an `Int`, each in the type Kotlin gives it (see [Values](#values));
 - arrays, `["a", "b"]` or `arrayOf("a", "b")`, also spread into the members of `@RequiredWhen` and `@AbsentWhen`
-  with `*`: `@RequiredWhen("status", *arrayOf("shipped", "delivered"))`; class literals, `Address::class`; enum
+  with `*`: `@RequiredWhen("status", *arrayOf("shipped", "delivered"))`. By name the members are always an array,
+  `members = ["shipped"]`, as Kotlin refuses one string there; class literals, `Address::class`; enum
   entries, `RoleKind.APPLICATION`, by the name of their enum as the file imports it, or by their own name,
   `APPLICATION`, when an import brings it. An entry of another enum is `RIALTO-E003`.
 
@@ -357,7 +368,9 @@ the wrong kind: `@Length(maxLength = "80")`.
 
 A name in an argument is found as the compiler of its language finds it: the same name can mean another constant in
 another file, and the one the compiler takes is the one exported. Where the compiler finds none, or two, the export
-does neither, and the argument is `RIALTO-E003`.
+does neither, and the argument is `RIALTO-E003`. Both compilers pass over a constant that the name cannot see and look further, and
+so does the export: a `private` one of another file, class or superclass, and in Java also one without `public` of
+another package.
 
 In Kotlin, a name is looked up in this order; the first place that has it wins:
 
@@ -445,14 +458,15 @@ enum classes with their entries and bodies, `fun interface`, `typealias`, functi
 properties (also with an annotated receiver or one in parentheses, `fun ((Int) -> Unit).twice()`), the accessors,
 delegates and explicit backing fields of properties, annotations with a use-site target (`@field:…`, `@file:…`),
 context parameters, generics with their bounds and `where`, and types that are never null, `T & Any`. Bodies of
-functions, initializers and accessors are read past, bracket by bracket.
+functions, initializers and accessors are read past, bracket by bracket. A class declared in one is never exported, so
+an annotation of Rialto there is `RIALTO-E003`: declare the class at the top level or in the body of a class.
 
 A line break means nothing inside brackets, in a type or before the name of a declaration, and an expression goes on at
 the next line where Kotlin's grammar lets it: after an operator, `if (…)`, `else` or `in`, and before `.`, `?:`, `else`
 or the `{` of a `when (…)`; a primary constructor, with its modifiers and annotations, may start at a later line. Two
 kinds of line break are not read, and stop the export with `RIALTO-E005`: a line break after `>` as a comparison, which
 the exporter cannot always tell from the close of type arguments, and a line break after the name of an infix function,
-as after `"a" to`.
+as after `"a" to`; the finding says so.
 
 Every declaration of Java reads: classes, interfaces, enums with their constants and bodies, records with their
 compact constructors, annotation interfaces, `sealed` and `non-sealed` types with `permits`, generics with their
@@ -460,7 +474,7 @@ bounds, type annotations (also after the type parameters of a method, `<T> @Null
 dimensions, `int x @A []`), fields, methods and constructors, and the files `package-info.java` and
 `module-info.java`, and every import: by name, with `*`, `static`, and `import module`. Bodies of methods,
 constructors and initializers are read past, bracket by bracket, so a lambda or a `switch` with patterns in a body
-never stops the export; so is the value of a field that is no constant. Unicode escapes (`\u0041`) and text blocks
+never stops the export, and an annotation of Rialto in one is `RIALTO-E003` as in Kotlin; so is the value of a field that is no constant. Unicode escapes (`\u0041`) and text blocks
 read as the compiler reads them.
 
 Nothing else is read: no file but `.kt` and `.java` (no `.kts`), and no compiled class or jar, as the exporter has no
@@ -511,11 +525,34 @@ Without a base, the exported contract has `info: {name: exported, version: 0.1.0
 
 ### The properties of a class
 
-The properties of a class are the parameters of its primary constructor, or in Java the components of a record.
+The properties of a class are the `val` and `var` parameters of its primary constructor, or in Java the components of a
+record. A Kotlin class also has those of its superclasses:
+
+```kotlin
+abstract class Auditable(val createdAt: Instant)
+
+@Entity
+data class Order(@Identity val id: UUID, val note: String) : Auditable(Instant.now())  // createdAt, id, note
+```
+
+- The properties of the topmost superclass come first, and those of the class itself last.
+- The annotations and the KDoc on a parameter of a superclass hold in every subclass, `@Identity` included. They are
+  held against the class that inherits them: `@Identity` in the superclass of a value object is `RIALTO-E003`.
+- A property that the subclass overrides in its constructor is one property, at the place it has in the superclass, and
+  the declaration of the subclass goes, with its annotations and its KDoc.
+- Every variant of a `@Union sealed class Payment(val amount: Int)` has the property `amount`.
+- A parameter of a superclass without `val` or `var` is no property, and no mistake. In the exported class itself, a
+  parameter without them may only pass a value on to an inherited property of its name, and has no annotation of Rialto.
+- A superclass that is not in the sources, or that is named through a `typealias`, is `RIALTO-E003`: the export cannot
+  tell its properties. Add its directory to the sources.
+- A property whose type is a type parameter of the superclass, `Base<T>(val value: T)`, is `RIALTO-E001`.
+
+**A property in the body of a class is never in the contract**, in the class itself or in a superclass, also when it has
+a value of its own or a serializer writes it. Declare it in the primary constructor to export it.
 
 - An annotated class without a primary constructor, or an annotated Java class that is no record, is `RIALTO-E003`
   ("needs a primary constructor", or in Java "needs to be a record"). An `object` has no properties.
-- A Kotlin parameter without `val` or `var` is `RIALTO-E003`: it declares no property, and a serializer reads and
+- Any other Kotlin parameter without `val` or `var` is `RIALTO-E003`: it declares no property, and a serializer reads and
   writes properties only.
 - A `vararg` is `RIALTO-E001`: it is an array, which has no contract type. Use a `List`.
 - A class with values of its own is neither `abstract` nor `sealed`: an annotated class that is one of them is
@@ -534,11 +571,12 @@ entity or a value is the first of these that is there:
 
 1. `@property name text` or `@param name text` in the documentation of the class, also written
    `@param[name] text`;
-2. in Kotlin, the KDoc right before the parameter.
+2. in Kotlin, the KDoc right before the parameter, or between its annotations and its name.
 
 The exporter reads a Java documentation comment in Markdown too, `///` (JEP 467). A code block between fences,
 ` ``` ` or `~~~`, is kept as written, and a line in it that starts with `@` is no tag. In Javadoc, such a line inside
-an inline tag, such as `<pre>{@code` up to its closing `}`, is no tag either, as the `javadoc` tool reads it.
+an inline tag, such as `<pre>{@code` up to its closing `}`, is no tag either, as the `javadoc` tool reads it. For the
+same reason a `{@` in a code block opens an inline tag in a `/** */` comment, but not in a Markdown one.
 
 ### Unions and variants
 
@@ -553,7 +591,7 @@ A variant without `@Entity` or `@ValueObject` is exported as a value, so it has 
   is `RIALTO-E003`. An `object`, or a record without components, is a variant without properties;
 - it is neither `abstract` nor `sealed`: a `sealed class Voucher : Payment`, whose subclasses are the real
   variants, is `RIALTO-E003`. Let those subclasses implement `Payment` instead;
-- it is no `enum class`: that is `RIALTO-E003` as well.
+- it is no `enum class` and no `value class`: those are `RIALTO-E003` as well.
 
 Two variants of a union with one discriminator value are `RIALTO-E003`.
 
@@ -583,8 +621,8 @@ A wrapper wraps a value that is never null: one over `String?`, or over `@Nullab
 ### Enums
 
 An `enum class` or a Java `enum` is a closed enum; its members are the names of its entries. An extensible enum (K2.7) keeps a value it does not know, which an enum class
-cannot hold. It is a sealed interface with a `data object` per member and a `data class Other` for the unknown value,
-all nested in its body:
+cannot hold. It is a sealed interface with a `data object` per member (a plain `object` is read too) and a
+`data class Other` for the unknown value, all nested in its body:
 
 ```kotlin
 @Enumeration(extensible = true)
@@ -598,7 +636,8 @@ sealed interface Speed {
 ```
 
 The members are the `wire` literals; a `data object` without `wire` is its name with a lower-case first letter, so
-`SameDay` is `sameDay`. A closed enum may take this form too, without `Other`, such as for members that are no Kotlin
+`SameDay` is `sameDay`. When the interface gives `wire` a value of its own, by a getter, each member needs a literal
+`wire`: the export does not compute that value, so a member without one is `RIALTO-E003`. A closed enum may take this form too, without `Other`, such as for members that are no Kotlin
 names. A member outside the body, a class in the body that does not implement the enum, a `wire` that is not a string
 literal, an `Other` on an enum that is not extensible, or an extensible enum without `Other` is `RIALTO-E003`.
 
@@ -623,7 +662,8 @@ public sealed interface Speed {
 ```
 
 A `wire()` that does anything but return a string literal is `RIALTO-E003`; a member without `wire()`, in an
-interface that does not declare it, is its name with a lower-case first letter.
+interface that does not declare it, is its name with a lower-case first letter. Where the interface gives a `default`
+`wire()`, a member without its own is `RIALTO-E003`.
 
 ## Properties
 
@@ -637,7 +677,7 @@ interface that does not declare it, is its name with a lower-case first letter.
 | `@Pattern(value)` | `pattern` (ECMA-262) |
 | `@Format(value)` | `format`, such as `email` |
 | `@Decimal(precision, scale)` | the type `decimal(p,s)` of a `BigDecimal`, also as the `wraps` of a wrapper: a value class, or a class with `@ValueObject(wraps = true)` |
-| `@Default(value, phase)` | `default`; `value` is JSON text, such as `"\"standard\""` or `"3"`, and not blank, and `phase` is `Phase.DECODE`, `Phase.BUSINESS` or `Phase.STORAGE` |
+| `@Default(value, phase)` | `default`; `value` is JSON text, such as `"\"standard\""` or `"3"`, and not blank; a number keeps the digits it is written with, an empty `[]` or `{}` is a default too, and an object that has a key twice is `RIALTO-E003`; and `phase` is `Phase.DECODE`, `Phase.BUSINESS` or `Phase.STORAGE` |
 | `@RequiredWhen(property, members…)` | `requiredWhen` (D3.6) |
 | `@AbsentWhen(property, members…)` | `absentWhen` (D3.6) |
 | `@MinimumOf(value)`, `@MaximumOf(value)` | `minimumOf`, `maximumOf` (D3.7) |
@@ -693,6 +733,9 @@ of the sources goes first, in this order:
 4. imported with `*`. A built-in class of Kotlin, such as `String`, `List` or `Enum`, goes before a class imported
    with `*`, and in Java a class of `java.lang` makes a class of its name imported with `*` ambiguous, which `javac`
    refuses.
+
+A class that the name cannot see is passed over, such as a `private` class of another file or of a superclass, or a Java
+class of another package without `public`.
 
 A class of the package without a name is found from that package, or through an import by its name, which only
 Kotlin has; another package does not see it.
@@ -752,7 +795,7 @@ is of `java.math`, `URI` and `URL` of `java.net`, `UUID` of `java.util`, the typ
 | `BigDecimal` | `BigDecimal` | `decimal`, or `decimal(p,s)` with `@Decimal` |
 | `Boolean` | `boolean`, `Boolean` | `boolean` |
 | `UUID` | `UUID` | `uuid` |
-| `LocalDate`, `LocalTime`, `LocalDateTime` | the same | `date`, `time`, `localDateTime` |
+| `LocalDate`, `LocalTime`, `LocalDateTime` | the same | `date`, `localTime`, `localDateTime` |
 | `Instant`, `OffsetDateTime`, `ZonedDateTime` | the same | `instant`, `offsetDateTime`, `zonedDateTime` |
 | `Duration`, `Period` | the same | `duration`, `period` |
 | `ByteArray` | `byte[]` | `bytes` |
@@ -789,6 +832,56 @@ wraps. `@Decimal` is for a `BigDecimal` of its own, nullable or not: on any othe
 `List<BigDecimal>`, it is `RIALTO-E003`. Another class is one whose parameters the
 export does not read as properties, such as a class without an annotation of Rialto, or an enum class with
 parameters of its own.
+
+## The type index
+
+The contract names types, not classes. A generator that writes JVM code against the authored classes, such as mappers
+that build them, reads their names from the type index that the export writes next to the contract: `contract.jvm.json`
+for `contract.rialto.yaml`. It is not part of the contract, and a contract that is not exported has none.
+
+The index holds every type and shape that the annotations export, in the order of the contract, with the qualified
+name of its class, including the classes it is nested in. An enum also has the form of its members and, per member as
+the contract writes it, the name of its constant, data object or record. An extensible enum names its holder of an
+unknown value under `other`. A type or shape of the base has no class, so it is not in the index.
+
+```json
+{
+  "types" : {
+    "Shipment" : {
+      "class" : "example.Shipment"
+    },
+    "Size" : {
+      "class" : "example.Size",
+      "enum" : "constants",
+      "members" : {
+        "small" : "small"
+      }
+    },
+    "Priority" : {
+      "class" : "example.Priority",
+      "enum" : "objects",
+      "members" : {
+        "standard" : "Standard",
+        "same-day" : "SameDay"
+      },
+      "other" : "Other"
+    }
+  },
+  "shapes" : {
+    "CreateShipment" : {
+      "class" : "example.CreateShipment"
+    }
+  }
+}
+```
+
+| `enum` | Declared as | A member is |
+|---|---|---|
+| `constants` | A Kotlin `enum class` or a Java `enum` | Its constant: `Size.small` |
+| `objects` | A Kotlin sealed interface of `data object`s | Its object: `Priority.Standard` |
+| `records` | A Java sealed interface of records | A new record: `new Priority.Standard()` |
+
+`ContractExporter.typeIndexOf(output)` returns where the index of `output` is written.
 
 ## Diagnostics
 

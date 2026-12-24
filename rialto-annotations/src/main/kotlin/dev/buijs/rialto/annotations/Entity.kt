@@ -16,13 +16,16 @@ package dev.buijs.rialto.annotations
 /**
  * Exports the class as a contract `entity` (D2).
  *
- * Its identity is the parameter marked [Identity], or several parameters for a composite identity (D2.2).
- * [aggregateRoot] makes it the root of an aggregate (D3.3), and [invariant] names the authored validation or
- * construction that guards it, such as `checkBooking` (D3.2).
+ * The property marked [Identity] is the identity of the entity. When several properties are marked, they form a
+ * composite identity (D2.2).
+ *
+ * @property aggregateRoot whether the entity is the root of an aggregate (D3.3)
+ * @property invariant the name of the authored validation or construction that guards the entity, such as
+ *   `checkBooking` (D3.2)
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Entity(
+public annotation class Entity(
     val aggregateRoot: Boolean = false,
     val invariant: String = "",
 )

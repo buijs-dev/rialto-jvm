@@ -50,9 +50,9 @@ class ConformanceCommandTest {
     }
 
     /**
-     * Writes a specification to [work] with two test contracts that should be valid, of which only one is.
+     * Writes a specification to [work] with two test contracts in `valid`, of which only one is really valid.
      *
-     * Returns the path of the specification.
+     * @return the path of the specification
      */
     private fun specWithAFailure(): String {
         val valid = work.resolve("examples/contracts/valid").createDirectories()
@@ -178,6 +178,6 @@ class ConformanceCommandTest {
         // then
         assertThat(code).isEqualTo(64)
         assertThat(out).isEmpty()
-        assertThat(err).startsWith("Usage:").contains("rialto conformance --spec <dir>")
+        assertThat(err).contains("Usage:", "rialto conformance --spec <dir>")
     }
 }

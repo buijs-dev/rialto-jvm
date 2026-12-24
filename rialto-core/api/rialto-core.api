@@ -1,0 +1,2460 @@
+public final class dev/buijs/rialto/core/capabilities/api/Requirement {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/buijs/rialto/core/capabilities/api/RequirementSide;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/buijs/rialto/core/capabilities/api/RequirementSide;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun component5 ()Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/buijs/rialto/core/capabilities/api/RequirementSide;Ljava/lang/String;)Ldev/buijs/rialto/core/capabilities/api/Requirement;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/capabilities/api/Requirement;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/buijs/rialto/core/capabilities/api/RequirementSide;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/capabilities/api/Requirement;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConcern ()Ljava/lang/String;
+	public final fun getIdentifier ()Ljava/lang/String;
+	public final fun getPointer ()Ljava/lang/String;
+	public final fun getProfile ()Ljava/lang/String;
+	public final fun getSide ()Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public final fun getStrategy ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/capabilities/api/RequirementSide : java/lang/Enum {
+	public static final field CLIENT Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public static final field SERVER Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public static final field VIEW Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+	public static fun values ()[Ldev/buijs/rialto/core/capabilities/api/RequirementSide;
+}
+
+public final class dev/buijs/rialto/core/capabilities/api/Requirements {
+	public static final field INSTANCE Ldev/buijs/rialto/core/capabilities/api/Requirements;
+	public final fun of (Ldev/buijs/rialto/core/model/api/Contract;)Ljava/util/List;
+}
+
+public final class dev/buijs/rialto/core/contract/api/ContractFiles {
+	public static final field INSTANCE Ldev/buijs/rialto/core/contract/api/ContractFiles;
+	public final fun bundle (Ljava/nio/file/Path;Ljava/nio/file/Path;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public final fun inputs (Ljava/nio/file/Path;)Ljava/util/List;
+	public final fun read (Ljava/nio/file/Path;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public final fun refuseInput (Ljava/util/List;Ljava/util/List;)V
+}
+
+public final class dev/buijs/rialto/core/contract/api/ContractValidator {
+	public static final field INSTANCE Ldev/buijs/rialto/core/contract/api/ContractValidator;
+	public static final field SUPPORTED_VERSION Ljava/lang/String;
+	public final fun bundle (Ljava/nio/file/Path;Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public static synthetic fun bundle$default (Ldev/buijs/rialto/core/contract/api/ContractValidator;Ljava/nio/file/Path;Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public final fun readModel (Ljava/nio/file/Path;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public final fun validate (Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public static synthetic fun validate$default (Ldev/buijs/rialto/core/contract/api/ContractValidator;Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+}
+
+public final class dev/buijs/rialto/core/contract/api/ContractWriter {
+	public static final field INSTANCE Ldev/buijs/rialto/core/contract/api/ContractWriter;
+	public final fun document (Ldev/buijs/rialto/core/model/api/Contract;)Ltools/jackson/databind/node/ObjectNode;
+	public final fun write (Ldev/buijs/rialto/core/model/api/Contract;)Ljava/lang/String;
+	public final fun write (Ldev/buijs/rialto/core/model/api/Contract;Ljava/nio/file/Path;)V
+	public final fun write (Ltools/jackson/databind/node/ObjectNode;Ljava/nio/file/Path;)V
+}
+
+public final class dev/buijs/rialto/core/contract/api/ReadContract {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/Contract;Ldev/buijs/rialto/core/document/api/LocatedDocument;)V
+	public final fun getContract ()Ldev/buijs/rialto/core/model/api/Contract;
+	public final fun getDocument ()Ldev/buijs/rialto/core/document/api/LocatedDocument;
+}
+
+public final class dev/buijs/rialto/core/contract/api/ValidContract {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/Contract;Ldev/buijs/rialto/core/document/api/LocatedDocument;Ldev/buijs/rialto/core/sources/api/Sources;)V
+	public final fun getContract ()Ldev/buijs/rialto/core/model/api/Contract;
+	public final fun getDocument ()Ldev/buijs/rialto/core/document/api/LocatedDocument;
+	public final fun getSources ()Ldev/buijs/rialto/core/sources/api/Sources;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Code : java/lang/Enum {
+	public static final field ACTION_VALUES Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field ACTOR_SUBJECT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field ANNOTATION_ARGUMENT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field API_KEY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field BATCH_WIRE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field BINARY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field CODE_TYPE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field COMMAND_PROPERTY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field CONDITIONAL Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field CONTRADICTORY_PROPERTY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field COUNT_FILTER Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field CREATE_COVERAGE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field DEPRECATION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field DISCRIMINATOR Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field DUPLICATE_NAME Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field ERROR_CODE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field ERROR_WIRE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field EVENT_SUBJECT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field EXPORT_CONFLICT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field FIELD_OPTIONS Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field FRAGMENT_ROOT_KEY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field IDEMPOTENCY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field IMMUTABLE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field INCLUDE_NO_MATCH Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LINK Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LIST_KIND Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LIST_OUTPUT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LIST_VIEW Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LIST_WIRE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field LOCK_UNUSABLE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field MAPPING_COVERAGE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field MISSING_IDENTITY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field NULL_MAPPING Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field OWNERSHIP Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field PARAMETER Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field PATH_LOCATION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field PRESENCE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field PROPERTY_RULE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field QUERY_FIELD Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field REFERENCE_OR_CREATE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field RELATION_TYPE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field REMOTE_CHANGED Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field REMOTE_SCHEME Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field REMOTE_UNAVAILABLE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SCHEMA Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SCHEMA_DIALECT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SCOPE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SECTION_TWICE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SHAPE_CONSTRAINT Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOFT_DELETE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOURCE_KIND Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOURCE_REFERENCE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOURCE_REF_FORM Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOURCE_UNREADABLE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field SOURCE_VERSION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field STORAGE_COLUMN Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field STORAGE_DERIVED Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field STORAGE_ORDER Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field TIEBREAKER Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field TRANSITION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field TRANSITION_FORM Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field TYPE_EXPRESSION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field TYPE_MAPPING Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNDECLARED_SCOPE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNION_VARIANTS Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNIQUE_KEY Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNKNOWN_CLASS Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNREADABLE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNREADABLE_SOURCE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNRESOLVED_REFERENCE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNSUPPORTED_TYPE Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field UNSUPPORTED_VERSION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field VALUE_MAPPING Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field VIEW_CONDITION Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static final field VIEW_LINK Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRequirement ()Ljava/lang/String;
+	public final fun getSummary ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public static fun values ()[Ldev/buijs/rialto/core/diagnostics/api/Code;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Diagnostic {
+	public fun <init> (Ldev/buijs/rialto/core/diagnostics/api/Severity;Ldev/buijs/rialto/core/diagnostics/api/Code;Ljava/lang/String;Ldev/buijs/rialto/core/diagnostics/api/Location;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/buijs/rialto/core/diagnostics/api/Severity;Ldev/buijs/rialto/core/diagnostics/api/Code;Ljava/lang/String;Ldev/buijs/rialto/core/diagnostics/api/Location;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/buijs/rialto/core/diagnostics/api/Severity;
+	public final fun component2 ()Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ldev/buijs/rialto/core/diagnostics/api/Location;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ldev/buijs/rialto/core/diagnostics/api/Severity;Ldev/buijs/rialto/core/diagnostics/api/Code;Ljava/lang/String;Ldev/buijs/rialto/core/diagnostics/api/Location;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/diagnostics/api/Diagnostic;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/diagnostics/api/Diagnostic;Ldev/buijs/rialto/core/diagnostics/api/Severity;Ldev/buijs/rialto/core/diagnostics/api/Code;Ljava/lang/String;Ldev/buijs/rialto/core/diagnostics/api/Location;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Diagnostic;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ldev/buijs/rialto/core/diagnostics/api/Code;
+	public final fun getHint ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLocation ()Ldev/buijs/rialto/core/diagnostics/api/Location;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRequirement ()Ljava/lang/String;
+	public final fun getRequirementOverride ()Ljava/lang/String;
+	public final fun getSeverity ()Ldev/buijs/rialto/core/diagnostics/api/Severity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun toString (Ljava/nio/file/Path;)Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/DiagnosticKt {
+	public static final fun hasErrors (Ljava/lang/Iterable;)Z
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Location {
+	public fun <init> (Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/nio/file/Path;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;)Ldev/buijs/rialto/core/diagnostics/api/Location;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/diagnostics/api/Location;Ljava/nio/file/Path;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Location;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun fileFrom (Ljava/nio/file/Path;)Ljava/lang/String;
+	public final fun getColumn ()Ljava/lang/Integer;
+	public final fun getFile ()Ljava/nio/file/Path;
+	public final fun getLine ()Ljava/lang/Integer;
+	public final fun getPointer ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/diagnostics/api/Outcome {
+	public static final field Companion Ldev/buijs/rialto/core/diagnostics/api/Outcome$Companion;
+	public abstract fun getDiagnostics ()Ljava/util/List;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Outcome$Companion {
+	public final fun of (Ljava/lang/Object;Ljava/util/List;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Outcome$Nok : dev/buijs/rialto/core/diagnostics/api/Outcome {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Ldev/buijs/rialto/core/diagnostics/api/Outcome$Nok;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/diagnostics/api/Outcome$Nok;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Outcome$Nok;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDiagnostics ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Outcome$Ok : dev/buijs/rialto/core/diagnostics/api/Outcome {
+	public fun <init> (Ljava/lang/Object;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/Object;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/Object;Ljava/util/List;)Ldev/buijs/rialto/core/diagnostics/api/Outcome$Ok;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/diagnostics/api/Outcome$Ok;Ljava/lang/Object;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Outcome$Ok;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDiagnostics ()Ljava/util/List;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/diagnostics/api/Severity : java/lang/Enum {
+	public static final field ERROR Ldev/buijs/rialto/core/diagnostics/api/Severity;
+	public static final field WARNING Ldev/buijs/rialto/core/diagnostics/api/Severity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/diagnostics/api/Severity;
+	public static fun values ()[Ldev/buijs/rialto/core/diagnostics/api/Severity;
+}
+
+public final class dev/buijs/rialto/core/document/api/LocatedDocument {
+	public static final field Companion Ldev/buijs/rialto/core/document/api/LocatedDocument$Companion;
+	public final fun at (Ljava/lang/String;)Ltools/jackson/databind/JsonNode;
+	public final fun getFile ()Ljava/nio/file/Path;
+	public final fun getRoot ()Ltools/jackson/databind/node/ObjectNode;
+	public final fun locate (Ljava/lang/String;)Ldev/buijs/rialto/core/diagnostics/api/Location;
+}
+
+public final class dev/buijs/rialto/core/document/api/LocatedDocument$Companion {
+	public final fun isJson (Ljava/nio/file/Path;)Z
+	public final fun parse (Ljava/nio/file/Path;Ljava/lang/String;)Ldev/buijs/rialto/core/document/api/LocatedDocument;
+	public final fun read (Ljava/nio/file/Path;)Ldev/buijs/rialto/core/document/api/LocatedDocument;
+}
+
+public final class dev/buijs/rialto/core/index/api/TypeIndex {
+	public static final field Companion Ldev/buijs/rialto/core/index/api/TypeIndex$Companion;
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;Ljava/util/Map;)Ldev/buijs/rialto/core/index/api/TypeIndex;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/index/api/TypeIndex;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/index/api/TypeIndex;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShapes ()Ljava/util/Map;
+	public final fun getTypes ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun write (Ljava/nio/file/Path;)V
+}
+
+public final class dev/buijs/rialto/core/index/api/TypeIndex$Companion {
+	public final fun of (Ljava/nio/file/Path;)Ljava/nio/file/Path;
+	public final fun read (Ljava/nio/file/Path;)Ldev/buijs/rialto/core/index/api/TypeIndex;
+}
+
+public final class dev/buijs/rialto/core/index/api/TypeIndex$EnumForm : java/lang/Enum {
+	public static final field CONSTANTS Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public static final field OBJECTS Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public static final field RECORDS Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getJson ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public static fun values ()[Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+}
+
+public final class dev/buijs/rialto/core/index/api/TypeIndex$IndexedClass {
+	public fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/index/api/TypeIndex$IndexedClass;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/index/api/TypeIndex$IndexedClass;Ljava/lang/String;Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/index/api/TypeIndex$IndexedClass;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClassName ()Ljava/lang/String;
+	public final fun getEnum ()Ldev/buijs/rialto/core/index/api/TypeIndex$EnumForm;
+	public final fun getMembers ()Ljava/util/Map;
+	public final fun getOther ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/lock/api/RialtoLock {
+	public static final field Companion Ldev/buijs/rialto/core/lock/api/RialtoLock$Companion;
+	public final fun getContract ()Ljava/lang/String;
+	public final fun getFile ()Ljava/nio/file/Path;
+	public final fun read ()Ldev/buijs/rialto/core/lock/api/RialtoLock$Content;
+}
+
+public final class dev/buijs/rialto/core/lock/api/RialtoLock$Companion {
+	public final fun copy (Ljava/nio/file/Path;Ljava/nio/file/Path;)Ljava/util/List;
+	public final fun of (Ljava/nio/file/Path;Ljava/time/Duration;)Ldev/buijs/rialto/core/lock/api/RialtoLock;
+	public static synthetic fun of$default (Ldev/buijs/rialto/core/lock/api/RialtoLock$Companion;Ljava/nio/file/Path;Ljava/time/Duration;ILjava/lang/Object;)Ldev/buijs/rialto/core/lock/api/RialtoLock;
+	public final fun targetOf (Ljava/nio/file/Path;Ljava/nio/file/Path;)Ljava/nio/file/Path;
+}
+
+public final class dev/buijs/rialto/core/lock/api/RialtoLock$Content {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Ldev/buijs/rialto/core/lock/api/RialtoLock$Content;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/lock/api/RialtoLock$Content;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/lock/api/RialtoLock$Content;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSources ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/lock/api/RialtoLock$Unreadable : java/io/IOException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Auth {
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/AuthClaims;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/AuthClaims;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/AuthClaims;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/AuthClaims;Ljava/util/Map;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/Auth;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Auth;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/AuthClaims;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Auth;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiKeys ()Ljava/util/Map;
+	public final fun getClaims ()Ldev/buijs/rialto/core/model/api/AuthClaims;
+	public final fun getClients ()Ljava/util/Map;
+	public final fun getProviders ()Ljava/util/Map;
+	public final fun getScopes ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthApiKey {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/AuthApiKey;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/AuthApiKey;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/AuthApiKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLookup ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthClaims {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/AuthClaims;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/AuthClaims;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/AuthClaims;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRoles ()Ljava/util/List;
+	public final fun getService ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthClient {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthFlow;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthFlow;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/AuthFlow;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthFlow;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/AuthClient;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/AuthClient;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthFlow;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/AuthClient;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClientId ()Ljava/lang/String;
+	public final fun getFlow ()Ldev/buijs/rialto/core/model/api/AuthFlow;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getScopes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthFlow : java/lang/Enum {
+	public static final field AUTHORIZATION_CODE Ldev/buijs/rialto/core/model/api/AuthFlow;
+	public static final field CLIENT_CREDENTIALS Ldev/buijs/rialto/core/model/api/AuthFlow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/AuthFlow;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/AuthFlow;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthProvider {
+	public fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthVerification;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthVerification;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/AuthVerification;
+	public final fun copy (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthVerification;)Ldev/buijs/rialto/core/model/api/AuthProvider;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/AuthProvider;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/AuthVerification;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/AuthProvider;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIssuer ()Ljava/lang/String;
+	public final fun getVerification ()Ldev/buijs/rialto/core/model/api/AuthVerification;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthScope {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/AuthScope;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/AuthScope;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/AuthScope;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/AuthVerification : java/lang/Enum {
+	public static final field INTROSPECTION Ldev/buijs/rialto/core/model/api/AuthVerification;
+	public static final field JWT Ldev/buijs/rialto/core/model/api/AuthVerification;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/AuthVerification;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/AuthVerification;
+}
+
+public abstract interface class dev/buijs/rialto/core/model/api/Bounded {
+	public abstract fun getExclusiveMaximum ()Ljava/math/BigDecimal;
+	public abstract fun getExclusiveMinimum ()Ljava/math/BigDecimal;
+	public abstract fun getMaxItems ()Ljava/lang/Integer;
+	public abstract fun getMaxLength ()Ljava/lang/Integer;
+	public abstract fun getMaximum ()Ljava/math/BigDecimal;
+	public abstract fun getMinItems ()Ljava/lang/Integer;
+	public abstract fun getMinLength ()Ljava/lang/Integer;
+	public abstract fun getMinimum ()Ljava/math/BigDecimal;
+}
+
+public final class dev/buijs/rialto/core/model/api/Contract {
+	public fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ContractInfo;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Auth;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Errors;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Navigation;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ContractInfo;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Auth;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Errors;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Navigation;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/Map;
+	public final fun component11 ()Ljava/util/Map;
+	public final fun component12 ()Ljava/util/List;
+	public final fun component13 ()Ljava/util/Map;
+	public final fun component14 ()Ljava/util/Map;
+	public final fun component15 ()Ldev/buijs/rialto/core/model/api/Navigation;
+	public final fun component16 ()Ljava/util/Map;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/ContractInfo;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/Auth;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ldev/buijs/rialto/core/model/api/Errors;
+	public final fun component8 ()Ljava/util/Map;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ContractInfo;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Auth;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Errors;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Navigation;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/Contract;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Contract;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ContractInfo;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Auth;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Errors;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/Navigation;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Contract;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuth ()Ldev/buijs/rialto/core/model/api/Auth;
+	public final fun getErrors ()Ldev/buijs/rialto/core/model/api/Errors;
+	public final fun getEvents ()Ljava/util/Map;
+	public final fun getExtensions ()Ljava/util/Map;
+	public final fun getInfo ()Ldev/buijs/rialto/core/model/api/ContractInfo;
+	public final fun getMappings ()Ljava/util/List;
+	public final fun getNavigation ()Ldev/buijs/rialto/core/model/api/Navigation;
+	public final fun getOperations ()Ljava/util/Map;
+	public final fun getRialto ()Ljava/lang/String;
+	public final fun getShapes ()Ljava/util/Map;
+	public final fun getSources ()Ljava/util/Map;
+	public final fun getStorage ()Ljava/util/Map;
+	public final fun getStreams ()Ljava/util/Map;
+	public final fun getSubscriptions ()Ljava/util/Map;
+	public final fun getTypes ()Ljava/util/Map;
+	public final fun getViews ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ContractInfo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ContractInfo;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ContractInfo;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ContractInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ContractPropertiesKt {
+	public static final fun propertiesOf (Ldev/buijs/rialto/core/model/api/Contract;Ljava/lang/String;)Ljava/util/Map;
+}
+
+public final class dev/buijs/rialto/core/model/api/ErrorCode {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ErrorCode;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ErrorCode;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ErrorCode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCategory ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ErrorFieldWire {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ErrorFieldWire;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ErrorFieldWire;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ErrorFieldWire;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getLocation ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ErrorStandardCodes {
+	public static final field INSTANCE Ldev/buijs/rialto/core/model/api/ErrorStandardCodes;
+	public final fun getCATEGORIES ()Ljava/util/Map;
+	public final fun getNAMES ()Ljava/util/Set;
+}
+
+public final class dev/buijs/rialto/core/model/api/ErrorWire {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorFieldWire;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorFieldWire;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/ErrorFieldWire;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorFieldWire;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ErrorWire;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ErrorWire;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorFieldWire;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ErrorWire;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getField ()Ldev/buijs/rialto/core/model/api/ErrorFieldWire;
+	public final fun getFieldErrors ()Ljava/lang/String;
+	public final fun getLocationFormat ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Errors {
+	public static final field CODE_PLACEHOLDER Ljava/lang/String;
+	public static final field Companion Ldev/buijs/rialto/core/model/api/Errors$Companion;
+	public fun <init> (Ljava/lang/String;ILjava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorWire;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorWire;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ldev/buijs/rialto/core/model/api/ErrorWire;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;ILjava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorWire;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/Errors;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Errors;Ljava/lang/String;ILjava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ErrorWire;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Errors;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodeTypes ()Ljava/lang/String;
+	public final fun getCodes ()Ljava/util/Map;
+	public final fun getFormat ()Ljava/lang/String;
+	public final fun getIdentify ()Ljava/lang/String;
+	public final fun getTypes ()Ljava/util/Map;
+	public final fun getValidationStatus ()I
+	public final fun getWire ()Ldev/buijs/rialto/core/model/api/ErrorWire;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Errors$Companion {
+}
+
+public final class dev/buijs/rialto/core/model/api/Event {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/Event;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Event;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Event;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getData ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMode ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/EventDelivery {
+	public fun <init> (ILjava/lang/String;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (ILjava/lang/String;)Ldev/buijs/rialto/core/model/api/EventDelivery;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/EventDelivery;ILjava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/EventDelivery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getDeadLetter ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/EventStream {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/EventStream;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/EventStream;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/EventStream;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getReplay ()Ljava/lang/String;
+	public final fun getResume ()Ljava/lang/String;
+	public final fun getTransport ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/EventSubscription {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZZLdev/buijs/rialto/core/model/api/EventDelivery;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZZLdev/buijs/rialto/core/model/api/EventDelivery;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ldev/buijs/rialto/core/model/api/EventDelivery;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZZLdev/buijs/rialto/core/model/api/EventDelivery;)Ldev/buijs/rialto/core/model/api/EventSubscription;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/EventSubscription;Ljava/lang/String;Ljava/lang/String;ZZLdev/buijs/rialto/core/model/api/EventDelivery;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/EventSubscription;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelivery ()Ldev/buijs/rialto/core/model/api/EventDelivery;
+	public final fun getEvent ()Ljava/lang/String;
+	public final fun getHandler ()Ljava/lang/String;
+	public final fun getIdempotent ()Z
+	public final fun getOrdered ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Mapping {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDirection;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDirection;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDirection;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/Mapping;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Mapping;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDirection;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Mapping;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirection ()Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public final fun getIgnore ()Ljava/util/List;
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getTarget ()Ljava/lang/String;
+	public final fun getVariants ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingConverter {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingConverterNulls;Ldev/buijs/rialto/core/model/api/MappingConverterScope;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingConverterNulls;Ldev/buijs/rialto/core/model/api/MappingConverterScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingConverterNulls;Ldev/buijs/rialto/core/model/api/MappingConverterScope;)Ldev/buijs/rialto/core/model/api/MappingConverter;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/MappingConverter;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingConverterNulls;Ldev/buijs/rialto/core/model/api/MappingConverterScope;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/MappingConverter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNulls ()Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+	public final fun getScope ()Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+	public final fun getToSource ()Ljava/lang/String;
+	public final fun getToTarget ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingConverterNulls : java/lang/Enum {
+	public static final field PASS Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+	public static final field SKIP Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/MappingConverterNulls;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingConverterScope : java/lang/Enum {
+	public static final field ELEMENT Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+	public static final field WHOLE Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/MappingConverterScope;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingDirection : java/lang/Enum {
+	public static final field BOTH Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public static final field TO_SOURCE Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public static final field TO_TARGET Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingDirection;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/MappingDirection;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingDuplicatePolicy : java/lang/Enum {
+	public static final field KEEP_FIRST Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+	public static final field REJECT Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingProperty {
+	public fun <init> ()V
+	public fun <init> (Ldev/buijs/rialto/core/model/api/MappingSourcePath;ZLdev/buijs/rialto/core/model/api/MappingConverter;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/buijs/rialto/core/model/api/MappingSourcePath;ZLdev/buijs/rialto/core/model/api/MappingConverter;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/MappingSourcePath;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/MappingConverter;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ldev/buijs/rialto/core/model/api/MappingSourcePath;ZLdev/buijs/rialto/core/model/api/MappingConverter;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingProperty;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/MappingProperty;Ldev/buijs/rialto/core/model/api/MappingSourcePath;ZLdev/buijs/rialto/core/model/api/MappingConverter;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/MappingProperty;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConverter ()Ldev/buijs/rialto/core/model/api/MappingConverter;
+	public final fun getCustom ()Z
+	public final fun getFallback ()Ljava/lang/String;
+	public final fun getKeepsUnknown ()Z
+	public final fun getMembers ()Ljava/util/Map;
+	public final fun getOnDuplicate ()Ldev/buijs/rialto/core/model/api/MappingDuplicatePolicy;
+	public final fun getPresence ()Ljava/lang/String;
+	public final fun getSource ()Ldev/buijs/rialto/core/model/api/MappingSourcePath;
+	public final fun getSourcePath ()Ljava/lang/String;
+	public final fun getStoredVersion ()Z
+	public final fun getUnknown ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/buijs/rialto/core/model/api/MappingSourcePath {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/MappingSourcePath$Companion;
+	public fun getPaths ()Ljava/util/List;
+	public static fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/MappingSourcePath;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingSourcePath$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/MappingSourcePath;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingSourcePath$DefaultImpls {
+	public static fun getPaths (Ldev/buijs/rialto/core/model/api/MappingSourcePath;)Ljava/util/List;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingSourcePath$Forms : dev/buijs/rialto/core/model/api/MappingSourcePath {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingSourcePath$Forms;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/MappingSourcePath$Forms;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/MappingSourcePath$Forms;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommand ()Ljava/lang/String;
+	public final fun getIdentity ()Ljava/lang/String;
+	public fun getPaths ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/MappingSourcePath$Path : dev/buijs/rialto/core/model/api/MappingSourcePath {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/MappingSourcePath$Path;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/MappingSourcePath$Path;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/MappingSourcePath$Path;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Ljava/lang/String;
+	public fun getPaths ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Navigation {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/Navigation;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Navigation;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Navigation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHome ()Ljava/lang/String;
+	public final fun getMenus ()Ljava/util/List;
+	public final fun getPrimary ()Ljava/util/List;
+	public final fun getSecondary ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/NavigationEntry {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/NavigationEntry;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/NavigationEntry;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/NavigationEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBadge ()Ljava/lang/String;
+	public final fun getIcon ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getView ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Operation {
+	public fun <init> ()V
+	public fun <init> (Ldev/buijs/rialto/core/model/api/OperationRest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ldev/buijs/rialto/core/model/api/OperationPrecondition;Ldev/buijs/rialto/core/model/api/OperationConditional;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationList;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationSubject;Ldev/buijs/rialto/core/model/api/OperationDeletedRows;Ldev/buijs/rialto/core/model/api/OperationIdempotency;Ldev/buijs/rialto/core/model/api/OperationBatch;Ldev/buijs/rialto/core/model/api/TransitionRef;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationLink;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationDeprecation;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/buijs/rialto/core/model/api/OperationRest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ldev/buijs/rialto/core/model/api/OperationPrecondition;Ldev/buijs/rialto/core/model/api/OperationConditional;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationList;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationSubject;Ldev/buijs/rialto/core/model/api/OperationDeletedRows;Ldev/buijs/rialto/core/model/api/OperationIdempotency;Ldev/buijs/rialto/core/model/api/OperationBatch;Ldev/buijs/rialto/core/model/api/TransitionRef;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationLink;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationDeprecation;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/OperationRest;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Ldev/buijs/rialto/core/model/api/OperationSubject;
+	public final fun component13 ()Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+	public final fun component14 ()Ldev/buijs/rialto/core/model/api/OperationIdempotency;
+	public final fun component15 ()Ldev/buijs/rialto/core/model/api/OperationBatch;
+	public final fun component16 ()Ldev/buijs/rialto/core/model/api/TransitionRef;
+	public final fun component17 ()Ljava/util/List;
+	public final fun component18 ()Ldev/buijs/rialto/core/model/api/OperationLink;
+	public final fun component19 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component20 ()Ldev/buijs/rialto/core/model/api/OperationDeprecation;
+	public final fun component21 ()Ljava/util/List;
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ldev/buijs/rialto/core/model/api/OperationPrecondition;
+	public final fun component6 ()Ldev/buijs/rialto/core/model/api/OperationConditional;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ldev/buijs/rialto/core/model/api/OperationList;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (Ldev/buijs/rialto/core/model/api/OperationRest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ldev/buijs/rialto/core/model/api/OperationPrecondition;Ldev/buijs/rialto/core/model/api/OperationConditional;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationList;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationSubject;Ldev/buijs/rialto/core/model/api/OperationDeletedRows;Ldev/buijs/rialto/core/model/api/OperationIdempotency;Ldev/buijs/rialto/core/model/api/OperationBatch;Ldev/buijs/rialto/core/model/api/TransitionRef;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationLink;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationDeprecation;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/Operation;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Operation;Ldev/buijs/rialto/core/model/api/OperationRest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ldev/buijs/rialto/core/model/api/OperationPrecondition;Ldev/buijs/rialto/core/model/api/OperationConditional;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationList;Ljava/util/Map;Ljava/util/List;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationSubject;Ldev/buijs/rialto/core/model/api/OperationDeletedRows;Ldev/buijs/rialto/core/model/api/OperationIdempotency;Ldev/buijs/rialto/core/model/api/OperationBatch;Ldev/buijs/rialto/core/model/api/TransitionRef;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationLink;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationDeprecation;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Operation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBatch ()Ldev/buijs/rialto/core/model/api/OperationBatch;
+	public final fun getConditional ()Ldev/buijs/rialto/core/model/api/OperationConditional;
+	public final fun getDeleted ()Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+	public final fun getDeprecated ()Ldev/buijs/rialto/core/model/api/OperationDeprecation;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getEmits ()Ljava/util/List;
+	public final fun getErrors ()Ljava/util/List;
+	public final fun getFrom ()Ljava/util/List;
+	public final fun getHandler ()Ljava/lang/String;
+	public final fun getIdempotency ()Ldev/buijs/rialto/core/model/api/OperationIdempotency;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getLifecycle ()Ljava/lang/String;
+	public final fun getLink ()Ldev/buijs/rialto/core/model/api/OperationLink;
+	public final fun getList ()Ldev/buijs/rialto/core/model/api/OperationList;
+	public final fun getMaxItems ()Ljava/lang/Integer;
+	public final fun getOutput ()Ljava/lang/String;
+	public final fun getOutputList ()Z
+	public final fun getOutputType ()Ljava/lang/String;
+	public final fun getParameters ()Ljava/util/Map;
+	public final fun getPolicy ()Ljava/lang/String;
+	public final fun getPrecondition ()Ldev/buijs/rialto/core/model/api/OperationPrecondition;
+	public final fun getPrincipals ()Ljava/util/List;
+	public final fun getRest ()Ldev/buijs/rialto/core/model/api/OperationRest;
+	public final fun getSingleOutput ()Ljava/lang/String;
+	public final fun getSubject ()Ldev/buijs/rialto/core/model/api/OperationSubject;
+	public final fun getTransition ()Ljava/lang/String;
+	public final fun getTransitionRef ()Ldev/buijs/rialto/core/model/api/TransitionRef;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationBatch {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/OperationBatch$Companion;
+	public fun <init> (ZLjava/lang/Integer;Ljava/util/Map;)V
+	public synthetic fun <init> (ZLjava/lang/Integer;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (ZLjava/lang/Integer;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/OperationBatch;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationBatch;ZLjava/lang/Integer;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationBatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAtomic ()Z
+	public final fun getMaxItems ()Ljava/lang/Integer;
+	public final fun getWire ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationBatch$Companion {
+	public final fun getRESULT_ROLES ()Ljava/util/List;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationConditional {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationConditional;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationConditional;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationConditional;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getToken ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationDeletedRows : java/lang/Enum {
+	public static final field INCLUDE Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+	public static final field ONLY Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/OperationDeletedRows;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationDeprecation {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationDeprecation;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationDeprecation;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationDeprecation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSince ()Ljava/lang/String;
+	public final fun getSuccessor ()Ljava/lang/String;
+	public final fun getSunset ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationIdempotency {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationIdempotency;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationIdempotency;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationIdempotency;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeader ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationLink {
+	public fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationLinkAction;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+	public final fun copy (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationLinkAction;)Ldev/buijs/rialto/core/model/api/OperationLink;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationLink;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationLinkAction;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+	public final fun getOwner ()Ljava/lang/String;
+	public final fun getProperty ()Ljava/lang/String;
+	public final fun getTo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationLinkAction : java/lang/Enum {
+	public static final field ADD Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+	public static final field REMOVE Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/OperationLinkAction;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationList {
+	public fun <init> (Ljava/util/Map;Ldev/buijs/rialto/core/model/api/OperationListFilter;Ldev/buijs/rialto/core/model/api/OperationListSort;Ldev/buijs/rialto/core/model/api/OperationListPagination;Ldev/buijs/rialto/core/model/api/OperationListCount;Ldev/buijs/rialto/core/model/api/OperationListWire;)V
+	public synthetic fun <init> (Ljava/util/Map;Ldev/buijs/rialto/core/model/api/OperationListFilter;Ldev/buijs/rialto/core/model/api/OperationListSort;Ldev/buijs/rialto/core/model/api/OperationListPagination;Ldev/buijs/rialto/core/model/api/OperationListCount;Ldev/buijs/rialto/core/model/api/OperationListWire;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/OperationListFilter;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/OperationListSort;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/OperationListPagination;
+	public final fun component5 ()Ldev/buijs/rialto/core/model/api/OperationListCount;
+	public final fun component6 ()Ldev/buijs/rialto/core/model/api/OperationListWire;
+	public final fun copy (Ljava/util/Map;Ldev/buijs/rialto/core/model/api/OperationListFilter;Ldev/buijs/rialto/core/model/api/OperationListSort;Ldev/buijs/rialto/core/model/api/OperationListPagination;Ldev/buijs/rialto/core/model/api/OperationListCount;Ldev/buijs/rialto/core/model/api/OperationListWire;)Ldev/buijs/rialto/core/model/api/OperationList;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationList;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/OperationListFilter;Ldev/buijs/rialto/core/model/api/OperationListSort;Ldev/buijs/rialto/core/model/api/OperationListPagination;Ldev/buijs/rialto/core/model/api/OperationListCount;Ldev/buijs/rialto/core/model/api/OperationListWire;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()Ldev/buijs/rialto/core/model/api/OperationListCount;
+	public final fun getFields ()Ljava/util/Map;
+	public final fun getFilter ()Ldev/buijs/rialto/core/model/api/OperationListFilter;
+	public final fun getPagination ()Ldev/buijs/rialto/core/model/api/OperationListPagination;
+	public final fun getSort ()Ldev/buijs/rialto/core/model/api/OperationListSort;
+	public final fun getWire ()Ldev/buijs/rialto/core/model/api/OperationListWire;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListCount {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationListCount;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListCount;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListCount;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getResponse ()Ljava/lang/String;
+	public final fun getStrategy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListField {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Z)Ldev/buijs/rialto/core/model/api/OperationListField;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListField;Ljava/lang/String;Ljava/util/List;ZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListField;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFilter ()Ljava/util/List;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSort ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListFilter {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;)Ldev/buijs/rialto/core/model/api/OperationListFilter;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListFilter;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListFilter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncoding ()Ljava/lang/String;
+	public final fun getMaxDepth ()Ljava/lang/Integer;
+	public final fun getMaxLength ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListLimit {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Ldev/buijs/rialto/core/model/api/OperationListLimit;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListLimit;IIILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListLimit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefault ()I
+	public final fun getMax ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListPagination {
+	public fun <init> (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationListLimit;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/OperationListLimit;
+	public final fun copy (Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationListLimit;)Ldev/buijs/rialto/core/model/api/OperationListPagination;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListPagination;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/OperationListLimit;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListPagination;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit ()Ldev/buijs/rialto/core/model/api/OperationListLimit;
+	public final fun getStrategy ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListSort {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/OperationListSort;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListSort;Ljava/lang/String;Ljava/util/List;Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListSort;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefault ()Ljava/util/List;
+	public final fun getEncoding ()Ljava/lang/String;
+	public final fun getFixed ()Ljava/util/List;
+	public final fun getTiebreaker ()Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListSortKey {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationListSortKey;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListSortKey;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListSortKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirection ()Ljava/lang/String;
+	public final fun getField ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListTiebreaker {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/OperationListTiebreaker$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirection ()Ljava/lang/String;
+	public final fun getEffectiveDirection ()Ljava/lang/String;
+	public final fun getField ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun json ()Ljava/lang/Object;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListTiebreaker$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationListTiebreaker;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationListWire {
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/OperationListWire;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationListWire;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationListWire;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParameters ()Ljava/util/Map;
+	public final fun getResponse ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationPrecondition {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationPrecondition;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationPrecondition;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationPrecondition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getToken ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/OperationRest {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/OperationRest$Companion;
+	public final fun getAll ()Ljava/util/List;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationRest;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationRest$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationRest;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationRest$PerSource : dev/buijs/rialto/core/model/api/OperationRest {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/OperationRest$PerSource;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationRest$PerSource;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationRest$PerSource;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRefs ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationRest$Single : dev/buijs/rialto/core/model/api/OperationRest {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationRest$Single;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationRest$Single;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationRest$Single;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRef ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationSubject {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/OperationSubject$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/OperationSubject;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/OperationSubject;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/OperationSubject;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActor ()Z
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun json ()Ljava/lang/Object;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationSubject;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/OperationSubject$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/OperationSubject;
+}
+
+public final class dev/buijs/rialto/core/model/api/Property : dev/buijs/rialto/core/model/api/Bounded {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/util/List;Ldev/buijs/rialto/core/model/api/PropertyRelation;Ldev/buijs/rialto/core/model/api/PropertyDefault;ZLjava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/util/List;Ldev/buijs/rialto/core/model/api/PropertyRelation;Ldev/buijs/rialto/core/model/api/PropertyDefault;ZLjava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Integer;
+	public final fun component11 ()Ljava/lang/Integer;
+	public final fun component12 ()Z
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Ljava/lang/Long;
+	public final fun component16 ()Ljava/util/List;
+	public final fun component17 ()Ldev/buijs/rialto/core/model/api/PropertyRelation;
+	public final fun component18 ()Ldev/buijs/rialto/core/model/api/PropertyDefault;
+	public final fun component19 ()Z
+	public final fun component2 ()Z
+	public final fun component20 ()Ljava/util/Map;
+	public final fun component21 ()Ljava/util/Map;
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Ljava/lang/String;
+	public final fun component24 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/math/BigDecimal;
+	public final fun component6 ()Ljava/math/BigDecimal;
+	public final fun component7 ()Ljava/math/BigDecimal;
+	public final fun component8 ()Ljava/math/BigDecimal;
+	public final fun component9 ()Ljava/math/BigDecimal;
+	public final fun copy (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/util/List;Ldev/buijs/rialto/core/model/api/PropertyRelation;Ldev/buijs/rialto/core/model/api/PropertyDefault;ZLjava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/Property;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Property;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/util/List;Ldev/buijs/rialto/core/model/api/PropertyRelation;Ldev/buijs/rialto/core/model/api/PropertyDefault;ZLjava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Property;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbsentWhen ()Ljava/util/Map;
+	public final fun getDefault ()Ldev/buijs/rialto/core/model/api/PropertyDefault;
+	public final fun getDescription ()Ljava/lang/String;
+	public fun getExclusiveMaximum ()Ljava/math/BigDecimal;
+	public fun getExclusiveMinimum ()Ljava/math/BigDecimal;
+	public final fun getFormat ()Ljava/lang/String;
+	public final fun getImmutable ()Z
+	public fun getMaxItems ()Ljava/lang/Integer;
+	public fun getMaxLength ()Ljava/lang/Integer;
+	public final fun getMaxSize ()Ljava/lang/Long;
+	public fun getMaximum ()Ljava/math/BigDecimal;
+	public final fun getMaximumOf ()Ljava/lang/String;
+	public final fun getMediaTypes ()Ljava/util/List;
+	public fun getMinItems ()Ljava/lang/Integer;
+	public fun getMinLength ()Ljava/lang/Integer;
+	public fun getMinimum ()Ljava/math/BigDecimal;
+	public final fun getMinimumOf ()Ljava/lang/String;
+	public final fun getMultipleOf ()Ljava/math/BigDecimal;
+	public final fun getNullable ()Z
+	public final fun getPattern ()Ljava/lang/String;
+	public final fun getRelation ()Ldev/buijs/rialto/core/model/api/PropertyRelation;
+	public final fun getRequiredWhen ()Ljava/util/Map;
+	public final fun getType ()Ljava/lang/String;
+	public final fun getTypeExpression ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun getUniqueItems ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/PropertyDefault {
+	public fun <init> (Ltools/jackson/databind/JsonNode;Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;)V
+	public final fun component1 ()Ltools/jackson/databind/JsonNode;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public final fun copy (Ltools/jackson/databind/JsonNode;Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;)Ldev/buijs/rialto/core/model/api/PropertyDefault;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/PropertyDefault;Ltools/jackson/databind/JsonNode;Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/PropertyDefault;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPhase ()Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public final fun getValue ()Ltools/jackson/databind/JsonNode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/PropertyDefaultPhase : java/lang/Enum {
+	public static final field BUSINESS Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public static final field DECODE Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public static final field STORAGE Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/PropertyDefaultPhase;
+}
+
+public final class dev/buijs/rialto/core/model/api/PropertyRelation : java/lang/Enum {
+	public static final field OWNED Ldev/buijs/rialto/core/model/api/PropertyRelation;
+	public static final field REFERENCE Ldev/buijs/rialto/core/model/api/PropertyRelation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/PropertyRelation;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/PropertyRelation;
+}
+
+public final class dev/buijs/rialto/core/model/api/Shape {
+	public fun <init> (Ljava/lang/String;ZLdev/buijs/rialto/core/model/api/ShapeCommand;Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLdev/buijs/rialto/core/model/api/ShapeCommand;Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/ShapeCommand;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZLdev/buijs/rialto/core/model/api/ShapeCommand;Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/Shape;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Shape;Ljava/lang/String;ZLdev/buijs/rialto/core/model/api/ShapeCommand;Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Shape;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommand ()Ldev/buijs/rialto/core/model/api/ShapeCommand;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getPartial ()Z
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getStrategy ()Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeAs : java/lang/Enum {
+	public static final field COMMAND Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static final field Companion Ldev/buijs/rialto/core/model/api/ShapeAs$Companion;
+	public static final field IDENTITY Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static final field IDENTITY_OR_COMMAND Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static final field VALUE Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun json ()Ljava/lang/Object;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/ShapeAs;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeAs$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/ShapeAs;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeCommand : java/lang/Enum {
+	public static final field CREATE Ldev/buijs/rialto/core/model/api/ShapeCommand;
+	public static final field UPDATE Ldev/buijs/rialto/core/model/api/ShapeCommand;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ShapeCommand;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/ShapeCommand;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeProperty : dev/buijs/rialto/core/model/api/Bounded {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/ShapeRole;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ShapeAs;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/buijs/rialto/core/model/api/ShapeRole;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ShapeAs;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public final fun component10 ()Ljava/math/BigDecimal;
+	public final fun component11 ()Ljava/math/BigDecimal;
+	public final fun component12 ()Ljava/math/BigDecimal;
+	public final fun component13 ()Ljava/lang/Integer;
+	public final fun component14 ()Ljava/lang/Integer;
+	public final fun component15 ()Ljava/lang/Boolean;
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component17 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun component7 ()Ljava/lang/Integer;
+	public final fun component8 ()Ljava/math/BigDecimal;
+	public final fun component9 ()Ljava/math/BigDecimal;
+	public final fun copy (Ldev/buijs/rialto/core/model/api/ShapeRole;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ShapeAs;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ShapeProperty;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ShapeProperty;Ldev/buijs/rialto/core/model/api/ShapeRole;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ShapeAs;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ShapeProperty;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsForm ()Ldev/buijs/rialto/core/model/api/ShapeAs;
+	public fun getExclusiveMaximum ()Ljava/math/BigDecimal;
+	public fun getExclusiveMinimum ()Ljava/math/BigDecimal;
+	public final fun getFormat ()Ljava/lang/String;
+	public fun getMaxItems ()Ljava/lang/Integer;
+	public fun getMaxLength ()Ljava/lang/Integer;
+	public fun getMaximum ()Ljava/math/BigDecimal;
+	public fun getMinItems ()Ljava/lang/Integer;
+	public fun getMinLength ()Ljava/lang/Integer;
+	public fun getMinimum ()Ljava/math/BigDecimal;
+	public final fun getMultipleOf ()Ljava/math/BigDecimal;
+	public final fun getPattern ()Ljava/lang/String;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getRole ()Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public final fun getShape ()Ljava/lang/String;
+	public final fun getUniqueItems ()Ljava/lang/Boolean;
+	public final fun getVia ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeRole : java/lang/Enum {
+	public static final field ACTOR Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static final field APPLICATION Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static final field CALLER Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static final field DERIVED Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static final field STORAGE Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ShapeRole;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/ShapeRole;
+}
+
+public final class dev/buijs/rialto/core/model/api/ShapeUpdateStrategy : java/lang/Enum {
+	public static final field MERGE_PATCH Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+	public static final field REPLACE Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/ShapeUpdateStrategy;
+}
+
+public final class dev/buijs/rialto/core/model/api/Source {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/SourceKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/SourceStatus;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/buijs/rialto/core/model/api/SourceKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/SourceStatus;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/SourceKind;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/buijs/rialto/core/model/api/SourceStatus;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ldev/buijs/rialto/core/model/api/SourceKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/SourceStatus;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/Source;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Source;Ldev/buijs/rialto/core/model/api/SourceKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/SourceStatus;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Source;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeprecated ()Ljava/lang/String;
+	public final fun getDialect ()Ljava/lang/String;
+	public final fun getKind ()Ldev/buijs/rialto/core/model/api/SourceKind;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getStatus ()Ldev/buijs/rialto/core/model/api/SourceStatus;
+	public final fun getSuccessor ()Ljava/lang/String;
+	public final fun getSunset ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/SourceKind : java/lang/Enum {
+	public static final field ASYNCAPI Ldev/buijs/rialto/core/model/api/SourceKind;
+	public static final field JSONSCHEMA Ldev/buijs/rialto/core/model/api/SourceKind;
+	public static final field OPENAPI Ldev/buijs/rialto/core/model/api/SourceKind;
+	public static final field SQL Ldev/buijs/rialto/core/model/api/SourceKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/SourceKind;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/SourceKind;
+}
+
+public final class dev/buijs/rialto/core/model/api/SourceStatus : java/lang/Enum {
+	public static final field CURRENT Ldev/buijs/rialto/core/model/api/SourceStatus;
+	public static final field DEPRECATED Ldev/buijs/rialto/core/model/api/SourceStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/SourceStatus;
+	public static fun values ()[Ldev/buijs/rialto/core/model/api/SourceStatus;
+}
+
+public final class dev/buijs/rialto/core/model/api/Storage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/StorageDelete;Ljava/util/List;Ldev/buijs/rialto/core/model/api/StorageRetry;Ldev/buijs/rialto/core/model/api/StorageUnion;Ljava/util/Map;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/StorageDelete;Ljava/util/List;Ldev/buijs/rialto/core/model/api/StorageRetry;Ldev/buijs/rialto/core/model/api/StorageUnion;Ljava/util/Map;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ldev/buijs/rialto/core/model/api/StorageRetry;
+	public final fun component12 ()Ldev/buijs/rialto/core/model/api/StorageUnion;
+	public final fun component13 ()Ljava/util/Map;
+	public final fun component14 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ljava/util/Map;
+	public final fun component9 ()Ldev/buijs/rialto/core/model/api/StorageDelete;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/StorageDelete;Ljava/util/List;Ldev/buijs/rialto/core/model/api/StorageRetry;Ldev/buijs/rialto/core/model/api/StorageUnion;Ljava/util/Map;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/Storage;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Storage;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ldev/buijs/rialto/core/model/api/StorageDelete;Ljava/util/List;Ldev/buijs/rialto/core/model/api/StorageRetry;Ldev/buijs/rialto/core/model/api/StorageUnion;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Storage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlobs ()Ljava/util/Map;
+	public final fun getChildren ()Ljava/util/Map;
+	public final fun getColumns ()Ljava/util/Map;
+	public final fun getComputed ()Ljava/util/Map;
+	public final fun getDelete ()Ldev/buijs/rialto/core/model/api/StorageDelete;
+	public final fun getGenerated ()Ljava/util/Map;
+	public final fun getLinks ()Ljava/util/Map;
+	public final fun getRetry ()Ldev/buijs/rialto/core/model/api/StorageRetry;
+	public final fun getScope ()Ljava/util/List;
+	public final fun getStorageKey ()Ljava/lang/String;
+	public final fun getTable ()Ljava/lang/String;
+	public final fun getUnion ()Ldev/buijs/rialto/core/model/api/StorageUnion;
+	public final fun getUnique ()Ljava/util/List;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageBlob {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageBlob;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageBlob;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageBlob;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheck ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getSize ()Ljava/lang/String;
+	public final fun getStore ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageChild {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/StorageChild;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageChild;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageChild;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNullAs ()Ljava/lang/String;
+	public final fun getOnDelete ()Ljava/lang/String;
+	public final fun getOrder ()Ljava/lang/String;
+	public final fun getOrderBy ()Ljava/util/List;
+	public final fun getOwnerKey ()Ljava/lang/String;
+	public final fun getParentKey ()Ljava/lang/String;
+	public final fun getReconcile ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/StorageColumn {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/StorageColumn$Companion;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/StorageColumn;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageColumn$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/StorageColumn;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageColumn$Join : dev/buijs/rialto/core/model/api/StorageColumn {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageColumn$Join;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageColumn$Join;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageColumn$Join;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getJoin ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTable ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageColumn$JoinPath : dev/buijs/rialto/core/model/api/StorageColumn {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageColumn$JoinPath;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageColumn$JoinPath;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageColumn$JoinPath;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageColumn$Plain : dev/buijs/rialto/core/model/api/StorageColumn {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageColumn$Plain;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageColumn$Plain;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageColumn$Plain;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageComputed {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageComputed;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageComputed;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageComputed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/StorageDelete {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/StorageDelete$Companion;
+	public final fun json ()Ljava/lang/Object;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/StorageDelete;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageDelete$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/StorageDelete;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageDelete$None : dev/buijs/rialto/core/model/api/StorageDelete {
+	public static final field INSTANCE Ldev/buijs/rialto/core/model/api/StorageDelete$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageDelete$Physical : dev/buijs/rialto/core/model/api/StorageDelete {
+	public static final field INSTANCE Ldev/buijs/rialto/core/model/api/StorageDelete$Physical;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageDelete$Soft : dev/buijs/rialto/core/model/api/StorageDelete {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZLjava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageDelete$Soft;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageDelete$Soft;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageDelete$Soft;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getRestore ()Z
+	public final fun getSoft ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageJoinStep {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageJoinStep;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageJoinStep;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageJoinStep;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getTable ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageLink {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/StorageLink;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageLink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOnDelete ()Ljava/lang/String;
+	public final fun getOrder ()Ljava/lang/String;
+	public final fun getOrderBy ()Ljava/util/List;
+	public final fun getOwnerKey ()Ljava/lang/String;
+	public final fun getReadOnly ()Z
+	public final fun getTable ()Ljava/lang/String;
+	public final fun getTargetKey ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageRetry {
+	public fun <init> (IZ)V
+	public final fun component1 ()I
+	public final fun component2 ()Z
+	public final fun copy (IZ)Ldev/buijs/rialto/core/model/api/StorageRetry;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageRetry;IZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageRetry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getIdempotent ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageScope {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/StorageScope;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageScope;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageScope;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/StorageUnion {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/StorageUnion;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/StorageUnion;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/StorageUnion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDiscriminator ()Ljava/lang/String;
+	public final fun getStrategy ()Ljava/lang/String;
+	public final fun getVariants ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TransitionRef {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/TransitionRef$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/TransitionRef;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TransitionRef;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TransitionRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntity ()Ljava/lang/String;
+	public final fun getPerformed ()Ljava/util/List;
+	public final fun getRule ()Ljava/lang/String;
+	public final fun getRules ()Ljava/util/Map;
+	public final fun getSelect ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun json ()Ljava/lang/Object;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/TransitionRef;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TransitionRef$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/TransitionRef;
+}
+
+public final class dev/buijs/rialto/core/model/api/TransitionRule {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/TransitionRule;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TransitionRule;Ljava/util/List;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TransitionRule;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEmits ()Ljava/util/List;
+	public final fun getFrom ()Ljava/util/List;
+	public final fun getSets ()Ljava/util/Map;
+	public final fun getTo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/Transitions {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/Transitions;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/Transitions;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/Transitions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProperty ()Ljava/lang/String;
+	public final fun getRules ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/TypeDecl {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/TypeDecl$Companion;
+	public final fun getDeclared ()Ljava/util/Map;
+	public final fun getKind ()Ljava/lang/String;
+	public static final fun of (Ltools/jackson/databind/node/ObjectNode;)Ldev/buijs/rialto/core/model/api/TypeDecl;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Companion {
+	public final fun of (Ltools/jackson/databind/node/ObjectNode;)Ldev/buijs/rialto/core/model/api/TypeDecl;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Entity : dev/buijs/rialto/core/model/api/TypeDecl {
+	public fun <init> (Ljava/util/List;ZLdev/buijs/rialto/core/model/api/Transitions;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;ZLdev/buijs/rialto/core/model/api/Transitions;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/buijs/rialto/core/model/api/Transitions;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;ZLdev/buijs/rialto/core/model/api/Transitions;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeDecl$Entity;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeDecl$Entity;Ljava/util/List;ZLdev/buijs/rialto/core/model/api/Transitions;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeDecl$Entity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAggregateRoot ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getIdentity ()Ljava/util/List;
+	public final fun getInvariant ()Ljava/lang/String;
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getTransitions ()Ldev/buijs/rialto/core/model/api/Transitions;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Enum : dev/buijs/rialto/core/model/api/TypeDecl {
+	public fun <init> (Ljava/util/List;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;ZLjava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeDecl$Enum;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeDecl$Enum;Ljava/util/List;ZLjava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeDecl$Enum;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExtensible ()Z
+	public final fun getMembers ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Projection : dev/buijs/rialto/core/model/api/TypeDecl {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/TypeDecl$Projection$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Z)Ldev/buijs/rialto/core/model/api/TypeDecl$Projection;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeDecl$Projection;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeDecl$Projection;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getListed ()Z
+	public final fun getPaths ()Ljava/util/Map;
+	public final fun getProperties ()Ljava/lang/Object;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Projection$Companion {
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Union : dev/buijs/rialto/core/model/api/TypeDecl {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeDecl$Union;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeDecl$Union;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeDecl$Union;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDiscriminator ()Ljava/lang/String;
+	public final fun getVariants ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeDecl$Value : dev/buijs/rialto/core/model/api/TypeDecl {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeDecl$Value;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeDecl$Value;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeDecl$Value;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getInvariant ()Ljava/lang/String;
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getWraps ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/TypeExpression {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/TypeExpression$Companion;
+	public static final field MAX_PRECISION I
+	public final fun getSingle ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$Companion {
+	public final fun getMAP_KEYS ()Ljava/util/Set;
+	public final fun getSCALARS ()Ljava/util/Set;
+	public final fun parse (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeExpression;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$ListOf : dev/buijs/rialto/core/model/api/TypeExpression {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/TypeExpression;Z)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun component2 ()Z
+	public final fun copy (Ldev/buijs/rialto/core/model/api/TypeExpression;Z)Ldev/buijs/rialto/core/model/api/TypeExpression$ListOf;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeExpression$ListOf;Ldev/buijs/rialto/core/model/api/TypeExpression;ZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeExpression$ListOf;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElement ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun getNullableElements ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$MapOf : dev/buijs/rialto/core/model/api/TypeExpression {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/TypeExpression;Ldev/buijs/rialto/core/model/api/TypeExpression;Z)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun component2 ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun component3 ()Z
+	public final fun copy (Ldev/buijs/rialto/core/model/api/TypeExpression;Ldev/buijs/rialto/core/model/api/TypeExpression;Z)Ldev/buijs/rialto/core/model/api/TypeExpression$MapOf;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeExpression$MapOf;Ldev/buijs/rialto/core/model/api/TypeExpression;Ldev/buijs/rialto/core/model/api/TypeExpression;ZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeExpression$MapOf;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun getNullableValues ()Z
+	public final fun getValue ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$Named : dev/buijs/rialto/core/model/api/TypeExpression {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/TypeExpression$Named;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeExpression$Named;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeExpression$Named;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$Scalar : dev/buijs/rialto/core/model/api/TypeExpression {
+	public static final field BINARY Ljava/lang/String;
+	public static final field BOOLEAN Ljava/lang/String;
+	public static final field BYTES Ljava/lang/String;
+	public static final field Companion Ldev/buijs/rialto/core/model/api/TypeExpression$Scalar$Companion;
+	public static final field DATE Ljava/lang/String;
+	public static final field DECIMAL Ljava/lang/String;
+	public static final field DURATION Ljava/lang/String;
+	public static final field FLOAT64 Ljava/lang/String;
+	public static final field INSTANT Ljava/lang/String;
+	public static final field INT32 Ljava/lang/String;
+	public static final field INT64 Ljava/lang/String;
+	public static final field JSON Ljava/lang/String;
+	public static final field LOCAL_DATE_TIME Ljava/lang/String;
+	public static final field LOCAL_TIME Ljava/lang/String;
+	public static final field OFFSET_DATE_TIME Ljava/lang/String;
+	public static final field PERIOD Ljava/lang/String;
+	public static final field STRING Ljava/lang/String;
+	public static final field UUID Ljava/lang/String;
+	public static final field ZONED_DATE_TIME Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;)Ldev/buijs/rialto/core/model/api/TypeExpression$Scalar;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeExpression$Scalar;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeExpression$Scalar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPrecision ()Ljava/lang/Integer;
+	public final fun getScale ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$Scalar$Companion {
+	public final fun getNUMERIC ()Ljava/util/Set;
+	public final fun getORDERED ()Ljava/util/Set;
+}
+
+public final class dev/buijs/rialto/core/model/api/TypeExpression$SetOf : dev/buijs/rialto/core/model/api/TypeExpression {
+	public fun <init> (Ldev/buijs/rialto/core/model/api/TypeExpression;Z)V
+	public final fun component1 ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun component2 ()Z
+	public final fun copy (Ldev/buijs/rialto/core/model/api/TypeExpression;Z)Ldev/buijs/rialto/core/model/api/TypeExpression$SetOf;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/TypeExpression$SetOf;Ldev/buijs/rialto/core/model/api/TypeExpression;ZILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/TypeExpression$SetOf;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElement ()Ldev/buijs/rialto/core/model/api/TypeExpression;
+	public final fun getNullableElements ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/View {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;ZLjava/util/List;Ldev/buijs/rialto/core/model/api/ViewList;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;ZLjava/util/List;Ldev/buijs/rialto/core/model/api/ViewList;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ldev/buijs/rialto/core/model/api/ViewList;
+	public final fun component12 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ljava/util/Map;
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;ZLjava/util/List;Ldev/buijs/rialto/core/model/api/ViewList;Ljava/util/List;)Ldev/buijs/rialto/core/model/api/View;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/View;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;ZLjava/util/List;Ldev/buijs/rialto/core/model/api/ViewList;Ljava/util/List;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/View;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActions ()Ljava/util/Map;
+	public final fun getDirty ()Ljava/util/Map;
+	public final fun getFields ()Ljava/util/Map;
+	public final fun getList ()Ldev/buijs/rialto/core/model/api/ViewList;
+	public final fun getLoad ()Ljava/lang/String;
+	public final fun getRefreshOn ()Ljava/util/List;
+	public final fun getReplaceable ()Z
+	public final fun getRequires ()Ljava/util/List;
+	public final fun getRoute ()Ljava/lang/String;
+	public final fun getSlots ()Ljava/util/Map;
+	public final fun getSubmit ()Ljava/lang/String;
+	public final fun getTabs ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewAction {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/String;Ldev/buijs/rialto/core/model/api/ViewAfter;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/String;Ldev/buijs/rialto/core/model/api/ViewAfter;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ldev/buijs/rialto/core/model/api/ViewAfter;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;ZLjava/lang/String;Ldev/buijs/rialto/core/model/api/ViewAfter;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Ldev/buijs/rialto/core/model/api/ViewAction;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewAction;Ljava/lang/String;ZLjava/lang/String;Ldev/buijs/rialto/core/model/api/ViewAfter;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewAction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfter ()Ldev/buijs/rialto/core/model/api/ViewAfter;
+	public final fun getConfirm ()Z
+	public final fun getEnabledWhen ()Ljava/util/Map;
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getParameters ()Ljava/util/Map;
+	public final fun getPending ()Ljava/lang/String;
+	public final fun getValues ()Ljava/util/Map;
+	public final fun getVisibleWhen ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/buijs/rialto/core/model/api/ViewAfter {
+	public static final field Companion Ldev/buijs/rialto/core/model/api/ViewAfter$Companion;
+	public static final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/ViewAfter;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewAfter$Companion {
+	public final fun of (Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/model/api/ViewAfter;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewAfter$Navigate : dev/buijs/rialto/core/model/api/ViewAfter {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewAfter$Navigate;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewAfter$Navigate;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewAfter$Navigate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNavigate ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewAfter$Reload : dev/buijs/rialto/core/model/api/ViewAfter {
+	public static final field INSTANCE Ldev/buijs/rialto/core/model/api/ViewAfter$Reload;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewAfter$Reset : dev/buijs/rialto/core/model/api/ViewAfter {
+	public static final field INSTANCE Ldev/buijs/rialto/core/model/api/ViewAfter$Reset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewField {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ViewFieldOptions;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ViewFieldOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ldev/buijs/rialto/core/model/api/ViewFieldOptions;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ljava/util/Map;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ViewFieldOptions;)Ldev/buijs/rialto/core/model/api/ViewField;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewField;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ldev/buijs/rialto/core/model/api/ViewFieldOptions;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewField;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComponent ()Ljava/lang/String;
+	public final fun getDisabled ()Ljava/lang/String;
+	public final fun getEdit ()Ljava/lang/String;
+	public final fun getEnabledWhen ()Ljava/util/Map;
+	public final fun getHidden ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getLink ()Ljava/lang/String;
+	public final fun getOptions ()Ldev/buijs/rialto/core/model/api/ViewFieldOptions;
+	public final fun getPartial ()Z
+	public final fun getVisibleWhen ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewFieldOptions {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewFieldOptions;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewFieldOptions;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewFieldOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getOperation ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewList {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/Integer;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/Integer;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/Integer;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewList;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewList;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Ljava/lang/Integer;Ljava/util/List;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActions ()Ljava/util/Map;
+	public final fun getColumns ()Ljava/util/List;
+	public final fun getFilters ()Ljava/util/Map;
+	public final fun getOpen ()Ljava/lang/String;
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getPageSize ()Ljava/lang/Integer;
+	public final fun getWhere ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewListFilter {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewListFilter;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewListFilter;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewListFilter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getField ()Ljava/lang/String;
+	public final fun getOperator ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewListWhere {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewListWhere;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewListWhere;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewListWhere;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getField ()Ljava/lang/String;
+	public final fun getOperator ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/model/api/ViewSlot {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/model/api/ViewSlot;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/model/api/ViewSlot;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/model/api/ViewSlot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContext ()Ljava/lang/String;
+	public final fun getMode ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/OpenApiOperation {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/OpenApiOperation$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/OpenApiOperation;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/OpenApiOperation;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/OpenApiOperation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/OpenApiOperation$Companion {
+	public final fun of (Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/OpenApiOperation;
+}
+
+public final class dev/buijs/rialto/core/sources/api/RemoteAccess {
+	public fun <init> ()V
+	public fun <init> (Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun component2 ()Ljava/time/Duration;
+	public final fun copy (Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)Ldev/buijs/rialto/core/sources/api/RemoteAccess;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/RemoteAccess;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/RemoteAccess;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFetch ()Lkotlin/jvm/functions/Function1;
+	public final fun getLockTimeout ()Ljava/time/Duration;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/RemoteChange {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/RemoteChange$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/RemoteChange;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/RemoteChange;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/RemoteChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfter ()Ljava/lang/String;
+	public final fun getBefore ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/RemoteChange$Companion {
+	public final fun summary (Ljava/util/List;Ljava/nio/file/Path;)Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/RemoteMode : java/lang/Enum {
+	public static final field LOCKED Ldev/buijs/rialto/core/sources/api/RemoteMode;
+	public static final field OFFLINE Ldev/buijs/rialto/core/sources/api/RemoteMode;
+	public static final field UPDATE Ldev/buijs/rialto/core/sources/api/RemoteMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/RemoteMode;
+	public static fun values ()[Ldev/buijs/rialto/core/sources/api/RemoteMode;
+}
+
+public final class dev/buijs/rialto/core/sources/api/RemoteSources {
+	public static final field INSTANCE Ldev/buijs/rialto/core/sources/api/RemoteSources;
+	public final fun isPinned (Ljava/nio/file/Path;)Z
+	public final fun isRemote (Ljava/lang/String;)Z
+	public final fun pin (Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public final fun update (Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteAccess;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+	public static synthetic fun update$default (Ldev/buijs/rialto/core/sources/api/RemoteSources;Ljava/nio/file/Path;Ldev/buijs/rialto/core/sources/api/RemoteAccess;ILjava/lang/Object;)Ldev/buijs/rialto/core/diagnostics/api/Outcome;
+}
+
+public final class dev/buijs/rialto/core/sources/api/Schema {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/Schema$Companion;
+	public fun <init> (Ldev/buijs/rialto/core/document/api/LocatedDocument;Ldev/buijs/rialto/core/sources/api/SchemaDialect;Ljava/util/List;)V
+	public final fun getAdditionalProperties ()Ldev/buijs/rialto/core/sources/api/Schema;
+	public final fun getEnum ()Ljava/util/List;
+	public final fun getFormats ()Ljava/util/Set;
+	public final fun getItems ()Ldev/buijs/rialto/core/sources/api/Schema;
+	public final fun getNamed ()Ldev/buijs/rialto/core/sources/api/Schema$At;
+	public final fun getNodes ()Ljava/util/List;
+	public final fun getNullable ()Z
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getRequired ()Ljava/util/Set;
+	public final fun getTypes ()Ljava/util/Set;
+}
+
+public final class dev/buijs/rialto/core/sources/api/Schema$At {
+	public fun <init> (Ljava/lang/String;Ltools/jackson/databind/JsonNode;)V
+	public final fun getNode ()Ltools/jackson/databind/JsonNode;
+	public final fun getReference ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/Schema$Companion {
+}
+
+public final class dev/buijs/rialto/core/sources/api/SchemaDialect : java/lang/Enum {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/SchemaDialect$Companion;
+	public static final field DRAFT_07 Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+	public static final field DRAFT_2019_09 Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+	public static final field DRAFT_2020_12 Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+	public static final field UNSUPPORTED Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+	public static fun values ()[Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SchemaDialect$Companion {
+	public final fun of (Ldev/buijs/rialto/core/model/api/SourceKind;Ltools/jackson/databind/JsonNode;)Ldev/buijs/rialto/core/sources/api/SchemaDialect;
+}
+
+public abstract class dev/buijs/rialto/core/sources/api/SourceContent {
+	public abstract fun getFile ()Ljava/nio/file/Path;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SourceContent$Document : dev/buijs/rialto/core/sources/api/SourceContent {
+	public fun <init> (Ljava/lang/String;Ljava/nio/file/Path;Ldev/buijs/rialto/core/document/api/LocatedDocument;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/nio/file/Path;
+	public final fun component3 ()Ldev/buijs/rialto/core/document/api/LocatedDocument;
+	public final fun copy (Ljava/lang/String;Ljava/nio/file/Path;Ldev/buijs/rialto/core/document/api/LocatedDocument;)Ldev/buijs/rialto/core/sources/api/SourceContent$Document;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/SourceContent$Document;Ljava/lang/String;Ljava/nio/file/Path;Ldev/buijs/rialto/core/document/api/LocatedDocument;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/SourceContent$Document;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocument ()Ldev/buijs/rialto/core/document/api/LocatedDocument;
+	public fun getFile ()Ljava/nio/file/Path;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SourceContent$Sql : dev/buijs/rialto/core/sources/api/SourceContent {
+	public fun <init> (Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/nio/file/Path;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/Map;)Ldev/buijs/rialto/core/sources/api/SourceContent$Sql;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/SourceContent$Sql;Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/SourceContent$Sql;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAmbiguous ()Ljava/util/Map;
+	public fun getFile ()Ljava/nio/file/Path;
+	public fun getName ()Ljava/lang/String;
+	public final fun getSchema ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SourceRef {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/SourceRef$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/SourceRef;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/SourceRef;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/SourceRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getLocation ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SourceRef$Companion {
+	public final fun of (Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/SourceRef;
+}
+
+public final class dev/buijs/rialto/core/sources/api/Sources {
+	public static final field Companion Ldev/buijs/rialto/core/sources/api/Sources$Companion;
+	public fun <init> (Ljava/util/Map;Ljava/util/List;)V
+	public final fun element (Ljava/lang/String;)Ltools/jackson/databind/JsonNode;
+	public final fun getDiagnostics ()Ljava/util/List;
+	public final fun getLoaded ()Ljava/util/Map;
+	public final fun table (Ljava/lang/String;)Ldev/buijs/rialto/core/sources/api/SqlTable;
+}
+
+public final class dev/buijs/rialto/core/sources/api/Sources$Companion {
+	public final fun load (Ldev/buijs/rialto/core/model/api/Contract;Ldev/buijs/rialto/core/document/api/LocatedDocument;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;)Ldev/buijs/rialto/core/sources/api/Sources;
+	public static synthetic fun load$default (Ldev/buijs/rialto/core/sources/api/Sources$Companion;Ldev/buijs/rialto/core/model/api/Contract;Ldev/buijs/rialto/core/document/api/LocatedDocument;Ldev/buijs/rialto/core/sources/api/RemoteMode;Ldev/buijs/rialto/core/sources/api/RemoteAccess;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/Sources;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SqlColumn {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZZZ)Ldev/buijs/rialto/core/sources/api/SqlColumn;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/SqlColumn;Ljava/lang/String;Ljava/lang/String;ZZZILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/SqlColumn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasDefault ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNotNull ()Z
+	public final fun getPrimaryKey ()Z
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SqlMigrationsKt {
+	public static final fun sqlMigrations (Ljava/nio/file/Path;Ljava/lang/String;)Ljava/util/List;
+}
+
+public final class dev/buijs/rialto/core/sources/api/SqlTable {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Ldev/buijs/rialto/core/sources/api/SqlTable;
+	public static synthetic fun copy$default (Ldev/buijs/rialto/core/sources/api/SqlTable;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ldev/buijs/rialto/core/sources/api/SqlTable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumns ()Ljava/util/Map;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

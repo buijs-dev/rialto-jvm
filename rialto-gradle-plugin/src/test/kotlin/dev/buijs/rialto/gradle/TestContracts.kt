@@ -18,8 +18,8 @@ import java.io.File
 /**
  * Returns the directory of the test contracts of the plugin tests, `src/test/resources/contracts`.
  *
- * They are copies of `valid/minimal.yaml`, `invalid/unknown-type.yaml` and `valid/fragments` of the specification's
- * test contracts. The plugin tests check the wiring of the tasks, not the rules; rialto-core and rialto-cli test the
- * rules against all test contracts.
+ * The files are copies of `valid/minimal.yaml`, `invalid/unknown-type.yaml` and `valid/fragments` from the test
+ * contracts of the specification. The plugin tests only check the wiring of the tasks. The tests of rialto-core and
+ * rialto-cli check the rules against all test contracts.
  */
 internal fun testContracts(): File = File(object {}.javaClass.getResource("/contracts")!!.toURI())

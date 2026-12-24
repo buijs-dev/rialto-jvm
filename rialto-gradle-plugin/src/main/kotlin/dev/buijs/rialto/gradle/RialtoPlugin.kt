@@ -13,32 +13,34 @@
 
 package dev.buijs.rialto.gradle
 
-import dev.buijs.rialto.gradle.task.AbstractContractTask
-import dev.buijs.rialto.gradle.task.AbstractRialtoTask
-import dev.buijs.rialto.gradle.task.BundleTask
-import dev.buijs.rialto.gradle.task.ExportTask
-import dev.buijs.rialto.gradle.task.SourcesUpdateTask
-import dev.buijs.rialto.gradle.task.ValidateTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.file.RegularFile
-import org.gradle.api.provider.Provider
-import java.io.File
 
 /**
- * Registers the Rialto tasks: `rialtoValidate`, `rialtoBundle`, `rialtoSourcesUpdate` and `rialtoExport`.
+ * Registers the Rialto tasks.
  *
- * The first three work on the contract of the `rialto` extension; `rialtoExport` exports a contract from annotated
- * code, which `rialtoValidate` and `rialtoBundle` then read. The plugin brings the commands of the command line into
- * a Gradle build, so a project checks its contract without installing the command line; the export has no command of
- * its own.
+ * - `rialtoValidate` validates the contract of the `rialto` extension.
+ * - `rialtoBundle` validates that contract and writes it as one document.
+ * - `rialtoSourcesUpdate` fetches the remote sources again and pins their new hashes.
+ * - `rialtoExport` exports a contract from annotated code.
  *
- * The rules all live in rialto-core, which also says which files a result depends on
- * ([dev.buijs.rialto.core.files.ContractFiles.inputs]). The plugin hands those to Gradle when a task runs
- * ([ContractInputs]), so a task is up to date, or comes from the build cache, until one of them changes, also in a
- * build from the configuration cache.
+ * **Export.** With export sources, `rialtoValidate` and `rialtoBundle` read the contract that `rialtoExport` wrote.
+ * `rialtoSourcesUpdate` then updates the base contract of the export.
+ *
+ * Setting both a contract and export sources is an error, unless the contract is the file that the export writes.
+ *
+ * **Command line.** The first three tasks do the same as `rialto validate`, `rialto bundle` and
+ * `rialto sources update`. A project can therefore check its contract without installing the command line. The export
+ * has no command.
+ *
+ * **Rules.** All rules live in rialto-core. It also says which files a result depends on
+ * ([dev.buijs.rialto.core.contract.api.ContractFiles.inputs]).
+ *
+ * **Up to date.** Except for `rialtoSourcesUpdate`, each task gives those files to Gradle as inputs when it runs
+ * ([ContractInputs]). Until an input changes, the task is up to date or its result comes from the build cache. This
+ * also holds for a build from the configuration cache.
  */
-class RialtoPlugin : Plugin<Project> {
+public class RialtoPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val extension = project.extensions.create("rialto", RialtoExtension::class.java)
         val exporting = project.provider { !extension.exportSources.isEmpty }
@@ -47,6 +49,12 @@ class RialtoPlugin : Plugin<Project> {
         extension.contract.convention(
             exporting.flatMap { if (it) extension.exportOutput else project.objects.fileProperty() },
         )
+
+        // The contract that the export writes may be named as the contract too: that is the same one.
+        val ambiguous =
+            project.provider {
+                exporting.get() && extension.contract.get().asFile != extension.exportOutput.get().asFile
+            }
 
         project.tasks.withType(AbstractRialtoTask::class.java).configureEach { task ->
             task.offline.convention(project.gradle.startParameter.isOffline)
@@ -57,6 +65,7 @@ class RialtoPlugin : Plugin<Project> {
                 task.description =
                     "Fetches the remote sources of the contract again and locks their new versions."
                 task.exporting.set(exporting)
+                task.ambiguous.set(ambiguous)
                 // An exported contract takes its sources, and their lock, from the base (K4).
                 task.contract.set(exporting.flatMap { if (it) extension.exportBase else extension.contract })
             }
@@ -65,18 +74,17 @@ class RialtoPlugin : Plugin<Project> {
             project.tasks.register("rialtoExport", ExportTask::class.java) { task ->
                 task.description = "Exports the Rialto contract from annotated Kotlin or Java sources."
                 task.sources.from(extension.exportSources)
+                task.ambiguous.set(ambiguous)
                 task.base.set(extension.exportBase)
-                task.baseInputs.from(inputs(project, extension.exportBase))
                 task.output.set(extension.exportOutput)
                 // It copies the lock of the base, which rialtoSourcesUpdate writes.
                 task.mustRunAfter(update)
             }
 
-        // Every file the result depends on: the contract, its lock, its fragments and its local sources.
-        val contractInputs = inputs(project, extension.contract)
         project.tasks.withType(AbstractContractTask::class.java).configureEach { task ->
             task.contract.set(extension.contract)
-            task.contractInputs.from(contractInputs)
+            // rialtoExport refuses it too, but a build can leave that task out with -x.
+            task.ambiguous.set(ambiguous)
             // It reads the lock of the contract, which rialtoSourcesUpdate writes.
             task.mustRunAfter(update)
             task.dependsOn(export)
@@ -92,10 +100,4 @@ class RialtoPlugin : Plugin<Project> {
             task.output.set(project.layout.buildDirectory.file("rialto/bundled.rialto.yaml"))
         }
     }
-
-    /** Returns every file a run over [contract] depends on, obtained when a task needs them ([ContractInputs]). */
-    private fun inputs(
-        project: Project,
-        contract: Provider<RegularFile>,
-    ): Provider<List<File>> = project.providers.of(ContractInputs::class.java) { it.parameters.contract.set(contract) }
 }

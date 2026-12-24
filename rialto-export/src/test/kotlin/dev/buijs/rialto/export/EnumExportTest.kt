@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests the export of enums: an enum class, and the sealed form with its wire values and its `Other`. */
+/** Tests the export of an enum class, and of the sealed form with its wire values and its `Other`. */
 class EnumExportTest : ExportTestBase() {
     @Test
     fun `an enum class is exported when annotated or referenced, also with an annotation of another tool`() {
@@ -231,6 +231,27 @@ class EnumExportTest : ExportTestBase() {
             "RIALTO-E003 Computed: B and C have the same wire value 'same'",
             "RIALTO-E003 Outside implements Scattered outside its body; nest the members in it",
         )
+    }
+
+    @Test
+    fun `a wire that the enum itself gives is not read, so each member without its own is reported`() {
+        // expect
+        listOf("val wire: String get() = name()", "val wire: String get() { return name() }").forEach { wire ->
+            assertThat(
+                findings(
+                    """
+                    @Enumeration
+                    sealed interface Speed {
+                        $wire
+                        data object SameDay : Speed
+                        data object Express : Speed { override val wire = "express" }
+                    }
+                    """,
+                ),
+            ).containsExactly(
+                "RIALTO-E003 Speed.SameDay: its wire is the one of Speed, which the export does not compute",
+            )
+        }
     }
 
     @Test

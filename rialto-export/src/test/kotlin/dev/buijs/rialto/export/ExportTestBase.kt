@@ -13,13 +13,15 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.diagnostics.Outcome
-import dev.buijs.rialto.core.files.ContractWriter
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.DefaultPhase
-import dev.buijs.rialto.core.model.TypeDecl
-import dev.buijs.rialto.core.sources.RemoteMode
-import dev.buijs.rialto.core.validation.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.contract.api.ContractWriter
+import dev.buijs.rialto.core.diagnostics.api.Outcome
+import dev.buijs.rialto.core.index.api.TypeIndex.IndexedClass
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.PropertyDefaultPhase
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.core.sources.api.RemoteMode
+import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.io.TempDir
@@ -40,9 +42,11 @@ abstract class ExportTestBase {
     /**
      * Checks that every contract the test built without a finding fits the format (`RIALTO-K`).
      *
-     * Whatever the export takes from sources it accepts, the format must accept too, so no test can expect a contract
-     * that validation would refuse. The rules of the profiles (`RIALTO-P`) are left to the validation after the
-     * export, and so are the sources of a base; the check runs offline.
+     * The format must accept whatever the export accepts. With this check, no test can expect a contract that
+     * validation would refuse.
+     *
+     * The check does not cover the rules of the profiles (`RIALTO-P`) or the sources of a base. The validation after
+     * the export covers those. The check runs offline.
      */
     @AfterEach
     fun everyBuiltContractFitsTheFormat() {
@@ -59,7 +63,11 @@ abstract class ExportTestBase {
         }
     }
 
-    /** Exports `Types.kt`, and `Other.kt` when [other] is given, each [HEADER] followed by the trimmed Kotlin. */
+    /**
+     * Exports [kotlin] as `Types.kt`, and [other] as `Other.kt` when it is given.
+     *
+     * Each file starts with [HEADER].
+     */
     protected fun build(
         kotlin: String,
         base: Contract? = null,
@@ -70,7 +78,11 @@ abstract class ExportTestBase {
         return buildFiles(files, base)
     }
 
-    /** Exports `Types.java` as [JAVA_HEADER] plus [java], and `Other.kt` with [kotlin] after [HEADER] when given. */
+    /**
+     * Exports [java] as `Types.java`, and [kotlin] as `Other.kt` when it is given.
+     *
+     * The files start with [JAVA_HEADER] and [HEADER].
+     */
     protected fun buildJava(
         java: String,
         kotlin: String? = null,
@@ -81,10 +93,10 @@ abstract class ExportTestBase {
     }
 
     /**
-     * Exports [files] by name, exactly as given and without [HEADER], from a new directory for each call.
+     * Exports [files], a map from file name to content, from a new directory for each call.
      *
-     * A name may hold directories, such as `q/Limits.java`. A contract built without a finding is kept for
-     * [everyBuiltContractFitsTheFormat].
+     * The content is written exactly as given, without [HEADER]. A name may contain directories, such as
+     * `q/Limits.java`. A contract built without a finding is kept for [everyBuiltContractFitsTheFormat].
      */
     protected fun buildFiles(
         files: Map<String, String>,
@@ -92,10 +104,24 @@ abstract class ExportTestBase {
     ): Outcome<Contract> {
         val directory = createTempDirectory(work, "src")
         files.forEach { (name, text) -> directory.resolve(name).also { it.parent.createDirectories() }.writeText(text) }
-        val outcome = ContractExporter.build(listOf(directory), base)
-        (outcome as? Outcome.Ok)?.let { built += it.value }
-        return outcome
+        return when (val outcome = buildIndexed(directory, base)) {
+            is Outcome.Nok -> outcome
+            is Outcome.Ok -> Outcome.Ok(outcome.value.contract, outcome.diagnostics).also { built += it.value }
+        }
     }
+
+    /** Returns the classes of the type index of [files], by section (`types` or `shapes`) and name. */
+    internal fun indexed(files: Map<String, String>): Map<String, Map<String, IndexedClass>> {
+        val directory = createTempDirectory(work, "src")
+        files.forEach { (name, text) -> directory.resolve(name).also { it.parent.createDirectories() }.writeText(text) }
+        val built = buildIndexed(directory, null).valueOrFail()
+        return mapOf("types" to built.typeClasses, "shapes" to built.shapeClasses)
+    }
+
+    private fun buildIndexed(
+        directory: Path,
+        base: Contract?,
+    ): Outcome<ContractExporter.Built> = ContractExporter.build(listOf(directory), base)
 
     protected fun types(kotlin: String): Map<String, TypeDecl> = build(kotlin).valueOrFail().types
 
@@ -110,8 +136,12 @@ abstract class ExportTestBase {
         return example.substringAfter("```$language\n").substringBefore("\n```")
     }
 
-    /** Returns the phase of the default of each property of the value [type], in order; null for no default. */
-    protected fun phases(type: TypeDecl): List<DefaultPhase?> =
+    /**
+     * Returns the phase of the default of each property of the value [type], in order.
+     *
+     * The phase is null for a property without a default.
+     */
+    protected fun phases(type: TypeDecl): List<PropertyDefaultPhase?> =
         (type as TypeDecl.Value).properties.values.map { it.default?.phase }
 
     protected fun javaFindings(java: String): List<String> =
@@ -157,7 +187,7 @@ abstract class ExportTestBase {
 
             """.trimIndent() + "\n"
 
-        /** The entries of `Phase` as a finding lists them; [ROLES] below holds those of `RoleKind`. */
+        /** The entries of `Phase`, as a finding lists them. [ROLES] holds the entries of `RoleKind`. */
         const val PHASES = "Phase.DECODE, Phase.BUSINESS or Phase.STORAGE"
         const val ROLES = "RoleKind.CALLER, RoleKind.APPLICATION, RoleKind.STORAGE or RoleKind.DERIVED"
     }

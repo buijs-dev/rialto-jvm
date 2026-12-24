@@ -2,11 +2,14 @@ plugins {
     id("dev.buijs.conventions.library")
     // The test contracts of the specification, which the round-trip tests export again.
     id("rialto-spec")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
 
 description = "Rialto code-first authoring: the contract exported from annotated Kotlin and Java sources"
 
 dependencies {
+    implementation(project(":rialto-io"))
     // Exposed: the export returns the contract model and its diagnostics.
     api(project(":rialto-core"))
 
@@ -17,9 +20,9 @@ dependencies {
 }
 
 tasks.test {
-    // SignatureTest holds the table of the export against the declarations of the annotations.
+    // AnnotationSignatureTest holds the table of the export against the declarations of the annotations.
     inputs.dir("../rialto-annotations/src/main/kotlin").withPathSensitivity(PathSensitivity.RELATIVE)
-    // PlaceTest holds the places of the export against the table of the docs, and JavaExportTest exports its example.
+    // AnnotationPlaceTest holds the places of the export against the table of the docs, and JavaExportTest exports its example.
     inputs.file("../docs/annotations.md").withPathSensitivity(PathSensitivity.RELATIVE)
     // OwnSourcesTest reads the Kotlin sources of every module.
     inputs.files(fileTree("..") { include("*/src/**/*.kt") }).withPathSensitivity(PathSensitivity.RELATIVE)

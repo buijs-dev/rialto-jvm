@@ -14,11 +14,12 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Marks an entity property as `relation: owned`: the entity it holds belongs to this one (D3.3, D3.9).
+ * Marks a property whose entity belongs to the entity that declares the property (`relation: owned`, D3.3, D3.9).
  *
- * It goes on a property of an entity whose type, or element type, is an entity or a union of entities; a value
- * object owns nothing (D2.4). A property is owned or a [Reference], not both.
+ * The type of the property is an entity, a union of entities, or a collection of either. The annotation is only allowed
+ * on a property of an entity, because a value object owns nothing (D2.4). A property cannot be both owned and a
+ * [Reference].
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Owned
+public annotation class Owned

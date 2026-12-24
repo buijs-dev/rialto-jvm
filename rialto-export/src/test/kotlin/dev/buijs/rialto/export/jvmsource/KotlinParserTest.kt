@@ -17,7 +17,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 
-/** The grammar of Kotlin declarations, as far as the exporter reads them (docs/annotations.md). */
+/**
+ * Tests that [KotlinParser] follows the grammar of Kotlin declarations, for the parts that the exporter reads
+ * (docs/annotations.md).
+ */
 class KotlinParserTest {
     @Test
     fun `a file reads its package, its imports and its declarations`() {
@@ -230,6 +233,25 @@ class KotlinParserTest {
     }
 
     @Test
+    fun `a variance goes before any type argument, also on a line of its own`() {
+        // when
+        val file = file(VARIANCES)
+
+        // then
+        assertThat(file.properties.map { "${it.name}: ${it.type}" })
+            .containsExactly(
+                "a: List<(Int)->Unit>",
+                "b: List<String>",
+                "c: List<String>",
+                "d: Comparable<String>?",
+                "e: List<(Int)->Unit>",
+                "f: Map<out,in>",
+            )
+        assertThat(file.classes.map { "${it.name}: ${it.typeParameters}" })
+            .containsExactly("Bound: [out]", "A: [T, U, V, out]")
+    }
+
+    @Test
     fun `an annotation before a type takes the parentheses after it, unless they are of a function type`() {
         // when
         val parameters = file(ANNOTATED_TYPES).classes.single().constructor!!
@@ -282,7 +304,7 @@ class KotlinParserTest {
         assertThat(body.properties.map { "${it.name} ${show(it.initializer)}" })
             .containsExactly(
                 "wire String w",
-                "other none",
+                "other other {return 1}",
                 "x int 1",
                 "y int 2",
                 "z int 3",
@@ -383,11 +405,14 @@ class KotlinParserTest {
     private fun show(argument: Argument): String =
         (argument.name?.let { "$it=" } ?: "") + (if (argument.spread) "*" else "") + show(argument.value)
 
-    /** Returns the type of a literal [value]: a number's type in lower case, such as `int`, else its class name. */
+    /**
+     * Returns the class name of a literal [value], in lower case for a number, such as `int`. Returns null for a null
+     * value.
+     */
     private fun literal(value: Any?): String? =
         if (value is Number) value::class.simpleName?.lowercase() else value?.javaClass?.simpleName
 
-    /** Returns [expr] as its form and value, so one line can be compared. */
+    /** Returns the form and value of [expr] as one line of text, so that a test can compare it. */
     private fun show(expr: Expr?): String =
         when (expr) {
             null -> "none"
@@ -893,6 +918,24 @@ class KotlinParserTest {
             class Last
             """
 
+        /** Variances in type arguments and type parameters, verified with kotlinc 2.4.21. Two names are no variance. */
+        const val VARIANCES =
+            """
+            val a: List<out (Int) -> Unit>
+            val b: List<out @A String>
+            val c: List<out
+                String>
+            val d: Comparable<
+                in
+                String>?
+            val e: List<out suspend (Int) -> Unit>
+            val f: Map<out, in>
+
+            class Bound<out : Any>
+            class A<out
+                T, in @Tag U, @Tag out V, out>
+            """
+
         const val ANNOTATED_TYPES =
             """
             class Box(
@@ -913,7 +956,7 @@ class KotlinParserTest {
             )
             """
 
-        /** Sources that do not read, with the line and message of the failure. */
+        /** Sources that cannot be read, each with the line and message of the failure. */
         val FAILURES =
             linkedMapOf(
                 "class" to "1 a name expected, but the file ends",
@@ -962,6 +1005,9 @@ class KotlinParserTest {
                 "val x: Map<String" to "1 x: '>' expected, but the file ends",
                 "val x: (Int" to "1 x: ')' expected, but the file ends",
                 "enum class E { @A" to "1 E: '}' expected, but the file ends",
+                "enum class E { private val x = 1 }" to "1 E: ',', ';' or '}' expected, but found 'val'",
+                "enum class E { A, B\nfun x() = 1 }" to "2 E: ',', ';' or '}' expected, but found 'fun'",
+                "enum class E { companion object }" to "1 E: ',', ';' or '}' expected, but found 'object'",
                 "class A {" to "1 A: '}' expected, but the file ends",
                 "val (a, b) = p" to "1 '->' expected, but found '='",
                 "val (a) = p" to "1 a property name expected, but found '='",

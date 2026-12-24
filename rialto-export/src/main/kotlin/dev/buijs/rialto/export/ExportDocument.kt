@@ -13,26 +13,29 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.document.LocatedDocument
-import dev.buijs.rialto.core.files.ContractWriter
-import dev.buijs.rialto.core.model.Contract
+import dev.buijs.rialto.core.contract.api.ContractWriter
+import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.export.ExportDocument.place
 import tools.jackson.databind.node.ObjectNode
 
 /**
  * Builds the document that is written for an exported contract.
  *
- * Without a base it is the model, as [ContractWriter] writes it. With one it is the bundled form of the base as it is
- * written, so it keeps what the model does not hold: the extension keys below the top level (K1.8). Only the paths of
- * its sources are taken from the exported model, and the exported types and shapes are added to their sections.
+ * Without a base, the document is the exported model as [ContractWriter] writes it.
+ *
+ * With a base, the document is a copy of the bundled base. The copy keeps what the model does not hold, namely the
+ * extension keys below the top level (K1.8). The export only replaces the paths of the sources, and adds the exported
+ * types and shapes.
  */
 internal object ExportDocument {
     private const val SOURCES = "sources"
     private const val PATH = "path"
 
-    /** The sections the export adds to. */
+    /** The sections that the export adds entries to. */
     private val SECTIONS = listOf("types", "shapes")
 
-    /** Returns the document of [contract], the exported model, built on [base] when there is one. */
+    /** Returns the document of the exported model [contract], built on [base] unless that is null. */
     fun of(
         contract: Contract,
         base: LocatedDocument?,
@@ -47,10 +50,10 @@ internal object ExportDocument {
     }
 
     /**
-     * Returns [document] with the entries of [section] of [exported] that it lacks.
+     * Returns [document] with the entries of [section] that only [exported] has.
      *
-     * An entry the base already has is kept as the base writes it. A section the base lacks is added where the model
-     * writes it, see [place].
+     * An entry that is already in [document] stays as the base writes it. When [document] lacks the whole section,
+     * [place] adds it first.
      */
     private fun merge(
         document: ObjectNode,
@@ -69,10 +72,10 @@ internal object ExportDocument {
     }
 
     /**
-     * Returns a copy of [document] with an empty [section] inserted at the place the model writes it.
+     * Returns a copy of [document] with an empty [section] at the position where the model writes it.
      *
-     * That is right after the last key of [document] that comes before [section] in [order], the key order of the
-     * model; at the least `rialto`, which every contract has.
+     * The parameter [order] lists the keys of the model in order. The section goes right after the nearest key before
+     * it in [order] that [document] has. There is always such a key, because every contract has `rialto`.
      */
     private fun place(
         document: ObjectNode,

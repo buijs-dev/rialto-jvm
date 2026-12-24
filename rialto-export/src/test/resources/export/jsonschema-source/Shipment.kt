@@ -1,3 +1,4 @@
+
 package example.shipment
 
 import dev.buijs.rialto.annotations.Entity

@@ -13,7 +13,7 @@
 
 package dev.buijs.rialto.export.jvmsource
 
-import dev.buijs.rialto.core.utilities.osMessage
+import dev.buijs.rialto.io.api.osMessage
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -22,9 +22,10 @@ import kotlin.io.path.extension
 import kotlin.io.path.readBytes
 
 /**
- * A source file the exporter could not read: why, and at which line of which file.
+ * A source file that the exporter could not read, with the reason.
  *
- * @property line the line where reading stopped; null for [Reason.ACCESS] and [Reason.DEPTH], which have no line
+ * @property hint what to write instead, or null when the parser cannot tell
+ * @property line the line where reading stopped, or null for [Reason.ACCESS] and [Reason.DEPTH]
  */
 internal data class UnreadableSource(
     val path: Path,
@@ -32,9 +33,10 @@ internal data class UnreadableSource(
     val line: Int?,
     val message: String,
     val reason: Reason,
+    val hint: String? = null,
 ) {
     enum class Reason {
-        /** The file cannot be read: it does not exist, or access is denied. */
+        /** The file cannot be read, for example because it does not exist or access is denied. */
         ACCESS,
 
         /** The file is not valid UTF-8, the encoding Kotlin requires and Java uses by default. */
@@ -43,16 +45,23 @@ internal data class UnreadableSource(
         /** The text is not valid in its language, or uses a construct the exporter does not support. */
         SYNTAX,
 
-        /** The text nests too deeply for the parser's recursion, such as thousands of nested parentheses. */
+        /** The code nests too deeply for the recursive parsers, for example in thousands of nested parentheses. */
         DEPTH,
     }
 }
 
 /**
- * Reads the source files of one export, each once, into [files] or else into [unreadable].
+ * Reads the source files of one export.
  *
- * A `.java` file is read as Java, any other as Kotlin. No failure escapes: a syntax error, a non-UTF-8 byte, an I/O
- * error and a stack overflow from deep nesting each become an [UnreadableSource].
+ * A `.java` file is read as Java and any other file as Kotlin. A file that is read ends up in [files]. A file that
+ * fails ends up in [unreadable], so that one bad file does not stop the others.
+ *
+ * These failures are caught:
+ *
+ * - A syntax error.
+ * - A byte that is not UTF-8.
+ * - An I/O error.
+ * - A stack overflow caused by deep nesting.
  */
 internal class Sources(
     paths: Collection<Path>,
@@ -66,7 +75,8 @@ internal class Sources(
             try {
                 files += read(path, language)
             } catch (e: SourceSyntaxException) {
-                unreadable += UnreadableSource(path, language, e.line, e.message!!, UnreadableSource.Reason.SYNTAX)
+                unreadable +=
+                    UnreadableSource(path, language, e.line, e.message!!, UnreadableSource.Reason.SYNTAX, e.hint)
             } catch (e: NotUtf8Exception) {
                 unreadable += UnreadableSource(path, language, e.line, e.message!!, UnreadableSource.Reason.ENCODING)
             } catch (e: IOException) {
@@ -94,10 +104,11 @@ internal class Sources(
     }
 
     /**
-     * Decodes [bytes] as UTF-8, strictly.
+     * Decodes [bytes] as UTF-8.
      *
-     * A byte that is not part of a valid UTF-8 character throws a [NotUtf8Exception] with its line, where a lenient
-     * decoder would put a replacement character in its place and go on.
+     * The decoding is strict. A lenient decoder would silently replace an invalid byte and continue.
+     *
+     * @throws NotUtf8Exception when a byte is not part of a valid UTF-8 character
      */
     private fun utf8(bytes: ByteArray): String {
         val input = ByteBuffer.wrap(bytes)

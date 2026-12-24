@@ -19,23 +19,29 @@ import org.gradle.api.file.RegularFileProperty
 /**
  * The `rialto` extension, which names the contract or the sources to export it from.
  *
- * For a contract written by hand: `rialto { contract = file("contract.rialto.yaml") }`. For a contract exported from
- * code: `rialto { exportSources.from("src/main/kotlin", "src/main/java"); exportBase = file("base.rialto.yaml") }`.
+ * Example for a contract written by hand: `rialto { contract = file("contract.rialto.yaml") }`.
+ *
+ * Example for a contract exported from code:
+ * `rialto { exportSources.from("src/main/kotlin", "src/main/java"); exportBase = file("base.rialto.yaml") }`.
  */
-abstract class RialtoExtension {
+public abstract class RialtoExtension {
     /**
-     * The contract: a single file, or the root of a contract over several files (K5).
+     * The contract, which is a single file or the root of a contract over several files (K5).
      *
-     * When there are [exportSources], it defaults to the exported contract, [exportOutput]; else it has no default.
+     * With [exportSources], the default is the exported contract at [exportOutput]. Without them there is no default.
      */
-    abstract val contract: RegularFileProperty
+    public abstract val contract: RegularFileProperty
 
-    /** Annotated Kotlin or Java sources to export the contract from (code-first); empty to export nothing. */
-    abstract val exportSources: ConfigurableFileCollection
+    /** The annotated Kotlin or Java sources to export the contract from. When this is empty, nothing is exported. */
+    public abstract val exportSources: ConfigurableFileCollection
 
-    /** The base contract the export is merged into; it holds what annotations do not describe, such as mappings. */
-    abstract val exportBase: RegularFileProperty
+    /**
+     * The base contract that the export is merged into.
+     *
+     * The base holds what annotations do not describe, such as mappings. It is optional.
+     */
+    public abstract val exportBase: RegularFileProperty
 
-    /** Where the exported contract is written; by default `build/rialto/contract.rialto.yaml`. */
-    abstract val exportOutput: RegularFileProperty
+    /** The file that the exported contract is written to. The default is `build/rialto/contract.rialto.yaml`. */
+    public abstract val exportOutput: RegularFileProperty
 }

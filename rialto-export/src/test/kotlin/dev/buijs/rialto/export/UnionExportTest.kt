@@ -13,11 +13,11 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests the export of unions: their variants and the discriminator that tells them apart. */
+/** Tests the export of unions, with their variants and the discriminator that tells the variants apart. */
 class UnionExportTest : ExportTestBase() {
     @Test
     fun `a union of entities keeps its variants as they are exported`() {
@@ -118,6 +118,27 @@ class UnionExportTest : ExportTestBase() {
     }
 
     @Test
+    fun `a value class as a variant is reported, as it is written as the value it wraps`() {
+        // expect
+        assertThat(
+            findings(
+                """
+                @Union("kind")
+                sealed interface Owner
+
+                @JvmInline
+                value class UserId(val value: UUID) : Owner
+
+                data class Team(val name: String) : Owner
+                """,
+            ),
+        ).containsExactly(
+            "RIALTO-E003 UserId, a variant of Owner, is a value class: a variant is an object, and a value class is " +
+                "written as the value it wraps",
+        )
+    }
+
+    @Test
     fun `a union of a type that is not sealed is reported, as only a sealed type knows its variants`() {
         // expect
         assertThat(findings(OPEN_UNIONS)).containsExactly(
@@ -184,7 +205,7 @@ class UnionExportTest : ExportTestBase() {
             data class CreditCard(val number: String) : Payment
             """
 
-        /** A variant of two unions, and an enum class as a variant; verified with Kotlin 2.4.21. */
+        /** A variant of two unions, and an enum class as a variant. The code compiles with Kotlin 2.4.21. */
         val TWO_UNIONS =
             """
             @Union("kind")
@@ -202,7 +223,7 @@ class UnionExportTest : ExportTestBase() {
             enum class Coin : A { PENNY }
             """
 
-        /** A union `Pay` with one variant; [CARD] is a variant of it that is a union itself. */
+        /** A union `Pay` with one variant. [CARD] adds a second variant, which is itself a union. */
         const val PAY = "@Union(\"kind\")\nsealed interface Pay\n\ndata class Cash(val amount: Int) : Pay"
 
         const val CARD = "@Union(\"method\")\nsealed interface Card : Pay"

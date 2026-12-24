@@ -13,14 +13,14 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Contract
-import dev.buijs.rialto.core.model.Info
-import dev.buijs.rialto.core.model.Shape
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.model.api.ContractInfo
+import dev.buijs.rialto.core.model.api.Shape
+import dev.buijs.rialto.core.model.api.TypeDecl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** Tests the report of a name that is exported twice, or exported and also declared in the base (`RIALTO-E002`). */
+/** Tests the findings for a name that is exported twice, or that is also declared in the base (`RIALTO-E002`). */
 class ExportConflictTest : ExportTestBase() {
     @Test
     fun `a type in both the code and the base is reported at its class`() {
@@ -28,7 +28,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types = mapOf("Thing" to TypeDecl.Enum(members = listOf("a"))),
             )
 
@@ -48,7 +48,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 types = mapOf("Mood" to TypeDecl.Enum(members = listOf("a"))),
             )
 
@@ -65,7 +65,7 @@ class ExportConflictTest : ExportTestBase() {
         val base =
             Contract(
                 rialto = "1.0.0",
-                info = Info("base", "1.0.0"),
+                info = ContractInfo("base", "1.0.0"),
                 shapes = mapOf("NewThing" to Shape(source = "Thing")),
             )
 
@@ -85,9 +85,12 @@ class ExportConflictTest : ExportTestBase() {
 
         // then
         assertThat(diagnostics.map { "${it.id} ${it.location} ${it.message}" }).containsExactly(
-            "RIALTO-E002 Shipping.kt:6:1 'Address' is exported as a type by two classes, here and at Billing.kt:6:1",
-            "RIALTO-E002 Shipping.kt:11:1 'Status' is exported as a type by two classes, here and at Billing.kt:11:1",
-            "RIALTO-E002 Shipping.kt:9:1 'NewAddress' is exported as a shape by two classes, here and at Billing.kt:9:1",
+            "RIALTO-E002 Shipping.kt:6:1 'Address' is exported as a type by two classes, " +
+                "shipping.Address here and billing.Address at Billing.kt:6:1",
+            "RIALTO-E002 Shipping.kt:11:1 'Status' is exported as a type by two classes, " +
+                "shipping.Status here and billing.Status at Billing.kt:11:1",
+            "RIALTO-E002 Shipping.kt:9:1 'NewAddress' is exported as a shape by two classes, " +
+                "shipping.NewAddress here and billing.NewAddress at Billing.kt:9:1",
         )
         assertThat(diagnostics.map { it.hint }.distinct()).containsExactly(
             "The contract names a type by its simple name: rename one of them",
@@ -106,7 +109,11 @@ class ExportConflictTest : ExportTestBase() {
             data class NewThing(val id: UUID)
             """
 
-        /** Classes of the same names in two packages: a type, a shape, and an enum that two properties refer to. */
+        /**
+         * A type, a shape and an enum that each exist under the same name in two packages.
+         *
+         * In each package, two properties refer to the enum.
+         */
         val TWO_PACKAGES =
             mapOf(
                 "Billing.kt" to

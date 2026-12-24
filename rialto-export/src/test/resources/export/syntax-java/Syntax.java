@@ -4,6 +4,7 @@ import dev.buijs.rialto.annotations.Entity;
 import dev.buijs.rialto.annotations.Identity;
 import dev.buijs.rialto.annotations.Length;
 import dev.buijs.rialto.annotations.ValueObject;
+
 import java.io.Serializable;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;

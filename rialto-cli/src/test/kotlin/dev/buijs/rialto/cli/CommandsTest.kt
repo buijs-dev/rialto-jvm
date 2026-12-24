@@ -13,29 +13,25 @@
 
 package dev.buijs.rialto.cli
 
-import dev.buijs.rialto.core.diagnostics.Code
-import dev.buijs.rialto.core.diagnostics.Diagnostic
-import dev.buijs.rialto.core.diagnostics.Location
-import dev.buijs.rialto.core.diagnostics.Severity
-import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.sources.RemoteAccess
-import dev.buijs.rialto.core.sources.RialtoCache
-import dev.buijs.rialto.core.utilities.sha256
-import dev.buijs.rialto.core.validation.ContractValidator
-import io.mockk.every
-import io.mockk.mockkObject
-import io.mockk.unmockkObject
+import dev.buijs.rialto.core.diagnostics.api.Code
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Location
+import dev.buijs.rialto.core.diagnostics.api.Severity
+import dev.buijs.rialto.core.sources.api.RemoteAccess
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -92,7 +88,7 @@ class CommandsTest {
         assertThat(out).contains("$contract: valid")
         // A single dash is no option either: it is the name of a contract, here one that does not exist.
         assertThat(dash.first).isEqualTo(1)
-        assertThat(dash.third).contains("error: - not found")
+        assertThat(dash.third).contains("error[RIALTO-K001] -: No such file or directory (K1.7)")
     }
 
     @Test
@@ -120,6 +116,35 @@ class CommandsTest {
         // then
         assertThat(bundle.third.trim()).isEqualTo("error[RIALTO-K001] missing.yaml: No such file or directory (K1.7)")
         assertThat(update.third.trim()).isEqualTo(bundle.third.trim())
+    }
+
+    @Test
+    fun `the root of a file system is no contract, and is reported like any other directory`() {
+        // given
+        val root =
+            Path
+                .of("")
+                .toAbsolutePath()
+                .root
+                .toString()
+
+        // when
+        val results =
+            listOf(
+                run("validate", root),
+                run("bundle", "--output", "out.yaml", root),
+                run("sources", "update", root),
+            )
+        val (code, out, _) = run("validate", "--format", "json", root)
+
+        // then
+        assertThat(results).allSatisfy { (code, _, err) ->
+            assertThat(code).isEqualTo(1)
+            assertThat(err).startsWith("error[RIALTO-K001]")
+        }
+
+        assertThat(code).isEqualTo(1)
+        assertThat(out).contains("\"RIALTO-K001\"")
     }
 
     @Test
@@ -160,7 +185,7 @@ class CommandsTest {
 
         // then
         assertThat(code).isEqualTo(64)
-        assertThat(err).startsWith("Usage:").contains("rialto validate")
+        assertThat(err).startsWith("error: unknown command generate").contains("Usage:", "rialto validate")
     }
 
     @Test
@@ -210,7 +235,9 @@ class CommandsTest {
         // then
         assertThat(code).isEqualTo(1)
         assertThat(err.trim())
-            .isEqualTo("error: cannot write $contract: it is read for this contract; write to another file")
+            .isEqualTo(
+                "error: cannot write $contract: contract.rialto.yaml is read for this contract; write to another file",
+            )
         assertThat(contract.readText()).isEqualTo(before)
     }
 
@@ -237,24 +264,36 @@ class CommandsTest {
 
     @Test
     fun `an unexpected failure of the tool is reported as a bug and exits with 70`() {
-        mockkObject(ContractValidator)
-        try {
-            // given
-            every { ContractValidator.validate(any(), any(), any()) } throws IllegalStateException("boom")
-            val contract = contracts.resolve("valid/minimal.yaml").toString()
+        // when
+        val (code, err) = runWithFailure(IllegalStateException("boom"))
 
-            // when
-            val (code, out, err) = run("validate", contract)
+        // then
+        assertThat(code).isEqualTo(70)
+        assertThat(err)
+            .startsWith("error: rialto failed unexpectedly. This is a bug in rialto;")
+            .contains("java.lang.IllegalStateException: boom")
+    }
 
-            // then
-            assertThat(code).isEqualTo(70)
-            assertThat(out).isEmpty()
-            assertThat(err)
-                .startsWith("error: rialto failed unexpectedly. This is a bug in rialto;")
-                .contains("java.lang.IllegalStateException: boom")
-        } finally {
-            unmockkObject(ContractValidator)
-        }
+    @Test
+    fun `a stack that overflows is reported like any other failure of the tool`() {
+        // when
+        val (code, err) = runWithFailure(StackOverflowError())
+
+        // then
+        assertThat(code).isEqualTo(70)
+        assertThat(err).startsWith("error: rialto failed unexpectedly.").contains("StackOverflowError")
+    }
+
+    /** Runs `rialto --version` with a stdout that throws [failure], and returns the exit code and stderr. */
+    private fun runWithFailure(failure: Throwable): Pair<Int, String> {
+        val broken =
+            object : PrintStream(ByteArrayOutputStream()) {
+                override fun println(text: String?) = throw failure
+            }
+
+        val err = ByteArrayOutputStream()
+        val code = run(listOf("--version"), broken, PrintStream(err))
+        return code to err.toString()
     }
 
     @Test
@@ -274,7 +313,7 @@ class CommandsTest {
     @TempDir
     lateinit var cache: Path
 
-    /** Serves a remote source; fails, as if offline, unless a test sets it. */
+    /** Serves a remote source. It fails as if there is no network, unless a test replaces it. */
     private var fetch: (URI) -> ByteArray = { error("offline") }
     private val url = "https://x.example/api.json"
     private val api = """{"openapi": "3.1.0", "paths": {}}"""
@@ -310,7 +349,7 @@ class CommandsTest {
         // then
         assertThat(code).isEqualTo(1)
         assertThat(out).contains("$valid: valid")
-        assertThat(err).contains("error: $missing not found")
+        assertThat(err).contains("error[RIALTO-K001] missing.yaml: No such file or directory (K1.7)")
         assertThat(run("validate", "--format", "text", valid).first).isZero()
     }
 
@@ -349,6 +388,40 @@ class CommandsTest {
         // then
         assertThat(code).isEqualTo(64)
         assertThat(out).isEmpty()
+        assertThat(err).contains("Usage:")
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource(
+        value = [
+            "validate --ofline a.yaml,                    unknown option --ofline",
+            "validate --offline --offline a.yaml,         option --offline is given twice",
+            "validate --format json --format json a.yaml, option --format is given twice",
+            "validate --format xml a.yaml,                'option --format takes json or text, not xml'",
+            "bundle a.yaml --output,                      option --output needs a value",
+            "bundle --output --offline a.yaml,            option --output needs a value",
+            "bundle --offline --no-validate --output b.yaml a.yaml, --offline and --no-validate exclude each other",
+            "--version --bogus,                           --version takes no arguments",
+        ],
+    )
+    fun `wrong usage names the argument that is wrong`(
+        args: String,
+        message: String,
+    ) {
+        // when
+        val (_, _, err) = run(*args.split(" ").toTypedArray())
+
+        // then
+        assertThat(err.lines().first()).isEqualTo("error: $message")
+    }
+
+    @Test
+    fun `an unknown command of sources is wrong usage, whatever its options`() {
+        // when
+        val (code, _, err) = run("sources", "pin", "--ofline", "a.yaml")
+
+        // then
+        assertThat(code).isEqualTo(64)
         assertThat(err).startsWith("Usage:")
     }
 
@@ -418,6 +491,72 @@ class CommandsTest {
     }
 
     @Test
+    fun `bundle pins what the contract pins, so the bundle reads the same documents (K4_1, K5_1)`(
+        @TempDir
+        work: Path,
+    ) {
+        // given: a source that changes after the bundle was made
+        val contract = remote(work).toString()
+        val output = work.resolve("out/bundled.rialto.yaml")
+        fetch = { api.toByteArray() }
+
+        // when
+        val (code, _, _) = run("bundle", "--output", output.toString(), contract)
+        fetch = { "$api ".toByteArray() }
+
+        // then
+        assertThat(code).isZero()
+        assertThat(output.resolveSibling("bundled.rialto.lock").readText())
+            .contains("contract: \"bundled.rialto.yaml\"", url)
+        assertThat(run("validate", "--offline", output.toString()).first).isZero()
+    }
+
+    @Test
+    fun `bundle writes the contract as it was validated, also when its file changes meanwhile`(
+        @TempDir
+        work: Path,
+    ) {
+        // given: a fetch, which happens during the validation, that changes the contract
+        val contract = remote(work)
+        val output = work.resolve("bundled.rialto.yaml")
+        fetch = {
+            contract.writeText("no contract")
+            api.toByteArray()
+        }
+
+        // when
+        val (code, _, _) = run("bundle", "--output", output.toString(), contract.toString())
+
+        // then
+        assertThat(code).isZero()
+        assertThat(contract.readText()).isEqualTo("no contract")
+        assertThat(output.readText()).contains(url)
+    }
+
+    @Test
+    fun `bundle to a file with the lock of the contract is refused, also without validation (K4_7)`(
+        @TempDir
+        work: Path,
+    ) {
+        // given: contract.yaml and contract.rialto.yaml both have the lock contract.rialto.lock
+        val contract = remote(work).toString()
+        val output = work.resolve("contract.yaml")
+        fetch = { api.toByteArray() }
+        run("validate", contract)
+
+        listOf("--offline", "--no-validate").forEach { option ->
+            // when
+            val (code, out, err) = run("bundle", option, "--output", output.toString(), contract)
+
+            // then
+            assertThat(code).isEqualTo(1)
+            assertThat(out).isEmpty()
+            assertThat(err).contains("error[RIALTO-K010]", "it is the lock of contract.rialto.yaml")
+            assertThat(output.exists()).isFalse()
+        }
+    }
+
+    @Test
     fun `validate with offline reads remote sources from the cache only`(
         @TempDir
         work: Path,
@@ -445,6 +584,24 @@ class CommandsTest {
 
         // expect
         assertThat(run("validate", "--offline", contract).first).isZero()
+    }
+
+    @Test
+    fun `a run that is interrupted while it fetches exits with 130, without a finding`(
+        @TempDir
+        work: Path,
+    ) {
+        // given
+        val contract = remote(work)
+        fetch = { throw InterruptedException() }
+
+        // when
+        val (code, out, err) = run("sources", "update", contract.toString())
+
+        // then
+        assertThat(code).isEqualTo(130)
+        assertThat(out).isEmpty()
+        assertThat(err.trim()).isEqualTo("error: interrupted")
     }
 
     @Test
@@ -491,7 +648,7 @@ class CommandsTest {
 
         // then
         assertThat(code).isEqualTo(1)
-        val json = ContractMapper.json.readTree(out)
+        val json = JsonMapper().readTree(out)
         val codes = json.at("/contracts/0/diagnostics").values().map { it.path("code").asString() }
         assertThat(json.path("valid").asBoolean()).isFalse()
         assertThat(codes).containsExactly("RIALTO-K010")
@@ -524,4 +681,8 @@ class CommandsTest {
         assertThat(err.toString()).isEqualTo("error[RIALTO-K002] a.yaml: wrong (K1.7)$end")
         assertThat(out.toString()).isEqualTo("warning[RIALTO-K002] a.yaml: careful (K1.7)$end")
     }
+
+    /** Returns the SHA-256 of [bytes] in lower-case hex, the form in which the lock pins a document. */
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

@@ -14,14 +14,17 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Gives a `BigDecimal` property the contract type `decimal(p,s)` with this [precision] and [scale] (K2.12).
+ * Gives a `BigDecimal` property the contract type `decimal(p,s)` (K2.12).
  *
- * The precision is 1 to 38 and the scale 0 up to the precision. On the property of a wrapper (a `value class` or a
- * class with `@ValueObject(wraps = true)`), the wrapper wraps `decimal(p,s)`.
+ * The annotation also works on the property of a wrapper, which then wraps `decimal(p,s)`. A wrapper is a `value class`
+ * or a class with `@ValueObject(wraps = true)`.
+ *
+ * @property precision the total number of digits, from 1 to 38
+ * @property scale the number of digits after the decimal point, from 0 to [precision]
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Decimal(
+public annotation class Decimal(
     val precision: Int,
     val scale: Int,
 )

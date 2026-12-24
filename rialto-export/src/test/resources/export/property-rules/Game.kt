@@ -1,3 +1,4 @@
+
 package example.rules
 
 import dev.buijs.rialto.annotations.AbsentWhen

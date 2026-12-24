@@ -13,6 +13,8 @@
 
 package dev.buijs.rialto.core.validation
 
+import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
 import java.nio.file.Path
@@ -21,8 +23,8 @@ import kotlin.io.path.writeText
 /**
  * Writes small contracts to [work] and validates each one as a whole contract.
  *
- * Each contract gets its sections below a fixed `rialto` and `info`, and the source [files] it reads are written next
- * to it.
+ * Every contract starts with the same `rialto` and `info`, followed by the sections of the test. The source [files]
+ * that it reads are written next to it.
  */
 internal class InlineContract(
     private val work: Path,
@@ -31,14 +33,23 @@ internal class InlineContract(
     private var written = 0
 
     /** Returns each finding of the contract with [sections], as `<code> <pointer>`. */
-    fun findings(sections: String): List<String> {
+    fun findings(sections: String): List<String> = diagnostics(sections).map { "${it.code.id} ${it.location.pointer}" }
+
+    /** Returns the message of each finding of the contract with [sections]. */
+    fun messages(sections: String): List<String> = diagnostics(sections).map { it.message }
+
+    private fun diagnostics(sections: String): List<Diagnostic> {
         files.forEach { (name, text) -> work.resolve(name).writeText(text) }
         val file = work.resolve("case-${written++}.rialto.yaml")
         file.writeText("rialto: '1.0.0'\ninfo: {name: test, version: 1.0.0}\n" + sections.trimIndent())
-        return ContractValidator.validate(file).diagnostics.map { "${it.code.id} ${it.location.pointer}" }
+        return ContractValidator.validate(file).diagnostics
     }
 
-    /** Returns one test per case: the contract in the key must give exactly the findings in the value, in order. */
+    /**
+     * Returns one test for each case.
+     *
+     * @param cases the sections of each contract, with exactly the findings it must give, in order
+     */
     fun cases(cases: Map<String, List<String>>): List<DynamicTest> =
         cases.entries.mapIndexed { index, (sections, expected) ->
             DynamicTest.dynamicTest("$index: ${sections.trimIndent().lines().first()}") {

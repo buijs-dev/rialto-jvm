@@ -6,11 +6,17 @@ plugins {
     application
     // The test contracts of the specification.
     id("rialto-spec")
+    // explicitApi, the ABI dump and the check that public classes are in an api package.
+    id("rialto-api")
 }
+
+// `main` is the entry point of the command, which the JVM calls.
+rialtoApi { outsideApi.add("dev/buijs/rialto/cli/MainKt") }
 
 description = "Rialto command line"
 
 dependencies {
+    implementation(project(":rialto-io"))
     implementation(project(":rialto-core"))
     runtimeOnly("org.slf4j:slf4j-nop:${libs.versions.slf4j.get()}")
 

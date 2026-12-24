@@ -18,12 +18,16 @@ import kotlin.reflect.KClass
 /**
  * Exports the class as a shape of [source] (D4).
  *
- * Its properties are the constructor parameters, or the components of a record, each with an optional [Role] and
- * narrower constraints of its own (D3.5). A [partial] shape keeps absent, present-null and present-value apart (D4.5).
+ * The properties are the `val` and `var` parameters of the primary constructor, or the components of a Java record. A
+ * Kotlin class also has the properties of its superclasses. Each property can have a [Role] and constraints that are
+ * narrower than those of the source (D3.5).
+ *
+ * @property source the class of the type that the shape is made from
+ * @property partial whether the shape tells an absent property, a null and a value apart (D4.5)
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Shape(
+public annotation class Shape(
     val source: KClass<*>,
     val partial: Boolean = false,
 )

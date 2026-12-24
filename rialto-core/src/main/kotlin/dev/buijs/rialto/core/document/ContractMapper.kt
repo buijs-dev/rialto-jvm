@@ -14,12 +14,16 @@
 package dev.buijs.rialto.core.document
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.schema.CoreSchema
 import tools.jackson.core.json.JsonFactory
+import tools.jackson.core.util.DefaultIndenter
+import tools.jackson.core.util.DefaultPrettyPrinter
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.MapperFeature
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectWriter
 import tools.jackson.databind.SerializationFeature
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.dataformat.yaml.YAMLFactory
@@ -29,24 +33,28 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature
 import tools.jackson.module.kotlin.kotlinModule
 
 /**
- * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.Contract] model, in one place.
+ * The Jackson mappers between documents and the [Contract][dev.buijs.rialto.core.model.api.Contract] model.
  *
- * Every reader and writer in this package uses these, so a contract reads the same everywhere: in the validator, the
- * bundle and the lock of a contract.
+ * Everything that reads or writes a contract uses these mappers, including the validator, the bundle and the lock. A
+ * contract is therefore read in the same way everywhere.
  */
-object ContractMapper {
+internal object ContractMapper {
     /**
-     * The factory for plain JSON as the specification defines it: no comments, trailing commas or single quotes.
+     * The factory for plain JSON, without comments, trailing commas or single quotes.
      *
-     * Duplicate keys are caught by [LocatedDocument] itself, so Jackson's defaults need no changes.
+     * The defaults of Jackson already refuse those. They do allow duplicate keys, but [LocatedDocument] refuses those
+     * itself.
      */
     val jsonFactory: JsonFactory = JsonFactory()
 
     /**
-     * The settings of the YAML parser: the core schema and a limit of 64 Mi code points.
+     * The settings of the YAML parser, with the core schema and a limit of 64 Mi code points.
      *
-     * Jackson takes the schema from here as soon as it is given settings. The default limit of 3 MiB is less than large
-     * public OpenAPI documents need. Duplicate keys are allowed here because [LocatedDocument] catches them itself.
+     * **Schema.** Jackson uses the schema of these settings as soon as it is given any settings.
+     *
+     * **Limit.** The default limit of 3 Mi code points is too low for large public OpenAPI documents.
+     *
+     * **Duplicate keys.** They are allowed here, because [LocatedDocument] refuses them itself.
      */
     internal val yamlSettings: LoadSettings =
         LoadSettings
@@ -57,11 +65,16 @@ object ContractMapper {
             .build()
 
     /**
-     * The factory for YAML 1.2 with its core schema: `~` and `Null` are null, `yes` is a string, `0444` is 444 and
-     * `0o14` is 12.
+     * The factory for YAML 1.2 with its core schema.
      *
-     * YAML 1.1 reads `yes` as true and `0444` as an octal number, which would change what an author wrote. Strings that
-     * would read back as something else are written in quotes ([CoreQuoting]).
+     * This schema reads values as follows:
+     *
+     * - `~` and `Null` are null.
+     * - `yes` is a string.
+     * - `0444` is the number 444, and `0o14` is the number 12.
+     *
+     * YAML 1.1 reads `yes` as true and `0444` as an octal number, which would change what an author wrote. When YAML is
+     * written, [YamlQuoting] quotes every string that would be read back as something else.
      */
     val yamlFactory: YAMLFactory =
         YAMLFactory
@@ -71,10 +84,15 @@ object ContractMapper {
             .disable(YAMLWriteFeature.WRITE_DOC_START_MARKER)
             .enable(YAMLWriteFeature.MINIMIZE_QUOTES)
             .enable(YAMLWriteFeature.ALWAYS_QUOTE_NUMBERS_AS_STRINGS)
-            .stringQuotingChecker(CoreQuoting())
+            .stringQuotingChecker(YamlQuoting())
             .build()
 
-    /** The mapper that reads trees into the model; unknown keys (extensions) are left out of the model. */
+    /**
+     * The mapper that reads trees into the model.
+     *
+     * Unknown keys, such as nested extensions, are left out of the model. The top-level extensions of a contract are
+     * kept in [extensions][dev.buijs.rialto.core.model.api.Contract.extensions].
+     */
     val json: ObjectMapper =
         JsonMapper
             .builder(jsonFactory)
@@ -83,7 +101,15 @@ object ContractMapper {
             .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .build()
 
-    /** The mapper that writes the model as YAML, in declaration order, leaving out absent and empty values. */
+    /**
+     * The writer of JSON files, with an indent of two spaces.
+     *
+     * Every platform gets the same bytes, with `\n` as the line break. Jackson itself uses the line break of the platform.
+     */
+    val prettyJson: ObjectWriter =
+        json.writer().with(DefaultPrettyPrinter().withObjectIndenter(DefaultIndenter("  ", "\n")))
+
+    /** The mapper that writes the model as YAML, in declaration order and without absent and empty values. */
     val yaml: ObjectMapper =
         YAMLMapper
             .builder(yamlFactory)

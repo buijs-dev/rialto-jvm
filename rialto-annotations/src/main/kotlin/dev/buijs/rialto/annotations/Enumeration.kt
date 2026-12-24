@@ -14,21 +14,31 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Exports an enum class, a Java enum or a sealed interface as a contract `enum` (`kind: enum`, K2.7).
+ * Exports an enum class, a Java enum or a sealed interface as a contract `enum` (K2.7).
  *
- * An enum class that an exported type refers to is exported without this annotation. The sealed form is a
- * `sealed interface` with one member per value: in Kotlin a `data object`, whose value is its `wire`
- * (`override val wire = "standard"`), and in Java a record without components, whose value is what its `wire()`
- * returns. Without `wire`, the value is the member's name with a lower-case first letter, such as `sameDay` for
- * `SameDay`. A closed enum may take the sealed form too, such as for values that are no valid names in the language.
+ * **When to use it.** An enum class or Java enum that an exported type refers to is also exported without this
+ * annotation. A sealed interface always needs the annotation.
  *
- * An [extensible] enum keeps a value it does not know, so it takes the sealed form with a holder `Other`:
- * `data class Other(override val wire: String)` in Kotlin, `record Other(String wire)` in Java.
+ * **Sealed form.** A sealed interface has one member per value. In Kotlin a member is a `data object` or an `object`,
+ * and its value is its property `wire`, such as `override val wire = "standard"`. In Java a member is a record without
+ * components, and its value is what its `wire()` returns.
  *
- * The annotation is not called `Enum`, because Java, Kotlin and Dart have a class of that name in their core.
+ * **Members without `wire`.** The value is then the name of the member with a lower-case first letter. For example:
+ * `SameDay` has the value `sameDay`. When the interface itself gives `wire` a value, every member needs its own.
+ *
+ * **Closed enums.** A closed enum may use the sealed form too. This helps when its values are not valid names in the
+ * language.
+ *
+ * **Extensible enums.** An [extensible] enum keeps a value that it does not know, which an enum class cannot do. It
+ * therefore needs the sealed form, with a member `Other` that holds the unknown value. Write
+ * `data class Other(override val wire: String)` in Kotlin and `record Other(String wire)` in Java.
+ *
+ * **Name.** The annotation is not called `Enum`, because Java, Kotlin and Dart have a core class with that name.
+ *
+ * @property extensible whether the enum accepts values that it does not know
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Enumeration(
+public annotation class Enumeration(
     val extensible: Boolean = false,
 )

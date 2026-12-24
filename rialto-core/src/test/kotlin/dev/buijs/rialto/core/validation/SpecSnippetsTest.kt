@@ -13,9 +13,9 @@
 
 package dev.buijs.rialto.core.validation
 
-import dev.buijs.rialto.core.diagnostics.Diagnostic
+import dev.buijs.rialto.core.diagnostics.api.Diagnostic
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.document.LocatedDocument
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -28,14 +28,17 @@ import kotlin.io.path.readText
 /**
  * Tests that each contract snippet in the Markdown of the specification is valid against the JSON Schema.
  *
- * The specification explains the format with YAML blocks. A block that no longer fits the schema teaches the reader a
- * contract that every tool rejects, so this tooling checks the blocks of the specification it tests against: the
- * published artifact, or a checkout of rialto-spec.
+ * The specification explains the format with YAML blocks. A block that no longer fits the schema would teach the reader
+ * a contract that every tool rejects.
+ *
+ * The specification under test is the published artifact or a checkout of rialto-spec.
  */
 class SpecSnippetsTest {
     private val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI())
 
-    /** The top-level keys of a contract; a block with only these keys is a contract or a fragment of one. */
+    /**
+     * The top-level keys of a contract. A block with only these keys and extensions is a contract or a fragment of one.
+     */
     private val sections: Set<String> =
         ContractMapper.json
             .readTree(spec.resolve("spec/contract-1.0.0.schema.json").toFile())
@@ -73,13 +76,19 @@ class SpecSnippetsTest {
         }
 
     /**
-     * Returns the findings of the JSON Schema for one YAML [block], or none when the block is not a contract.
+     * Returns the findings of the JSON Schema for one YAML [block].
      *
-     * A block is not a contract when it is the text of a lock (its first line names a `.rialto.lock`), is not a
-     * mapping, or has keys other than the sections of a contract and `x-` extensions. A block with `info` or
-     * `sources` is checked as a whole contract, any other as a fragment. A root's `include` is left out, as in the
-     * bundled form, so the rest of the root is checked too. A snippet leaves out what does not matter to its point,
-     * so the format version is always filled in, and `info` for a whole contract.
+     * **Not a contract.** The result is empty for a block that is not a contract:
+     * - the text of a lock, whose first line names a `.rialto.lock`
+     * - a block that is not a mapping
+     * - a block with other keys than the sections of a contract and `x-` extensions
+     *
+     * **Whole or fragment.** A block with `info` or `sources` is checked as a whole contract, and any other block as a
+     * fragment.
+     *
+     * **Adjustments.** A snippet leaves out what does not matter for its point. A missing format version is therefore
+     * filled in, and so is a missing `info` in a whole contract. An `include` is removed, as in the bundled form, so
+     * that the rest is still checked.
      */
     private fun findings(
         file: Path,

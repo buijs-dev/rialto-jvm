@@ -14,11 +14,16 @@
 package dev.buijs.rialto.annotations
 
 /**
- * Marks a property as `relation: reference`: it refers to an entity instead of owning it (D3.9).
+ * Marks a property that refers to an entity without owning it (`relation: reference`, D3.9).
  *
- * It goes on a property whose type, or element type, is an entity or a union of entities, or a value that is the
- * identity type of exactly one entity, such as `WarehouseId`.
+ * The type of the property, or of its elements, is one of these:
+ *
+ * - an entity
+ * - a union of entities
+ * - the identity type of exactly one entity, such as `WarehouseId`
+ *
+ * A property cannot be both a reference and [Owned].
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.SOURCE)
-annotation class Reference
+public annotation class Reference

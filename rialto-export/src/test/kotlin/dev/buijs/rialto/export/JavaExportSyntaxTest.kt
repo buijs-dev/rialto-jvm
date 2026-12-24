@@ -13,8 +13,9 @@
 
 package dev.buijs.rialto.export
 
-import dev.buijs.rialto.core.model.Property
-import dev.buijs.rialto.core.model.TypeDecl
+import dev.buijs.rialto.core.model.api.Property
+import dev.buijs.rialto.core.model.api.TypeDecl
+import dev.buijs.rialto.export.api.ContractExporter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
@@ -28,7 +29,11 @@ class JavaExportSyntaxTest : ExportTestBase() {
     @Test
     fun `Java with every form the exporter reads past exports its annotated records alone`() {
         // when
-        val types = ContractExporter.build(listOf(fixture("syntax-java")), base = null).valueOrFail().types
+        val types =
+            ContractExporter
+                .build(listOf(fixture("syntax-java")), base = null)
+                .valueOrFail()
+                .contract.types
 
         // then
         assertThat(types).containsOnlyKeys("Syntax", "After")

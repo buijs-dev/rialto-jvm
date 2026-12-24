@@ -17,7 +17,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 
-/** The lexical grammar of Kotlin, as far as the exporter reads it (docs/annotations.md). */
+/**
+ * Tests that [KotlinLexer] follows the lexical grammar of Kotlin, for the parts that the exporter reads
+ * (docs/annotations.md).
+ */
 class KotlinLexerTest {
     @Test
     fun `a source splits into names, keywords, symbols and line breaks`() {
@@ -192,11 +195,17 @@ class KotlinLexerTest {
                 "(",
                 ")",
                 "1.2",
-                ".",
-                "3",
+                ".3",
                 "3",
                 ".",
             )
+    }
+
+    @Test
+    fun `a number may start with a dot before a digit, but not with a range`() {
+        // expect
+        assertThat(texts(".5 -.5e3 .5f 1...5 a..5 .e .5.5"))
+            .containsExactly(".5", "-", ".5e3", ".5f", "1", "..", ".5", "a", "..", "5", ".", "e", ".5", ".5")
     }
 
     @Test
@@ -205,10 +214,14 @@ class KotlinLexerTest {
         assertThat(FAILURES.keys.map(::failure)).containsExactlyElementsOf(FAILURES.values)
     }
 
-    /** Returns the text of each token; a line break as [NEWLINE]. */
+    /** Returns the text of each token. A line break has the text [NEWLINE]. */
     private fun texts(source: String): List<String> = KotlinLexer(source).lex().tokens.map { it.text }
 
-    /** Returns the parts of the first token, a string: each as its kind and its text, or the texts of its tokens. */
+    /**
+     * Returns the parts of the string that is the first token in [source].
+     *
+     * Each part is shown as its kind, followed by its text or by the texts of its tokens.
+     */
     private fun parts(source: String): List<String> =
         KotlinLexer(source).lex().tokens.first().parts.map { part ->
             when (part) {
@@ -235,7 +248,7 @@ class KotlinLexerTest {
         /** A dollar sign, to build the prefix of a multi-dollar interpolated string. */
         const val D = "$"
 
-        /** Sources that do not read, with the line and message of the failure. */
+        /** Sources that cannot be read, each with the line and message of the failure. */
         val FAILURES =
             linkedMapOf(
                 "a\n/* open /* nested */" to "2 A comment is not closed",
