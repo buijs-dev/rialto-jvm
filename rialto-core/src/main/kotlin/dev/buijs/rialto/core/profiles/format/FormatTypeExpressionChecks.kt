@@ -87,7 +87,10 @@ internal class FormatTypeExpressionChecks(
 ) {
     private val types = context.contract.types
 
-    fun check(use: FormatTypeUse) {
+    /** Checks each of [uses], in their order. */
+    fun check(uses: List<FormatTypeUse>) = uses.forEach(::check)
+
+    private fun check(use: FormatTypeUse) {
         val expression = TypeExpression.parse(use.text)
         if (expression == null) {
             context.error(

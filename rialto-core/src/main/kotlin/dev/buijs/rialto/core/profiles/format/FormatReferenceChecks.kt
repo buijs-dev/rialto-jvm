@@ -75,6 +75,9 @@ internal class FormatReferenceChecks(
             }
         }
 
+    /** Checks each of [references], in their order. */
+    fun check(references: List<Reference>) = references.forEach(::check)
+
     fun check(reference: Reference) =
         when (reference) {
             is Reference.Name -> name(reference)

@@ -48,24 +48,24 @@ internal object FormatChecks : ContractChecks {
 
         FormatNameChecks.run(context)
 
-        contract.typeExpressions().forEach(expressions::check)
-        contract.typeReferences().forEach(references::check)
+        expressions.check(contract.typeExpressions())
+        references.check(contract.typeReferences())
         paths.projections()
 
-        contract.shapeReferences().forEach(references::check)
+        references.check(contract.shapeReferences())
         paths.shapes()
 
-        contract.operationReferences().forEach(references::check)
-        contract.eventReferences().forEach(references::check)
-        contract.mappingReferences().forEach(references::check)
-        contract.storageReferences().forEach(references::check)
+        references.check(contract.operationReferences())
+        references.check(contract.eventReferences())
+        references.check(contract.mappingReferences())
+        references.check(contract.storageReferences())
 
-        contract.viewReferences().forEach(references::check)
-        contract.slotExpressions().forEach(expressions::check)
-        contract.navigationReferences().forEach(references::check)
+        references.check(contract.viewReferences())
+        expressions.check(contract.slotExpressions())
+        references.check(contract.navigationReferences())
 
-        contract.authReferences().forEach(references::check)
-        contract.sourceReferences().forEach(references::check)
+        references.check(contract.authReferences())
+        references.check(contract.sourceReferences())
         FormatDialectChecks.run(context)
     }
 }
