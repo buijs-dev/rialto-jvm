@@ -1,0 +1,22 @@
+name: macOS
+
+# The build and its tests on macOS (build.yml). Apart from ci.yml, so a wait for a macOS runner holds up no snapshot.
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      os: '["macos-latest"]'
