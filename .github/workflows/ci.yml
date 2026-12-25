@@ -1,6 +1,6 @@
 name: CI
 
-# Builds and tests on Linux and Windows (build.yml), uploads the coverage of every test to Codecov, and on develop then
+# Builds and tests on Linux and Windows (build.yml), with the coverage of the Linux build to Codecov, and on develop then
 # publishes the -SNAPSHOT version of every published module to Repsy, only when all of that passed. macOS has its own
 # workflow (macos.yml), as its runners can take long to start: the snapshot does not wait for it.
 #
@@ -25,15 +25,10 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       os: '["ubuntu-latest", "windows-latest"]'
-
-  coverage:
-    uses: buijs-dev/ci-templates/.github/workflows/coverage.yml@main
-    with:
-      root-dir: ${{ vars.ROOT_DIR || '.' }}
     secrets: inherit
 
   snapshot:
-    needs: [ build, coverage ]
+    needs: [ build ]
     if: github.ref == 'refs/heads/develop'
     uses: buijs-dev/ci-templates/.github/workflows/publish-snapshot.yml@main
     with:

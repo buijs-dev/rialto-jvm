@@ -11,6 +11,8 @@ name: Build
 # line ends differ. The conformance run, which tests no platform code of its own, runs on Linux only, and so does the
 # coverage check: some lines, such as those for POSIX rights, run on Linux and macOS only. Windows skips the HTML
 # coverage report too: JaCoCo's parallel HTML reports share a jar there and fail on it with "Stream closed".
+# Linux uploads the combined coverage report of all modules, which `check` writes (dev.buijs.conventions.coverage), to
+# Codecov.
 # ci.yml calls this for Linux and Windows, macos.yml for macOS.
 on:
   workflow_call:
@@ -19,6 +21,10 @@ on:
         description: The runners to build on, as a JSON array.
         type: string
         required: true
+    secrets:
+      CODECOV_TOKEN:
+        description: Needed on Linux only, for the upload of the coverage.
+        required: false
 
 permissions:
   contents: read
@@ -72,6 +78,15 @@ jobs:
       - name: Build and test
         working-directory: rialto-jvm
         run: ./gradlew check kotlinStyleCheck :rialto-cli:installDist ${{ steps.spec.outputs.gradle-args }} ${{ runner.os == 'Windows' && '-x koverVerify -x koverHtmlReport' || '' }} --continue --stacktrace
+
+      - name: Upload coverage to Codecov
+        if: runner.os == 'Linux'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          working-directory: rialto-jvm
+          files: build/reports/kover/report.xml
+          fail_ci_if_error: true
 
       - name: Conformance
         if: runner.os == 'Linux'

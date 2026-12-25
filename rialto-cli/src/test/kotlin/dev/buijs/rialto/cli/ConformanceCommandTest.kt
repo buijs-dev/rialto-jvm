@@ -33,9 +33,12 @@ class ConformanceCommandTest {
     @TempDir
     lateinit var work: Path
 
+    /** The JVM options are those of the installed command (rialto-cli/build.gradle.kts): it starts once per contract. */
     private val rialto =
         arrayOf(
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-XX:TieredStopAtLevel=1",
+            "-XX:+UseSerialGC",
             "-cp",
             System.getProperty("java.class.path"),
             "dev.buijs.rialto.cli.MainKt",
