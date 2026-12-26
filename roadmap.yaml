@@ -14,7 +14,7 @@ slices:
     summary: "the domain and mapping checks, `jsonschema` sources, the annotations and the export"
   "2":
     status: planned
-    summary: "the checks and the export of REST and errors"
+    summary: "the checks and the export of REST and errors, running generators from Gradle"
   "3":
     status: planned
     summary: "the checks and the export of persistence"
@@ -44,4 +44,4 @@ slices:
     summary: "the checks and the export of versioning"
   "10":
     status: planned
-    summary: "running generators, and the registry commands of the CLI"
+    summary: "running generators from the CLI, the generator protocol, pinning generators, and the registry commands"

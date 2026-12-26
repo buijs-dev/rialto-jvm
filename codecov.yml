@@ -1,0 +1,5 @@
+# Gradle takes the tests and their coverage reports from the build cache when their inputs did not change
+# (org.gradle.caching). Such a report keeps the time at which the tests ran, and Codecov rejects a report older than 12
+# hours (REPORT_EXPIRED), which shows as 0% coverage. So its age is not checked.
+codecov:
+  max_report_age: off

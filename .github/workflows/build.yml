@@ -86,6 +86,8 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           working-directory: rialto-jvm
           files: build/reports/kover/report.xml
+          # Only the combined report: the search also finds the report of each module and the coverage.json of rialto-spec.
+          disable_search: true
           fail_ci_if_error: true
 
       - name: Conformance

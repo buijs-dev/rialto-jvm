@@ -495,7 +495,7 @@ tooling and to the generators.
 |---|---|---|---|
 | 0 | Foundation | The whole contract format: model, reading, include and bundle, local and remote sources, format checks; `validate`, `bundle`, `sources update` | ✅ done |
 | 1 | Domain and mapping | Profile checks, `jsonschema` sources, annotations, export from Kotlin and Java (`rialtoExport`) | ✅ current |
-| 2 | REST and errors | Profile checks | planned |
+| 2 | REST and errors | Profile checks, generator API, generating from Gradle | planned |
 | 3 | Persistence | Profile checks | planned |
 | 4 | Query | Profile checks | planned |
 | 5 | Lifecycle | Profile checks | planned |
@@ -503,4 +503,4 @@ tooling and to the generators.
 | 7 | Events | Profile checks | planned |
 | 8 | Presentation | Profile checks | planned |
 | 9 | Versions and compatibility | `diff` between contract versions | planned |
-| 10 | Ecosystem | Generator API and protocol, `generate`, generator pins in the lock, registry, Maven resolver | planned |
+| 10 | Ecosystem | Generator protocol, `rialto generate`, generator pins in the lock, registry, Maven resolver | planned |
