@@ -1,0 +1,47 @@
+# What rialto-jvm does in each slice on the way to 1.0.0.
+# The roadmap at https://rialto.buijs.dev/roadmap/ is built from this file on develop.
+# The slices and their names are in roadmap-slices.yaml of rialto-spec.
+#
+# The status is planned, in-progress or done. The first pull request of a slice sets in-progress,
+# and the pull request that finishes the slice in this repository sets done.
+# A slice that does not touch this repository is left out.
+slices:
+  "0":
+    status: done
+    summary: "loading, validating and bundling a contract, the CLI and the Gradle plugin"
+  "1":
+    status: done
+    summary: "the domain and mapping checks, `jsonschema` sources, the annotations and the export"
+  "2":
+    status: planned
+    summary: "the checks and the export of REST and errors"
+  "3":
+    status: planned
+    summary: "the checks and the export of persistence"
+  "3a":
+    status: planned
+    summary: "one reader for Flyway migrations"
+  "3b":
+    status: planned
+    summary: "reading the DDL of MySQL and MariaDB"
+  "4":
+    status: planned
+    summary: "the checks and the export of queries"
+  "5":
+    status: planned
+    summary: "the checks and the export of the lifecycle"
+  "6":
+    status: planned
+    summary: "the checks and the export of auth"
+  "7":
+    status: planned
+    summary: "the checks and the export of events"
+  "8":
+    status: planned
+    summary: "the checks and the export of presentation"
+  "9":
+    status: planned
+    summary: "the checks and the export of versioning"
+  "10":
+    status: planned
+    summary: "running generators, and the registry commands of the CLI"
