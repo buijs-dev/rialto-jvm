@@ -6,7 +6,7 @@ name: Build
 # changes both), else develop.
 # The tests read the published artifact dev.buijs.rialto:rialto-spec at rialtoSpecVersion, or that checkout when it is
 # of a branch with the same name (-Prialto.spec), as the artifact does not have the changes of the slice yet.
-# The convention plugins (dev.buijs.conventions.settings, dev.buijs.kotlin-style) come from the snapshots on Repsy.
+# The convention plugins (dev.buijs.conventions.settings, dev.buijs.kotlin-style) come from the releases on Repsy.
 # Rialto supports Linux, macOS and Windows: the build and its tests also run on Windows, where paths, file locks and
 # line ends differ. The conformance run, which tests no platform code of its own, runs on Linux only, and so does the
 # coverage check: some lines, such as those for POSIX rights, run on Linux and macOS only. Windows skips the HTML
