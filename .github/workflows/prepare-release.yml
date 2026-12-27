@@ -18,3 +18,4 @@ jobs:
     uses: buijs-dev/ci-templates/.github/workflows/prepare-release.yml@main
     with:
       root-dir: ${{ vars.ROOT_DIR || '.' }}
+    secrets: inherit
