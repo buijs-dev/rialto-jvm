@@ -9,7 +9,7 @@ pluginManagement {
 }
 
 plugins {
-    id("dev.buijs.conventions.settings") version "1.0.0"
+    id("dev.buijs.conventions.settings") version "1.1.0"
 }
 
 include(":rialto-annotations")
