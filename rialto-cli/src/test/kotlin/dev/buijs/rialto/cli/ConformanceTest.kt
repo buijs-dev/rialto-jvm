@@ -276,10 +276,12 @@ class ConformanceTest {
     fun `stopping a run stops its commands, starts no other, and gives no results`() {
         // given
         val file = contract("valid/a-slow.yaml", "# tool: sleep")
+        val otherFile = contract("valid/b-slow.yaml", "# tool: sleep")
         val processes = ConformanceProcesses()
         val slow = processes.start(ProcessBuilder(tool + file.toString()))!!
-        val other = processes.start(ProcessBuilder(tool + file.toString()))!!
+        val other = processes.start(ProcessBuilder(tool + otherFile.toString()))!!
         started(file)
+        started(otherFile)
 
         // when: as the shutdown hook does
         val thrown = runCatching { processes.use { processes.stop() } }.exceptionOrNull()
