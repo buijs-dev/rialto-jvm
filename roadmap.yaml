@@ -13,7 +13,7 @@ slices:
     status: done
     summary: "the domain and mapping checks, `jsonschema` sources, the annotations and the export"
   "2":
-    status: planned
+    status: in-progress
     summary: "the checks and the export of REST and errors, running generators from Gradle"
   "3":
     status: planned
