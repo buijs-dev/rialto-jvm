@@ -14,6 +14,7 @@ package dev.buijs.rialto.core.profiles.mapping
 
 import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.model.api.Mapping
+import dev.buijs.rialto.core.model.api.MappingProperty
 import dev.buijs.rialto.core.validation.Pointer
 
 /**
@@ -36,10 +37,8 @@ internal class MappingEntry(
      */
     val pathKeys: Set<String> =
         mapping.properties
-            .filter { (key, property) ->
-                val external = property.storedVersion || (property.custom && key in source.names)
-                '.' in key && target is MappingSide.Internal && !external
-            }.keys
+            .filter { (key, property) -> isTargetPathKey(key, property) }
+            .keys
 
     /** The steps of each key that names a property of the target. */
     val targetSteps: Set<List<String>> =
@@ -60,11 +59,27 @@ internal class MappingEntry(
      * It is one when a side is a union of the contract, or when both sides are union schemas. A single union schema is
      * not enough, because the other side may be a type with only the shared properties of the variants.
      */
-    val betweenUnions: Boolean =
-        listOf(source, target).let { sides ->
-            val declared = sides.filterIsInstance<MappingSide.Internal>().any { it.union != null }
-            declared || sides.all { it is MappingSide.External && it.schema.union }
+    val betweenUnions: Boolean = hasContractUnion() || hasOnlySchemaUnions()
+
+    private fun isTargetPathKey(
+        key: String,
+        property: MappingProperty,
+    ): Boolean {
+        if ('.' !in key || target !is MappingSide.Internal) {
+            return false
         }
+
+        val belongsToExternalSource = property.storedVersion || (property.custom && key in source.names)
+        return !belongsToExternalSource
+    }
+
+    private fun hasContractUnion(): Boolean = isContractUnion(source) || isContractUnion(target)
+
+    private fun hasOnlySchemaUnions(): Boolean = isSchemaUnion(source) && isSchemaUnion(target)
+
+    private fun isContractUnion(side: MappingSide): Boolean = side is MappingSide.Internal && side.union != null
+
+    private fun isSchemaUnion(side: MappingSide): Boolean = side is MappingSide.External && side.schema.union
 
     /**
      * Returns the discriminators of the schema [side] whose value is already known.
@@ -83,8 +98,7 @@ internal class MappingEntry(
                 if (mapping.variants.isEmpty()) {
                     side.variantOf
                 } else {
-                    side.variantOf +
-                        side.discriminators
+                    side.variantOf + side.discriminators
                 }
             }
         }

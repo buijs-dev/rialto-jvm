@@ -58,9 +58,16 @@ internal class MappingCoverageChecks(
                     label = MappingDirection.TO_TARGET.label,
                     fills = { key, _ -> listOf(key) },
                 )
-            uncovered.inTarget.forEach { name -> coverage(direction, name, "$name: {source: <property>}", "M2.8") }
-            uncovered.insideTarget.forEach { path -> coverage(direction, path, "$path: {source: <property>}", "M2.10") }
-            competing(direction)
+
+            for (name in uncovered.inTarget) {
+                reportMissingCoverage(direction, name, "$name: {source: <property>}", "M2.8")
+            }
+
+            for (path in uncovered.insideTarget) {
+                reportMissingCoverage(direction, path, "$path: {source: <property>}", "M2.10")
+            }
+
+            checkCompetingEntries(direction)
         }
 
         if (mapping.direction.towardSource) {
@@ -69,14 +76,18 @@ internal class MappingCoverageChecks(
                     input = target,
                     output = source,
                     label = MappingDirection.TO_SOURCE.label,
-                    fills = { key, entry -> entry.source?.paths ?: listOf(key) },
+                    fills = { key, property -> property.source?.paths ?: listOf(key) },
                 )
-            uncovered.inSource.forEach { name -> coverage(direction, name, "<property>: {source: $name}", "M2.8") }
-            competing(direction)
+
+            for (name in uncovered.inSource) {
+                reportMissingCoverage(direction, name, "<property>: {source: $name}", "M2.8")
+            }
+
+            checkCompetingEntries(direction)
         }
     }
 
-    private fun error(
+    private fun reportError(
         message: String,
         pointer: Pointer,
         hint: String,
@@ -88,12 +99,12 @@ internal class MappingCoverageChecks(
      *
      * @param example an entry that covers it
      */
-    private fun coverage(
+    private fun reportMissingCoverage(
         direction: Direction,
         name: String,
         example: String,
         requirement: String,
-    ) = error(
+    ) = reportError(
         message =
             "Required property '$name' of ${direction.output.reference} has no coverage ${direction.label} from " +
                 direction.input.reference,
@@ -111,37 +122,44 @@ internal class MappingCoverageChecks(
      * Toward the target, an entry fills its key. Toward the source, it fills its `source` paths, or its key when it has
      * no `source`. Presence flags are left out.
      */
-    private fun competing(direction: Direction) {
-        val side = "${direction.output.reference} ${direction.label}"
-        val filled = mutableMapOf<String, String>()
-        mapping.properties
-            .filterValues { it.presence == null }
-            .forEach { (key, entry) ->
-                direction.fills(key, entry).distinct().forEach { path ->
-                    val other = filled.entries.firstOrNull { (seen, _) -> overlaps(direction.output, seen, path) }
-                    if (other == null) {
-                        filled[path] = key
-                    } else {
-                        error(
-                            message =
-                                "'$key' and '${other.value}' both fill " +
-                                    "'${listOf(path, other.key).maxBy { it.length }}' of $side",
-                            pointer = at / ContractKeys.PROPERTIES / key,
-                            hint = "Fill it from one entry; one for the other direction goes in a mapping of its own",
-                            requirement = "C5.2",
-                        )
-                    }
+    private fun checkCompetingEntries(direction: Direction) {
+        val keyByPath = mutableMapOf<String, String>()
+        for ((key, path) in filledPaths(direction)) {
+            val conflict =
+                keyByPath.entries.firstOrNull { (existingPath, _) ->
+                    pathsOverlap(direction.output, existingPath, path)
                 }
+
+            if (conflict == null) {
+                keyByPath[path] = key
+            } else {
+                val deepestPath = listOf(path, conflict.key).maxBy { it.length }
+                reportError(
+                    message =
+                        "'$key' and '${conflict.value}' both fill '$deepestPath' of ${direction.output.reference} " +
+                            direction.label,
+                    pointer = at / ContractKeys.PROPERTIES / key,
+                    hint = "Fill it from one entry; one for the other direction goes in a mapping of its own",
+                    requirement = "C5.2",
+                )
             }
+        }
     }
 
+    /** Returns each key under `properties` with each path that it fills in the output of [direction]. */
+    private fun filledPaths(direction: Direction): List<Pair<String, String>> =
+        mapping.properties
+            .filterValues { it.presence == null }
+            .flatMap { (key, property) -> direction.fills(key, property).distinct().map { path -> key to path } }
+
     /** Returns whether two paths on [side] are the same, or one lies inside the other. */
-    private fun overlaps(
+    private fun pathsOverlap(
         side: MappingSide,
-        one: String,
-        other: String,
+        first: String,
+        second: String,
     ): Boolean {
-        val (short, long) = listOf(one, other).map(side::stepsOf).sortedBy { it.size }
-        return long.isWithin(short)
+        val firstSteps = side.stepsOf(first)
+        val secondSteps = side.stepsOf(second)
+        return firstSteps.isAtOrUnder(secondSteps) || secondSteps.isAtOrUnder(firstSteps)
     }
 }

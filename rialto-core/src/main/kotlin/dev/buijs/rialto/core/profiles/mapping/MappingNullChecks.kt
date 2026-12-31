@@ -72,10 +72,16 @@ internal class MappingNullChecks(
                 types.resolvePath(side.reference, end.path)?.nullable == true
             }
             is MappingSide.External -> {
-                val steps = side.stepsOf(end.path)
-                val prefixes = steps.indices.map { steps.take(it + 1) }
-                val onPath = prefixes.map { side.at(it) ?: return false }
-                onPath.any { it.nullable }
+                var current = side.schema
+                var anyNullable = false
+                for (step in side.stepsOf(end.path)) {
+                    current = current.properties[step] ?: return false
+                    if (current.nullable) {
+                        anyNullable = true
+                    }
+                }
+
+                anyNullable
             }
         }
 

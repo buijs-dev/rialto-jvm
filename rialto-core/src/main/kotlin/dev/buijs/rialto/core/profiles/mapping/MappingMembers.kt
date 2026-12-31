@@ -53,13 +53,19 @@ internal data class MappingMembers(
  */
 internal val MappingProperty.enumKey: String?
     get() =
-        listOf(
-            ContractKeys.MEMBERS to members.isNotEmpty(),
-            ContractKeys.FALLBACK to (fallback != null),
-            ContractKeys.UNKNOWN to keepsUnknown,
-        ).firstOrNull { (_, declared) -> declared }?.first
+        when {
+            members.isNotEmpty() -> ContractKeys.MEMBERS
+            fallback != null -> ContractKeys.FALLBACK
+            keepsUnknown -> ContractKeys.UNKNOWN
+            else -> null
+        }
 
-/** Where in a property the enum values of a mapping are (M3.5). */
+/**
+ * The place in a property of the values that a mapping relates.
+ *
+ * [MappingValueChecks] looks for enum values there (M3.5), and [MappingNestedChecks] for values that need a mapping of
+ * their own (M4.1).
+ */
 internal enum class MappingMemberPlace(
     private val prefix: String,
 ) {
@@ -171,14 +177,19 @@ internal class MappingMemberLookup(
     ): MappingMembers? {
         val schema = side.at(name)?.let(place::of) ?: return null
         val label = "values of ${place.label("${side.reference}/$name")}"
-        val text = JSON_STRING in schema.types.orEmpty()
-        val values = schema.enum?.filterNot { it.isNull }
-        val strings = values.orEmpty().filter { it.isString }.map { it.asString() }
-        val untyped = schema.types == null && strings.size == values?.size
-        return when {
-            values == null -> MappingMembers(closed = false, members = emptyList(), label = label).takeIf { text }
-            text || untyped -> MappingMembers(closed = true, members = strings, label = label)
-            else -> null
+        val allowsString = JSON_STRING in schema.types.orEmpty()
+        val enumValues = schema.enum?.filterNot { it.isNull }
+
+        if (enumValues == null) {
+            return if (allowsString) MappingMembers(closed = false, members = emptyList(), label = label) else null
+        }
+
+        val stringValues = enumValues.filter { it.isString }.map { it.asString() }
+        val isUntypedStringEnum = schema.types == null && stringValues.size == enumValues.size
+        return if (allowsString || isUntypedStringEnum) {
+            MappingMembers(closed = true, members = stringValues, label = label)
+        } else {
+            null
         }
     }
 

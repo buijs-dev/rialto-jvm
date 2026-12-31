@@ -77,28 +77,40 @@ internal class MappingPair(
          * - an entry with `custom: true`, `presence`, `version: stored` or a `source` per form (L1.7)
          */
         fun of(entry: MappingEntry): List<MappingPair> {
-            val (mapping, source, target) = Triple(entry.mapping, entry.source, entry.target)
-            return mapping.properties.mapNotNull { (name, property) ->
-                val sourceName = property.sourcePath ?: return@mapNotNull null
-                val named =
-                    source.stepsOf(sourceName).first() in source.names && target.stepsOf(name).first() in target.names
-                val constant = sourceName in entry.sourceConstants || name in entry.targetConstants
-                val sourceEnd = MappingEnd(source, sourceName)
-                val targetEnd = MappingEnd(target, name)
-                val flows = flows(mapping, property, sourceEnd, targetEnd)
-                val pointer = entry.at / ContractKeys.PROPERTIES / name
-                MappingPair(property, sourceEnd, targetEnd, flows, pointer).takeIf { named && !constant }
+            val mapping = entry.mapping
+            val source = entry.source
+            val target = entry.target
+            return mapping.properties.mapNotNull { (targetPath, property) ->
+                val sourcePath = property.sourcePath ?: return@mapNotNull null
+                val bothSidesExist =
+                    source.stepsOf(sourcePath).first() in source.names &&
+                        target.stepsOf(targetPath).first() in target.names
+                val isDiscriminatorConstant =
+                    sourcePath in entry.sourceConstants || targetPath in entry.targetConstants
+                if (!bothSidesExist || isDiscriminatorConstant) {
+                    return@mapNotNull null
+                }
+
+                val sourceEnd = MappingEnd(source, sourcePath)
+                val targetEnd = MappingEnd(target, targetPath)
+                MappingPair(
+                    property = property,
+                    source = sourceEnd,
+                    target = targetEnd,
+                    flows = flows(mapping, property, sourceEnd, targetEnd),
+                    pointer = entry.at / ContractKeys.PROPERTIES / targetPath,
+                )
             }
         }
 
         /** Returns the flow of each direction [mapping] declares between [source] and [target]. */
         private fun flows(
             mapping: Mapping,
-            entry: MappingProperty,
+            property: MappingProperty,
             source: MappingEnd,
             target: MappingEnd,
         ): List<MappingValueFlow> {
-            val converter = entry.converter
+            val converter = property.converter
             val toTarget =
                 MappingValueFlow(
                     direction = MappingDirection.TO_TARGET,

@@ -69,9 +69,6 @@ internal sealed class MappingSide {
 
         override fun stepsOf(path: String): List<String> = schema.stepsOf(path)
 
-        /** Returns the schema at the [path], or null when one of its names is missing. */
-        fun at(path: String): Schema? = at(stepsOf(path))
-
         /** Returns the schema at the end of [steps], or null when one of them is missing. */
         fun at(steps: List<String>): Schema? =
             steps.fold(schema as Schema?) { current, name -> current?.properties?.get(name) }

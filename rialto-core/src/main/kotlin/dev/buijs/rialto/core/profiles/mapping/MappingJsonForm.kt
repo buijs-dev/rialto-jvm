@@ -29,11 +29,23 @@ import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.PERIOD
 import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.STRING
 import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.UUID
 import dev.buijs.rialto.core.model.api.TypeExpression.Scalar.Companion.ZONED_DATE_TIME
-import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm.Companion.withSchema
 import dev.buijs.rialto.core.sources.api.Schema
 
 /** The JSON form of the values of one side of a pair (M3.13). */
 internal sealed interface MappingJsonForm {
+    /** Returns how a finding names this form. */
+    fun describe(): String =
+        when (this) {
+            is Scalar -> name
+            is ListOf -> "a list of ${element.describe()}"
+            is MapOf -> "a map of ${value.describe()}"
+            is OfSchema -> describeSchema(schema)
+            is Enumerated -> "an enum"
+            is Anything -> "any JSON value"
+            is Reference -> "a reference to $entity, sent as ${identity.describe()} or as an object"
+            is Composite -> "an object"
+        }
+
     /** Any JSON value, which is the form of the contract scalar `json`. */
     data object Anything : MappingJsonForm
 
@@ -95,36 +107,36 @@ internal sealed interface MappingJsonForm {
         fun of(schema: Schema): MappingJsonForm =
             if (schema.enum != null && schema.types == setOf(STRING_TYPE)) Enumerated else OfSchema(schema)
 
-        /** Returns whether the values of [a] and [b] correspond (M3.13). */
+        /** Returns whether the values of [first] and [second] correspond (M3.13). */
         fun correspond(
-            a: MappingJsonForm,
-            b: MappingJsonForm,
+            first: MappingJsonForm,
+            second: MappingJsonForm,
         ): Boolean =
             when {
-                a is Reference -> correspond(a.identity, b) || correspond(Composite, b)
-                b is Reference -> correspond(b, a)
-                a is OfSchema && b is OfSchema -> schemas(a.schema, b.schema)
-                a is OfSchema -> withSchema(b, a.schema)
-                b is OfSchema -> withSchema(a, b.schema)
-                a is Anything || b is Anything -> true
-                else -> contract(a, b)
+                first is Reference -> correspond(first.identity, second) || correspond(Composite, second)
+                second is Reference -> correspond(second, first)
+                first is OfSchema && second is OfSchema -> schemasCorrespond(first.schema, second.schema)
+                first is OfSchema -> contractCorrespondsToSchema(second, first.schema)
+                second is OfSchema -> contractCorrespondsToSchema(first, second.schema)
+                first is Anything || second is Anything -> true
+                else -> contractFormsCorrespond(first, second)
             }
 
         /**
-         * Returns whether [a] and [b] correspond when each reference is sent as its identity (M3.13).
+         * Returns whether [first] and [second] correspond when each reference is sent as its identity (M3.13).
          *
-         * The values then need no mapping of their own. The result is false when neither form holds a reference, and when
-         * an identity is a value object, which does need such a mapping.
+         * The values then need no mapping of their own. The result is false when neither form holds a reference, and
+         * when an identity is a value object, which does need such a mapping.
          */
         fun byIdentity(
-            a: MappingJsonForm,
-            b: MappingJsonForm,
+            first: MappingJsonForm,
+            second: MappingJsonForm,
         ): Boolean {
-            val left = identityOf(a)
-            val right = identityOf(b)
-            val referenced = left != a || right != b
-            val scalar = listOf(left, right).none(::isComposite)
-            return referenced && scalar && correspond(left, right)
+            val firstAsIdentity = replaceReferencesWithIdentity(first)
+            val secondAsIdentity = replaceReferencesWithIdentity(second)
+            val hasReference = firstAsIdentity != first || secondAsIdentity != second
+            val neitherIsComposite = !isComposite(firstAsIdentity) && !isComposite(secondAsIdentity)
+            return hasReference && neitherIsComposite && correspond(firstAsIdentity, secondAsIdentity)
         }
 
         /** Returns whether the values of [form], or the content of its collection, are objects of a contract type. */
@@ -136,41 +148,12 @@ internal sealed interface MappingJsonForm {
             }
 
         /** Returns [form] with each reference it holds replaced by the form of its identity. */
-        private fun identityOf(form: MappingJsonForm): MappingJsonForm =
+        private fun replaceReferencesWithIdentity(form: MappingJsonForm): MappingJsonForm =
             when (form) {
                 is Reference -> form.identity
-                is ListOf -> ListOf(identityOf(form.element))
-                is MapOf -> MapOf(identityOf(form.value))
+                is ListOf -> ListOf(replaceReferencesWithIdentity(form.element))
+                is MapOf -> MapOf(replaceReferencesWithIdentity(form.value))
                 else -> form
-            }
-
-        /** Returns how a finding names [form]. */
-        fun describe(form: MappingJsonForm): String =
-            when (form) {
-                is Scalar -> {
-                    form.name
-                }
-                is ListOf -> {
-                    "a list of ${describe(form.element)}"
-                }
-                is MapOf -> {
-                    "a map of ${describe(form.value)}"
-                }
-                is OfSchema -> {
-                    describe(form.schema)
-                }
-                is Enumerated -> {
-                    "an enum"
-                }
-                is Anything -> {
-                    "any JSON value"
-                }
-                is Reference -> {
-                    "a reference to ${form.entity}, sent as ${describe(form.identity)} or as an object"
-                }
-                else -> {
-                    "an object"
-                }
             }
 
         /**
@@ -178,19 +161,19 @@ internal sealed interface MappingJsonForm {
          *
          * A schema whose types contradict each other admits no value other than null.
          */
-        private fun describe(schema: Schema): String {
+        private fun describeSchema(schema: Schema): String {
             val types = schema.types?.sorted() ?: return "a schema without a declared type"
             if (types.isEmpty()) {
                 return "a schema that admits no value other than null"
             }
 
             val formats = schema.formats.sorted()
-            val type = types.joinToString(" or ")
-            val article = if (type.first() in "aeiou") "an" else "a"
+            val typeLabel = types.joinToString(" or ")
+            val article = if (typeLabel.first() in "aeiou") "an" else "a"
             return if (formats.isEmpty()) {
-                "$article $type schema"
+                "$article $typeLabel schema"
             } else {
-                "$article $type schema with format ${formats.joinToString()}"
+                "$article $typeLabel schema with format ${formats.joinToString()}"
             }
         }
 
@@ -200,7 +183,7 @@ internal sealed interface MappingJsonForm {
          * Scalars are compared by the table of M3.13, and other values by their structure. A schema that admits no
          * value other than null corresponds only when it does admit null, also to `json`.
          */
-        private fun withSchema(
+        private fun contractCorrespondsToSchema(
             form: MappingJsonForm,
             schema: Schema,
         ): Boolean {
@@ -211,17 +194,17 @@ internal sealed interface MappingJsonForm {
             }
 
             return when (form) {
-                is ListOf -> ARRAY in types && nested(form.element, schema.items)
-                is MapOf -> OBJECT in types && nested(form.value, schema.additionalProperties)
-                is Scalar -> scalar(form.name, types, schema.formats)
-                is Enumerated -> scalar(STRING, types, schema.formats)
+                is ListOf -> ARRAY in types && nestedFormCorrespondsToSchema(form.element, schema.items)
+                is MapOf -> OBJECT in types && nestedFormCorrespondsToSchema(form.value, schema.additionalProperties)
+                is Scalar -> scalarCorrespondsToSchema(form.name, types, schema.formats)
+                is Enumerated -> scalarCorrespondsToSchema(STRING, types, schema.formats)
                 is Anything -> true
                 else -> OBJECT in types
             }
         }
 
         /** Returns whether the scalar [name] corresponds to a schema with these [types] and [formats] ([TABLE]). */
-        private fun scalar(
+        private fun scalarCorrespondsToSchema(
             name: String,
             types: Set<String>,
             formats: Set<String>,
@@ -232,7 +215,7 @@ internal sealed interface MappingJsonForm {
          *
          * The result is true when the collection declares no such schema.
          */
-        private fun nested(
+        private fun nestedFormCorrespondsToSchema(
             form: MappingJsonForm,
             schema: Schema?,
         ): Boolean = schema == null || correspond(form, of(schema))
@@ -246,87 +229,92 @@ internal sealed interface MappingJsonForm {
          * - two lists or two maps whose elements or values correspond
          * - two objects, whose properties are checked in their own mapping
          */
-        private fun contract(
-            a: MappingJsonForm,
-            b: MappingJsonForm,
+        private fun contractFormsCorrespond(
+            first: MappingJsonForm,
+            second: MappingJsonForm,
         ): Boolean =
-            when (a) {
-                is Enumerated -> b is Enumerated || b == TEXT
-                is Scalar if b is Enumerated -> a == TEXT
-                is Scalar if b is Scalar -> scalars(a, b)
-                is ListOf if b is ListOf -> correspond(a.element, b.element)
-                is MapOf if b is MapOf -> correspond(a.value, b.value)
-                else -> a is Composite && b is Composite
+            when (first) {
+                is Enumerated -> second is Enumerated || second == TEXT
+                is Scalar if second is Enumerated -> first == TEXT
+                is Scalar if second is Scalar -> scalarsCorrespond(first, second)
+                is ListOf if second is ListOf -> correspond(first.element, second.element)
+                is MapOf if second is MapOf -> correspond(first.value, second.value)
+                else -> first is Composite && second is Composite
             }
 
         /** Returns whether two contract scalars are the same, or are `int32` and `int64`. */
-        private fun scalars(
-            a: Scalar,
-            b: Scalar,
-        ): Boolean = a.name == b.name || setOf(a.name, b.name) == WIDTHS
+        private fun scalarsCorrespond(
+            first: Scalar,
+            second: Scalar,
+        ): Boolean = first.name == second.name || setOf(first.name, second.name) == WIDTHS
 
         /**
          * Returns whether two schemas correspond.
          *
-         * They do when a type of [a] fits a type of [b]. Types fit when they are equal, or are `integer` and `number`.
-         * Equal types can have more conditions:
+         * They do when a type of [first] fits a type of [second]. Types fit when they are equal, or are `integer` and
+         * `number`. Equal types can have more conditions:
          * - The formats of two strings must agree.
          * - The items of two arrays must correspond.
          * - The `additionalProperties` of two objects must correspond.
          *
-         * A schema that admits no value other than null corresponds only when it does admit null, as in [withSchema].
+         * A schema that admits no value other than null corresponds only when it does admit null, as in
+         * [contractCorrespondsToSchema].
          */
-        private fun schemas(
-            a: Schema,
-            b: Schema,
+        private fun schemasCorrespond(
+            first: Schema,
+            second: Schema,
             compared: List<Pair<Schema, Schema>> = emptyList(),
         ): Boolean {
-            if (compared.any { (first, second) -> first.isSame(a) && second.isSame(b) }) {
+            if (compared.any { (seenFirst, seenSecond) -> seenFirst.isSame(first) && seenSecond.isSame(second) }) {
                 return true
             }
 
             // Before a schema without types, which every other schema corresponds to.
-            val valueless = listOf(a, b).filter { it.types?.isEmpty() == true }
-            if (valueless.isNotEmpty()) {
-                return valueless.all { it.nullable }
+            val nullOnlySchemas = listOf(first, second).filter { it.types?.isEmpty() == true }
+            if (nullOnlySchemas.isNotEmpty()) {
+                return nullOnlySchemas.all { it.nullable }
             }
 
-            val left = a.types ?: return true
-            val right = b.types ?: return true
-            val pairs = compared + (a to b)
-            val equal = left.intersect(right)
-            return equal.any { sameType(it, a, b, pairs) } || crossesNumbers(left, right)
+            val firstTypes = first.types ?: return true
+            val secondTypes = second.types ?: return true
+            val nextCompared = compared + (first to second)
+            val sharedTypes = firstTypes.intersect(secondTypes)
+            return sharedTypes.any { sameSchemaTypeCorresponds(it, first, second, nextCompared) } ||
+                schemaTypesOverlapAsNumbers(firstTypes, secondTypes)
         }
 
         /** Returns whether one side may be an `integer` and the other a `number`, which correspond. */
-        private fun crossesNumbers(
-            left: Set<String>,
-            right: Set<String>,
-        ): Boolean = left.any { type -> right.any { setOf(type, it) == NUMBERS } }
+        private fun schemaTypesOverlapAsNumbers(
+            firstTypes: Set<String>,
+            secondTypes: Set<String>,
+        ): Boolean =
+            firstTypes.any { firstType ->
+                secondTypes.any { secondType -> setOf(firstType, secondType) == NUMBERS }
+            }
 
         /** Returns whether the values of [type], which both schemas admit, correspond. */
-        private fun sameType(
+        private fun sameSchemaTypeCorresponds(
             type: String,
-            a: Schema,
-            b: Schema,
+            first: Schema,
+            second: Schema,
             compared: List<Pair<Schema, Schema>>,
         ): Boolean =
             when (type) {
-                STRING_TYPE -> formats(a.formats, b.formats)
-                ARRAY -> nestedSchemas(a.items, b.items, compared)
-                OBJECT -> nestedSchemas(a.additionalProperties, b.additionalProperties, compared)
+                STRING_TYPE -> formatsAgree(first.formats, second.formats)
+                ARRAY -> nestedSchemasCorrespond(first.items, second.items, compared)
+                OBJECT -> nestedSchemasCorrespond(first.additionalProperties, second.additionalProperties, compared)
                 else -> true
             }
 
         /** Returns whether two sets of formats agree, which they do when they are equal or one of them is empty. */
-        private fun formats(
-            a: Set<String>,
-            b: Set<String>,
+        private fun formatsAgree(
+            firstFormats: Set<String>,
+            secondFormats: Set<String>,
         ): Boolean =
             when {
-                a.isEmpty() -> true
-                b.isEmpty() -> true
-                else -> a == b
+                firstFormats.isEmpty() -> true
+                secondFormats.isEmpty() -> true
+                else -> firstFormats == secondFormats
             }
 
         /**
@@ -334,16 +322,16 @@ internal sealed interface MappingJsonForm {
          *
          * The result is true when either of them declares no `items` or `additionalProperties` schema.
          */
-        private fun nestedSchemas(
-            a: Schema?,
-            b: Schema?,
+        private fun nestedSchemasCorrespond(
+            first: Schema?,
+            second: Schema?,
             compared: List<Pair<Schema, Schema>>,
         ): Boolean =
             when {
-                a == null -> true
-                b == null -> true
-                of(a) is OfSchema && of(b) is OfSchema -> schemas(a, b, compared)
-                else -> correspond(of(a), of(b))
+                first == null -> true
+                second == null -> true
+                of(first) is OfSchema && of(second) is OfSchema -> schemasCorrespond(first, second, compared)
+                else -> correspond(of(first), of(second))
             }
 
         private const val ARRAY = "array"
