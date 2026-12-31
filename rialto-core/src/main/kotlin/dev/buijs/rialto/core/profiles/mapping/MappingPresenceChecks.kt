@@ -47,39 +47,39 @@ internal class MappingPresenceChecks(
         }
 
         if (mapping.direction == MappingDirection.TO_SOURCE) {
-            error(
+            reportError(
                 message = "A presence flag is made toward the target, but this mapping is toSource",
                 pointer = at / ContractKeys.DIRECTION,
             )
             return
         }
 
-        flags.forEach { (name, entry) ->
-            val flagAt = at / ContractKeys.PROPERTIES / name
+        for ((name, property) in flags) {
+            val flagPointer = at / ContractKeys.PROPERTIES / name
             if (name !in target.names) {
-                error(
+                reportError(
                     message = "Presence flag '$name' is not a property of the target ${target.reference}",
-                    pointer = flagAt,
+                    pointer = flagPointer,
                 )
-            } else if (!flag(name)) {
-                error(
+            } else if (!isNonNullableBoolean(name)) {
+                reportError(
                     message = "Presence flag '$name' is not a non-nullable boolean of ${target.reference}",
-                    pointer = flagAt,
+                    pointer = flagPointer,
                 )
             }
 
-            if (entry.presence !in source.names) {
-                error(
+            if (property.presence !in source.names) {
+                reportError(
                     message =
-                        "'${entry.presence}' (presence of '$name') is not a property of the source " +
+                        "'${property.presence}' (presence of '$name') is not a property of the source " +
                             source.reference,
-                    pointer = flagAt / ContractKeys.PRESENCE,
+                    pointer = flagPointer / ContractKeys.PRESENCE,
                 )
             }
         }
 
         if (!source.keepsPresence) {
-            error(
+            reportError(
                 message = "The source ${source.reference} of a presence flag does not keep presence",
                 pointer = at / ContractKeys.SOURCE,
                 hint = "Read the flag from an external schema or a partial shape (D4.5)",
@@ -87,7 +87,7 @@ internal class MappingPresenceChecks(
         }
     }
 
-    private fun error(
+    private fun reportError(
         message: String,
         pointer: Pointer,
         hint: String? = null,
@@ -99,7 +99,7 @@ internal class MappingPresenceChecks(
      * For a union, only an identity property that all entity variants share can be a flag. The discriminator, or a
      * property of a single variant, cannot.
      */
-    private fun flag(name: String): Boolean =
+    private fun isNonNullableBoolean(name: String): Boolean =
         when (target) {
             is MappingSide.Internal -> {
                 val property = target.properties[name] ?: return false

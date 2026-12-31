@@ -33,11 +33,11 @@ import dev.buijs.rialto.core.validation.Pointer
 internal fun mappingRequirements(contract: Contract): List<Requirement> =
     capabilities(Profiles.MAPPING) {
         contract.mappings.forEachIndexed { index, mapping ->
-            entry(contract, Pointer.of(ContractKeys.MAPPINGS, index), mapping)
+            collectMapping(contract, Pointer.of(ContractKeys.MAPPINGS, index), mapping)
         }
     }
 
-private fun RequirementCollector.entry(
+private fun RequirementCollector.collectMapping(
     contract: Contract,
     at: Pointer,
     mapping: Mapping,
@@ -50,25 +50,28 @@ private fun RequirementCollector.entry(
         add(UNION, at / ContractKeys.VARIANTS)
     }
 
-    properties(at / ContractKeys.PROPERTIES, mapping)
+    collectProperties(at / ContractKeys.PROPERTIES, mapping)
     // The contract sides, each at its own key.
     val sides = listOf(ContractKeys.SOURCE to mapping.source, ContractKeys.TARGET to mapping.target)
-    sides.filter { (_, name) -> '#' !in name }.forEach { (key, name) -> side(contract, at / key, name) }
+    sides.filter { (_, name) -> '#' !in name }.forEach { (key, name) -> collectContractSide(contract, at / key, name) }
 }
 
-private fun RequirementCollector.properties(
+private fun RequirementCollector.collectProperties(
     at: Pointer,
     mapping: Mapping,
 ) {
-    mapping.properties.forEach { (name, property) ->
-        property(at / name, property)
-        if ('.' in name) {
+    // A key into a schema is a name, also when it has a dot (M2.12).
+    val keysArePaths = '#' !in mapping.target
+    for ((name, property) in mapping.properties) {
+        collectProperty(at / name, property)
+        val hasPath = keysArePaths && '.' in name
+        if (hasPath && property.source != null) {
             add("nested.path", at / name)
         }
     }
 }
 
-private fun RequirementCollector.property(
+private fun RequirementCollector.collectProperty(
     at: Pointer,
     property: MappingProperty,
 ) {
@@ -82,11 +85,11 @@ private fun RequirementCollector.property(
 
     property.enumKey?.let { add("enum", at / it) }
 
-    input(at, property)
+    collectInputCapabilities(at, property)
 }
 
 /** Adds the capabilities for the duplicate policy and the presence flag of a property entry. */
-private fun RequirementCollector.input(
+private fun RequirementCollector.collectInputCapabilities(
     at: Pointer,
     property: MappingProperty,
 ) {
@@ -107,7 +110,7 @@ private fun RequirementCollector.input(
  * They follow from the types of its properties and from the type or shape itself. The caller leaves out a side that
  * names an external schema with a `#`.
  */
-private fun RequirementCollector.side(
+private fun RequirementCollector.collectContractSide(
     contract: Contract,
     at: Pointer,
     name: String,

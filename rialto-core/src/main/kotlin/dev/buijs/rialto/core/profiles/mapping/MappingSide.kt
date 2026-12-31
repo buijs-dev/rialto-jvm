@@ -47,22 +47,31 @@ internal sealed class MappingSide {
      */
     abstract val keepsPresence: Boolean
 
+    /** Returns the names of the properties that the [path] goes through on this side (M2.12). */
+    abstract fun stepsOf(path: String): List<String>
+
     /** A schema in an OpenAPI, AsyncAPI or JSON Schema document. */
     class External(
         override val reference: String,
         val schema: Schema,
-        /** The discriminators of the union schemas in the document that this side is a variant of (M3.10). */
-        val variantOf: Set<String>,
+        /** The unions of the document, of which a schema of this side can be a variant (M3.10). */
+        val variants: SchemaVariants,
     ) : MappingSide() {
         override val names: Set<String> = schema.properties.keys
         override val required: Set<String> = schema.required
         override val keepsPresence: Boolean = true
 
+        /** The discriminators of the union schemas in the document that this side is a variant of (M3.10). */
+        val variantOf: Set<String> = variants.discriminatorsOf(schema)
+
         /** The discriminators that the side itself declares, which are empty when it is not a union. */
         val discriminators: Set<String> = schema.discriminators
 
-        /** Returns the schema at the dotted [path] of property names, or null when one of them is missing. */
-        fun at(path: String): Schema? = schema.at(path)
+        override fun stepsOf(path: String): List<String> = schema.stepsOf(path)
+
+        /** Returns the schema at the end of [steps], or null when one of them is missing. */
+        fun at(steps: List<String>): Schema? =
+            steps.fold(schema as Schema?) { current, name -> current?.properties?.get(name) }
     }
 
     /** A type or shape of the contract. */
@@ -82,7 +91,9 @@ internal sealed class MappingSide {
         val entity: String? = null,
         /** The union that the side is, or null when it is not a union. */
         val union: TypeDecl.Union? = null,
-    ) : MappingSide()
+    ) : MappingSide() {
+        override fun stepsOf(path: String): List<String> = path.split('.')
+    }
 
     companion object {
         /** Returns the side that [reference] names, in a contract whose references all resolve. */
@@ -109,7 +120,7 @@ internal sealed class MappingSide {
             return External(
                 reference = reference,
                 schema = Schema(source.document, dialect, listOf(node)),
-                variantOf = SchemaVariants(source.document, dialect).discriminatorsOf(node),
+                variants = SchemaVariants(source.document, dialect),
             )
         }
 
@@ -142,7 +153,7 @@ internal sealed class MappingSide {
                         reference = reference,
                         names = type.properties.keys,
                         properties = properties,
-                        required = required(type.properties),
+                        required = requiredOf(type.properties),
                         entity = reference,
                     )
                 }
@@ -151,7 +162,7 @@ internal sealed class MappingSide {
                         reference = reference,
                         names = type.properties.keys,
                         properties = properties,
-                        required = required(type.properties),
+                        required = requiredOf(type.properties),
                     )
                 }
                 is TypeDecl.Projection -> {
@@ -160,7 +171,7 @@ internal sealed class MappingSide {
                         reference = reference,
                         names = type.paths.keys,
                         properties = properties,
-                        required = required(properties),
+                        required = requiredOf(properties),
                         entity = entityOf(type.source, contract),
                     )
                 }
@@ -189,7 +200,7 @@ internal sealed class MappingSide {
         }
 
         /** Returns the names of the [properties] that are not nullable and have no default (M2.8). */
-        private fun required(properties: Map<String, Property>): Set<String> =
+        fun requiredOf(properties: Map<String, Property>): Set<String> =
             properties.filterValues { !it.nullable && it.default == null }.keys
 
         /** Returns the entity [name], or the entity that the projection [name] reads from. Other types give null. */

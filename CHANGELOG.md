@@ -97,6 +97,14 @@ profiles.
 - The rules of the mapping profile: keys, `source` paths and coverage per direction, `version: stored`, path keys,
   presence flags, enum members and union variants that correspond only as declared, no null where the other side
   has no room for it, and values whose JSON forms correspond (`RIALTO-P025`, `P039`, `P050`, `P051`, `P052`).
+- A mapping entry names each property of both sides, also a nullable one (M2.11, `RIALTO-P025`): under `properties` or
+  in `ignore`, and by a path inside a property that a path goes into. Equal names do not correspond by themselves, and
+  cover nothing. An entry under `properties` without `source`, `custom`, `version` or `presence` is one
+  `RIALTO-K002`, which names these four keys.
+- A mapping names a property of a schema exactly as the schema does, such as `first-name`, `$type` or `address.city`
+  (M2.12). In a path, the longest name that the schema declares wins.
+- A path key builds its property, so toward the target each required property of that type needs a path key too (M2.10,
+  `RIALTO-P025`), except in a shape.
 - A nested value and each pair of union variants map through a mapping of their own, in each direction the entry
   declares (M4.1): a value object, entity, projection or union whose schema is inline, or a `$ref` to a schema that
   no entry maps with it, is `RIALTO-P052`, and a pair of variants without one is `RIALTO-P050`, as is a

@@ -196,13 +196,17 @@ class SchemaTest {
     }
 
     @Test
-    fun `a path leads through the properties of every schema that applies, and a ref that goes round ends`() {
+    fun `a property leads to the properties of every schema that applies, and a ref that goes round ends`() {
         // given
-        val schema = schema("Node")
+        val next = schema("Node").properties.getValue("next")
 
         // expect
-        assertThat(schema.at("next.next.label")!!.types).containsExactly("string")
-        assertThat(schema.at("next.gone")).isNull()
+        val label =
+            next.properties
+                .getValue("next")
+                .properties
+                .getValue("label")
+        assertThat(label.types).containsExactly("string")
         assertThat(schema("Loop").properties).isEmpty()
     }
 

@@ -17,14 +17,14 @@ import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.model.api.TypeDecl
 
 /**
- * Returns the discriminators of the contract unions that [side] is a variant of.
+ * Returns the discriminators of the contract unions that the type [name] is a variant of.
  *
  * A variant may declare its discriminator as a property. The value of that property is then always the constant of the
  * variant (K2.8). A mapping therefore treats it as covered (M2.8), and `members` cannot relate its value (M3.5).
  */
-internal fun Contract.discriminatorsOf(side: MappingSide): Set<String> =
+internal fun Contract.discriminatorsOf(name: String): Set<String> =
     types.values
         .filterIsInstance<TypeDecl.Union>()
-        .filter { side.reference in it.variants.values }
+        .filter { name in it.variants.values }
         .map { it.discriminator }
         .toSet()

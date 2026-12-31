@@ -73,6 +73,28 @@ class ContractSchemaTest {
     }
 
     @Test
+    fun `an entry that says nothing of its value is one finding, which names each key that would (M2_11)`() {
+        // given
+        val sections =
+            """
+            types:
+              A: {kind: value, properties: {s: {type: string}, t: {type: string}}}
+            mappings:
+              - {source: A, target: A, direction: toTarget, properties: {s: {}, t: {source: t, converter: {}}}}
+            """
+
+        // expect
+        assertThat(contract.findings(sections)).containsExactly(
+            "RIALTO-K002 /mappings/0/properties/s",
+            "RIALTO-K002 /mappings/0/properties/t/converter",
+        )
+        assertThat(contract.messages(sections)).containsExactly(
+            "one of these properties is required: 'source', 'custom', 'version', 'presence'",
+            "one of these properties is required: 'toTarget', 'toSource'",
+        )
+    }
+
+    @Test
     fun `findings are sorted by place, an index as a number`() {
         // given
         val valid = "  - {source: A, target: A, direction: both}\n"

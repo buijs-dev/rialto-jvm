@@ -270,13 +270,6 @@ public class Schema(
         own.size == other.own.size &&
             own.asSequence().zip(other.own.asSequence()).all { (node, theirs) -> node === theirs }
 
-    /** Returns the schema at the dotted [path] of property names, or null when a name is missing. */
-    internal fun at(path: String): Schema? {
-        var schema = this
-        path.split('.').forEach { name -> schema = schema.properties[name] ?: return null }
-        return schema
-    }
-
     /** Returns the keys of every `discriminator.mapping`, or null when there is no such mapping. */
     internal fun discriminatorValues(): Set<String>? {
         val mappings = nodes.map { it.path(DISCRIMINATOR).path(MAPPING) }.filter { it.isObject }

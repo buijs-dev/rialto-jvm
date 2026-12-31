@@ -24,13 +24,13 @@ import java.nio.file.Path
  * Tests that the values of each pair of a mapping correspond by their JSON form (M3.13, `RIALTO-P052`).
  *
  * Most cases map to the property `v` of the entity `One`, whose type each case sets. The source is a property of the
- * schema `W` or of the entity `Many`.
+ * schema `W` or of the entity `Many`. The entry ignores every other property, so that each one has a name (M2.11).
  */
 class MappingTypeChecksTest {
     @TempDir
     lateinit var work: Path
 
-    private val contract by lazy { InlineContract(work = work, files = mapOf("api.json" to API)) }
+    private val contract by lazy { InlineContract(work = work, files = mapOf("api.json" to MappingTypeCases.API)) }
 
     @TestFactory
     fun `a contract scalar corresponds to the schemas of its row of the table`(): List<DynamicTest> =
@@ -195,17 +195,12 @@ class MappingTypeChecksTest {
             contract.cases(
                 pairs.associate { (names, valid) ->
                     val (target, source) = names
-                    TYPES +
-                        """
-                        mappings:
-                          - source: $W
-                            target: $W
-                            direction: toTarget
-                            properties: {$target: {source: $source}}
-                            # An enum is mapped by M3.5, which asks for a converter; a schema that admits no
-                            # value corresponds to none, also to itself.
-                            ignore: [enum, never, nevers, mails, mailMap]
-                        """.trimIndent() to expected(valid, "/mappings/0/properties/$target")
+                    MappingTypeCases.TYPES +
+                        "mappings:\n  - ${MappingTypeCases.entry(
+                            sides = W to W,
+                            properties = "{$target: {source: $source}}",
+                        )}" to
+                        (if (valid) emptyList() else listOf("$P052/$target"))
                 },
             )
         }
@@ -344,8 +339,14 @@ class MappingTypeChecksTest {
                     command: create
                     properties: {id: {role: caller}, warehouse: {role: caller, as: identity}}
                 mappings:
-                  - {source: Copy, target: Shipment, direction: toTarget}
-                  - {source: Shipment, target: CreateCopy, direction: toTarget}
+                  - source: Copy
+                    target: Shipment
+                    direction: toTarget
+                    properties: {id: {source: id}, warehouse: {source: warehouse}}
+                  - source: Shipment
+                    target: CreateCopy
+                    direction: toTarget
+                    properties: {id: {source: id}, warehouse: {source: warehouse}}
                 """ to listOf("RIALTO-P001 /types/Warehouse/identity/0")
             },
         )
@@ -427,21 +428,21 @@ class MappingTypeChecksTest {
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf("{source: $OBJ, target: Box, direction: both}"),
+                    own = listOf("{source: $OBJ, target: Box, direction: both, $NAME_ONLY}"),
                 ) to
                     emptyList(),
                 one(
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toTarget}"),
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toTarget, $NAME_ONLY}"),
                 ) to
                     emptyList(),
                 one(
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toSource}"),
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toSource, $NAME_ONLY}"),
                 ) to listOf(V),
                 // A converter converts in its direction, which then needs no mapping of its own.
                 one("Box", "{v: {source: ref, converter: {toSource: show}}}", "both", own = listOf(OBJ_TO_BOX)) to
@@ -465,7 +466,7 @@ class MappingTypeChecksTest {
                 one(
                     "Summary",
                     "{v: {source: ref}}",
-                    own = listOf("{source: $OBJ, target: Summary, direction: toTarget}"),
+                    own = listOf("{source: $OBJ, target: Summary, direction: toTarget, $ID_ONLY}"),
                 ) to
                     emptyList(),
                 one(
@@ -475,7 +476,8 @@ class MappingTypeChecksTest {
                         listOf(
                             "{source: api#/components/schemas/Shape, target: Shapes, direction: toTarget, variants: {box: box, lid: lid}}",
                             OBJ_TO_BOX,
-                            "{source: $OBJ, target: Lid, direction: toTarget}",
+                            "{source: $OBJ, target: Lid, direction: toTarget, properties: {size: {source: size}}, " +
+                                "ignore: [name, id]}",
                         ),
                 ) to emptyList(),
                 one("Shapes", "{v: {source: shape}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
@@ -530,12 +532,12 @@ class MappingTypeChecksTest {
                 one("Box", "{v: {source: box}}", source = "Many") to emptyList(),
                 // Two schemas: one with properties maps through its own mapping, the same schema passes as it is.
                 toT("{tRef: {source: ref}}") to listOf("$P052/tRef"),
-                toT("{tRef: {source: ref}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
+                toT("{tRef: {source: ref}}", OBJ_TO_OBJ2) to emptyList(),
                 toT("{tSame: {source: ref}}") to emptyList(),
                 toT("{tInline: {source: ref}}") to listOf("$P052/tInline"),
                 toT("{tRef: {source: obj}}") to listOf("$P052/tRef"),
-                toT("{tRefs: {source: refs}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
-                toT("{tRefMap: {source: refMap}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to
+                toT("{tRefs: {source: refs}}", OBJ_TO_OBJ2) to emptyList(),
+                toT("{tRefMap: {source: refMap}}", OBJ_TO_OBJ2) to
                     emptyList(),
                 toT("{tAny: {source: str}}") to emptyList(),
             ),
@@ -545,21 +547,14 @@ class MappingTypeChecksTest {
     private fun toT(
         properties: String,
         vararg own: String,
-    ) = "$TYPES\n" +
-        """
-        mappings:
-          - source: $W
-            target: api#/components/schemas/T
-            direction: toTarget
-            properties: $properties
-        """.trimIndent() +
+    ) = "${MappingTypeCases.TYPES}\nmappings:\n  - ${MappingTypeCases.entry(sides = W to T, properties = properties)}" +
         own.joinToString("") { "\n  - $it" }
 
     private fun fromWire(vararg cases: Pair<Pair<String, String>, Boolean>): List<DynamicTest> =
         contract.cases(
             cases.associate { (names, valid) ->
                 val (type, source) = names
-                one(type, "{v: {source: $source}}") to expected(valid, "/mappings/0/properties/v")
+                one(type, "{v: {source: $source}}") to (if (valid) emptyList() else listOf(V))
             },
         )
 
@@ -567,17 +562,12 @@ class MappingTypeChecksTest {
         contract.cases(
             cases.associate { (names, valid) ->
                 val (type, source) = names
-                one(type, "{v: {source: $source}}", source = "Many") to expected(valid, "/mappings/0/properties/v")
+                one(type, "{v: {source: $source}}", source = "Many") to (if (valid) emptyList() else listOf(V))
             },
         )
 
-    private fun expected(
-        valid: Boolean,
-        pointer: String,
-    ) = if (valid) emptyList() else listOf("RIALTO-P052 $pointer")
-
     /**
-     * Returns a contract that maps [properties] of [source] to the entity `One`.
+     * Returns a contract that maps [properties] of [source] to the entity `One`, next to its `id`.
      *
      * @param type the type of the property `v` of `One`, or its whole declaration in braces
      * @param own the entries to add, which map the values that `v` holds
@@ -596,14 +586,11 @@ class MappingTypeChecksTest {
                 "{type: '$type', nullable: true}"
             }
 
-        return "$TYPES  One: {kind: entity, identity: [id], properties: {id: {type: uuid}, v: $property}}\n" +
-            """
-            mappings:
-              - source: $source
-                target: One
-                direction: $direction
-                properties: $properties
-            """.trimIndent() +
+        val withId = "{id: {source: id}, " + properties.drop(1)
+        val mapping = MappingTypeCases.entry(source to ONE, withId, direction)
+        return MappingTypeCases.TYPES +
+            "  One: {kind: entity, identity: [id], properties: {id: {type: uuid}, v: $property}}\n" +
+            "mappings:\n  - $mapping" +
             own.joinToString("") { "\n  - $it" }
     }
 
@@ -618,239 +605,56 @@ class MappingTypeChecksTest {
     private fun shape(
         owner: String,
         items: String,
-    ) = TYPES +
-        """
-          Holder:
-            kind: entity
-            identity: [id]
-            properties:
-              id: {type: uuid}
-              owner: {type: Part, relation: reference}
-              items: {type: 'list<Part>', relation: owned}
-        shapes:
-          CreatePart: {source: Part, command: create, properties: {id: {role: caller}}}
-          CreateHolder:
-            source: Holder
-            command: create
-            properties:
-              id: {role: caller}
-              owner: {role: caller, as: identity}
-              items: {role: caller, as: command, shape: CreatePart}
-        mappings:
-          - source: $W
-            target: CreateHolder
-            direction: toTarget
-            properties: {id: {source: uuid}, owner: {source: $owner}, items: {source: $items}}
-          - source: $W
-            target: CreatePart
-            direction: toTarget
-            properties: {id: {source: uuid}}
-        """.trimIndent()
+    ): String {
+        val holder = "{id: {source: uuid}, owner: {source: $owner}, items: {source: $items}}"
+        return MappingTypeCases.TYPES +
+            """
+              Holder:
+                kind: entity
+                identity: [id]
+                properties:
+                  id: {type: uuid}
+                  owner: {type: Part, relation: reference}
+                  items: {type: 'list<Part>', relation: owned}
+            shapes:
+              CreatePart: {source: Part, command: create, properties: {id: {role: caller}}}
+              CreateHolder:
+                source: Holder
+                command: create
+                properties:
+                  id: {role: caller}
+                  owner: {role: caller, as: identity}
+                  items: {role: caller, as: command, shape: CreatePart}
+            mappings:
+              - ${MappingTypeCases.entry(W to "CreateHolder", holder)}
+              - ${MappingTypeCases.entry(W to "CreatePart", "{id: {source: uuid}}")}
+            """.trimIndent()
+    }
 
     private companion object {
+        const val ONE = "One"
         const val W = "api#/components/schemas/W"
         const val T = "api#/components/schemas/T"
         const val WIDE = "api#/components/schemas/Wide"
         const val OBJ = "api#/components/schemas/Obj"
-        const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget}"
-        const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget}"
+        const val NAME_ONLY = "properties: {name: {source: name}}, ignore: [id, size]"
+        const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget, $NAME_ONLY}"
+        const val ID_ONLY = "properties: {id: {source: id}}, ignore: [name, size]"
+        const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget, $ID_ONLY}"
         const val PART_REF = "{type: Part, relation: reference}"
         const val KEYED_REF = "{type: Keyed, relation: reference}"
         const val V = "RIALTO-P052 /mappings/0/properties/v"
         const val P052 = "RIALTO-P052 /mappings/0/properties"
         const val OBJ2 = "api#/components/schemas/Obj2"
-        const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget}"
-        const val KEY_TO_PAIR = "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget}"
-        const val KEY_TO_KEY = "{source: api#/components/schemas/PairKey, target: Key, direction: toTarget}"
+        const val OBJ_TO_OBJ2 = "{source: $OBJ, target: $OBJ2, direction: toTarget, $NAME_ONLY}"
+        const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget, properties: {name: {source: name}}}"
+        const val KEY_PROPERTIES = "properties: {a: {source: a}, b: {source: b}}"
+        const val KEY_TO_PAIR =
+            "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget, $KEY_PROPERTIES}"
+        const val KEY_TO_KEY =
+            "{source: api#/components/schemas/PairKey, target: Key, direction: toTarget, $KEY_PROPERTIES}"
         const val KEY_TO_KEYED =
-            "{source: api#/components/schemas/PairKey, target: Keyed, direction: toTarget, properties: {key: {custom: true}}}"
-
-        const val TYPES = """
-sources:
-  api: {kind: openapi, path: api.json, version: 1.0.0, status: current}
-types:
-  Ref: {kind: value, wraps: uuid}
-  Level: {kind: enum, members: [a, b]}
-  Link: {kind: entity, identity: [part], properties: {part: {type: Part, relation: reference}}}
-  Box: {kind: value, properties: {name: {type: string}}}
-  Part: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
-  Unit: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
-  Either: {kind: union, discriminator: kind, variants: {part: Part, unit: Unit}}
-  Summary: {kind: projection, source: Part, properties: [id]}
-  Lid: {kind: value, properties: {size: {type: int32}}}
-  Shapes: {kind: union, discriminator: kind, variants: {box: Box, lid: Lid}}
-  Pair: {kind: entity, identity: [a, b], properties: {a: {type: uuid}, b: {type: string}}}
-  Key: {kind: value, properties: {a: {type: uuid}, b: {type: string}}}
-  Keyed: {kind: entity, identity: [key], properties: {key: {type: Key}}}
-  KeyLink: {kind: entity, identity: [keyed], properties: {keyed: {type: Keyed, relation: reference}}}
-  Many:
-    kind: entity
-    identity: [id]
-    properties:
-      id: {type: uuid}
-      i32: {type: int32}
-      i64: {type: int64}
-      f64: {type: float64}
-      text: {type: string}
-      uid: {type: uuid}
-      nums: {type: 'list<int32>'}
-      texts: {type: 'list<string>'}
-      scores: {type: 'map<string, int32>'}
-      box: {type: Box}
-      crate: {type: Crate}
-      crates: {type: 'list<Crate>'}
-      level: {type: Level}
-      anything: {type: json}
-      levels: {type: 'list<Level>'}
-      link: {type: Link, relation: reference}
-      keyed: {type: Keyed, relation: reference}
-  Crate: {kind: value, properties: {name: {type: string}}}
-"""
-
-        const val API = $$"""
-{
-  "openapi": "3.1.0",
-  "info": {"title": "api", "version": "1.0.0"},
-  "paths": {},
-  "components": {
-    "schemas": {
-      "W": {
-        "type": "object",
-        "properties": {
-          "mails": {"type": "array", "items": {"type": "string", "format": "email", "enum": ["a@example.org"]}},
-          "mailMap": {
-            "type": "object",
-            "additionalProperties": {"type": "string", "format": "email", "enum": ["a@example.org"]}
-          },
-          "plainMails": {"type": "array", "items": {"type": "string", "format": "email"}},
-          "nevers": {"type": "array", "items": {"allOf": [{"type": "string"}, {"type": "integer"}]}},
-          "id": {"type": "string", "format": "uuid"},
-          "str": {"type": "string"},
-          "uuid": {"type": "string", "format": "uuid"},
-          "email": {"type": "string", "format": "email"},
-          "dateTime": {"type": "string", "format": "date-time"},
-          "date": {"type": "string", "format": "date"},
-          "time": {"type": "string", "format": "time"},
-          "timeLocal": {"type": "string", "format": "time-local"},
-          "dateTimeLocal": {"type": "string", "format": "date-time-local"},
-          "duration": {"type": "string", "format": "duration"},
-          "byte": {"type": "string", "format": "byte"},
-          "binary": {"type": "string", "format": "binary"},
-          "int64Text": {"type": "string", "format": "int64"},
-          "decimalText": {"type": "string", "format": "decimal"},
-          "int": {"type": "integer"},
-          "int32": {"type": "integer", "format": "int32"},
-          "num": {"type": "number"},
-          "float": {"type": "number", "format": "float"},
-          "double": {"type": "number", "format": "double"},
-          "bool": {"type": "boolean"},
-          "obj": {"type": "object", "properties": {}},
-          "any": {},
-          "nullable": {"type": ["string", "null"]},
-          "choice": {"type": ["string", "integer"]},
-          "enum": {"type": "string", "enum": ["a", "b"]},
-          "intEnum": {"type": "integer", "enum": [1, 2]},
-          "strings": {"type": "array", "items": {"type": "string"}},
-          "numbers": {"type": "array", "items": {"type": "number"}},
-          "list": {"type": "array"},
-          "nested": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-          "parts": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}}}},
-          "v": {"$ref": "#/components/schemas/Obj"},
-          "partRefs": {"type": "array", "items": {"$ref": "#/components/schemas/W"}},
-          "ref": {"$ref": "#/components/schemas/Obj"},
-          "nullRef": {"anyOf": [{"$ref": "#/components/schemas/Obj"}, {"type": "null"}]},
-          "allOfRef": {"allOf": [{"$ref": "#/components/schemas/Obj"}]},
-          "refs": {"type": "array", "items": {"$ref": "#/components/schemas/Obj"}},
-          "refMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Obj"}},
-          "shape": {"$ref": "#/components/schemas/Shape"},
-          "counts": {"type": "object", "additionalProperties": {"type": "integer"}},
-          "dict": {"type": "object"},
-          "texts": {"type": "object", "additionalProperties": {"type": "string"}},
-          "intMap": {"type": "object", "additionalProperties": {"type": "integer", "format": "int64"}},
-          "nestedMap": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}},
-          "open": {"type": "object", "additionalProperties": true},
-          "nullOnly": {"type": "null"},
-          "nulls": {"type": "array", "items": {"type": "null"}},
-          "never": {"allOf": [{"type": "string"}, {"type": "integer"}]},
-          "described": {"description": "Only a description", "x-order": 1},
-          "whole": {"allOf": [{"type": "integer"}, {"type": "number"}]},
-          "pairKey": {"$ref": "#/components/schemas/PairKey"},
-          "keys": {"type": "array", "items": {"$ref": "#/components/schemas/PairKey"}},
-          "keyMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/PairKey"}},
-          "tree": {"$ref": "#/components/schemas/Tree"},
-          "forest": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/components/schemas/Tree"}}},
-          "textTree": {"$ref": "#/components/schemas/TextTree"},
-          "wideTree": {
-            "allOf": [
-              {"type": "array", "items": {"$ref": "#/components/schemas/Tree"}},
-              {"items": {"$ref": "#/components/schemas/Tree"}}
-            ]
-          },
-          "always": true
-        }
-      },
-      "Wide": {
-        "allOf": [
-          {"$ref": "#/components/schemas/W"},
-          {
-            "properties": {
-              "ref": {"description": "The box", "x-order": 2},
-              "obj": {"type": "object"}
-            }
-          }
-        ]
-      },
-      "Tree": {"type": ["array", "integer"], "items": {"$ref": "#/components/schemas/Tree"}},
-      "TextTree": {"type": "array", "items": {"type": ["string"]}},
-      "Obj2": {"type": "object", "properties": {"name": {"type": "string"}}},
-      "PairKey": {
-        "type": "object",
-        "required": ["a", "b"],
-        "properties": {"a": {"type": "string", "format": "uuid"}, "b": {"type": "string"}}
-      },
-      "T": {
-        "type": "object",
-        "properties": {
-          "tRef": {"$ref": "#/components/schemas/Obj2"},
-          "tSame": {"$ref": "#/components/schemas/Obj"},
-          "tInline": {"type": "object", "properties": {"name": {"type": "string"}}},
-          "tRefs": {"type": "array", "items": {"$ref": "#/components/schemas/Obj2"}},
-          "tRefMap": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Obj2"}},
-          "tAny": {},
-          "tAnys": {"type": "array", "items": {}},
-          "tLinks": {
-            "type": "array",
-            "items": {"type": "string", "format": "uri", "enum": ["https://example.org"]}
-          },
-          "tLinkMap": {
-            "type": "object",
-            "additionalProperties": {"type": "string", "format": "uri", "enum": ["https://example.org"]}
-          },
-          "tText": {"type": "string"},
-          "tTree": {"$ref": "#/components/schemas/Tree"},
-          "tDeep": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-          "tNull": {"type": "null"},
-          "tNever": {"allOf": [{"type": "string"}, {"type": "integer"}]}
-        }
-      },
-      "Obj": {
-        "type": "object",
-        "properties": {
-          "name": {"type": "string"},
-          "id": {"type": "string", "format": "uuid"},
-          "size": {"type": "integer", "format": "int32"}
-        }
-      },
-      "Shape": {
-        "oneOf": [{"$ref": "#/components/schemas/Obj"}],
-        "discriminator": {
-          "propertyName": "kind",
-          "mapping": {"box": "#/components/schemas/Obj", "lid": "#/components/schemas/Obj"}
-        }
-      }
-    }
-  }
-}
-"""
+            "{source: api#/components/schemas/PairKey, target: Keyed, direction: toTarget, " +
+                "properties: {key: {custom: true}}, ignore: [a, b]}"
     }
 }
