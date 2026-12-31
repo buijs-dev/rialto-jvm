@@ -72,8 +72,8 @@ internal class MappingNullChecks(
                 types.resolvePath(side.reference, end.path)?.nullable == true
             }
             is MappingSide.External -> {
-                val names = end.path.split('.')
-                val prefixes = names.indices.map { names.take(it + 1).joinToString(".") }
+                val steps = side.stepsOf(end.path)
+                val prefixes = steps.indices.map { steps.take(it + 1) }
                 val onPath = prefixes.map { side.at(it) ?: return false }
                 onPath.any { it.nullable }
             }
@@ -91,9 +91,9 @@ internal class MappingNullChecks(
                 types.resolvePath(side.reference, end.path)?.property?.nullable ?: true
             }
             is MappingSide.External -> {
-                val path = end.path
-                val parent = (if ('.' in path) side.at(path.substringBeforeLast('.')) else side.schema) ?: return true
-                val name = path.substringAfterLast('.')
+                val steps = side.stepsOf(end.path)
+                val parent = side.at(steps.dropLast(1)) ?: return true
+                val name = steps.last()
                 val schema = parent.properties[name] ?: return true
                 schema.nullable || name !in parent.required
             }

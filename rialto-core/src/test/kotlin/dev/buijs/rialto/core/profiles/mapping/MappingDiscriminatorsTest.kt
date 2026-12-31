@@ -35,12 +35,23 @@ class MappingDiscriminatorsTest {
         cases(
             """
             - {source: Pet, target: $PET_DTO, direction: both, variants: {cat: CAT, dog: DOG}}
-            - {source: Cat, target: $CAT_DTO, direction: both}
-            - {source: Dog, target: $DOG_DTO, direction: both}
+            - source: Cat
+              target: $CAT_DTO
+              direction: both
+              properties:
+                name: {source: name}
+            - source: Dog
+              target: $DOG_DTO
+              direction: both
+              properties:
+                name: {source: name}
             """ to emptyList(),
             // Without variants a union schema is an object like any other, whose discriminator needs a value.
             """
-            - {source: Cat, target: $PET_DTO, direction: toTarget}
+            - source: Cat
+              target: $PET_DTO
+              direction: toTarget
+              ignore: [name]
             """ to listOf("RIALTO-P025 /mappings/0"),
         )
 
@@ -49,13 +60,26 @@ class MappingDiscriminatorsTest {
         cases(
             // By the discriminator.mapping, and between two schemas, whose constants are no enum mapping.
             """
-            - {source: $CAT_DTO, target: $CAT_DTO, direction: both}
+            - source: $CAT_DTO
+              target: $CAT_DTO
+              direction: both
+              properties:
+                name: {source: name}
             """ to emptyList(),
             // Without a mapping: listed under oneOf, or built on the union with allOf.
             """
-            - {source: Cat, target: $LISTED, direction: toTarget}
-            - {source: Cat, target: $BUILT, direction: toTarget}
-            - {source: Cat, target: $ALIAS, direction: toTarget}
+            - source: Cat
+              target: $LISTED
+              direction: toTarget
+              ignore: [name]
+            - source: Cat
+              target: $BUILT
+              direction: toTarget
+              ignore: [name]
+            - source: Cat
+              target: $ALIAS
+              direction: toTarget
+              ignore: [name]
             """ to emptyList(),
         )
 
@@ -68,12 +92,22 @@ class MappingDiscriminatorsTest {
             """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/1"),
             // It is no variant either, so its discriminator needs a value.
             """
-            - {source: Cat, target: $NULLABLE_PET, direction: toTarget}
-            - {source: Cat, target: $FLAGGED_PET, direction: toTarget}
+            - source: Cat
+              target: $NULLABLE_PET
+              direction: toTarget
+              ignore: [name]
+            - source: Cat
+              target: $FLAGGED_PET
+              direction: toTarget
+              ignore: [name]
             """ to listOf("RIALTO-P025 /mappings/0", "RIALTO-P025 /mappings/1"),
             // A schema that adds properties of its own is a variant, also with nullable.
             """
-            - {source: Cat, target: $NULLABLE_VARIANT, direction: toTarget}
+            - source: Cat
+              target: $NULLABLE_VARIANT
+              direction: toTarget
+              properties:
+                name: {source: name}
             """ to emptyList(),
         )
 
@@ -82,12 +116,21 @@ class MappingDiscriminatorsTest {
         cases(
             // No union names it, although it requires a property that is called as a discriminator.
             """
-            - {source: Cat, target: $STRAY, direction: toTarget}
-            - {source: Cat, target: $SAME_NAME, direction: toTarget}
+            - source: Cat
+              target: $STRAY
+              direction: toTarget
+              ignore: [name]
+            - source: Cat
+              target: $SAME_NAME
+              direction: toTarget
+              ignore: [name]
             """ to listOf("RIALTO-P025 /mappings/0", "RIALTO-P025 /mappings/1"),
             // The discriminator of the schema does not cover a property of the contract with its name.
             """
-            - {source: $BARE, target: Sorted, direction: toTarget}
+            - source: $BARE
+              target: Sorted
+              direction: toTarget
+              ignore: [name]
             """ to listOf("RIALTO-P025 /mappings/0"),
         )
 

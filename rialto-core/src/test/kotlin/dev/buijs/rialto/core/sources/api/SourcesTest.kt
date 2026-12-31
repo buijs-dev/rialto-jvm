@@ -491,7 +491,8 @@ class SourcesTest {
         return Sources.load(ContractValidator.model(document).valueOrFail(), document)
     }
 
-    private fun mapping(source: String) = "mappings:\n  - {source: '$source', target: Thing, direction: both}\n"
+    private fun mapping(source: String) =
+        "mappings:\n  - {source: '$source', target: Thing, direction: both, properties: {id: {source: id}}}\n"
 
     private fun storage(table: String) = "storage:\n  Thing: {table: '$table', columns: {id: public_id}}\n"
 }

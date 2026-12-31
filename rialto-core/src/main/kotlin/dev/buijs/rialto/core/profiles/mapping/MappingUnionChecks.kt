@@ -32,7 +32,7 @@ import dev.buijs.rialto.core.validation.Pointer
  */
 internal class MappingUnionChecks(
     private val context: CheckContext,
-    entry: MappingEntry,
+    private val entry: MappingEntry,
     private val own: MappingOwnEntries,
 ) {
     private val mapping = entry.mapping
@@ -42,7 +42,7 @@ internal class MappingUnionChecks(
 
     fun run() {
         if (mapping.variants.isEmpty()) {
-            if (!betweenUnions()) {
+            if (!entry.betweenUnions) {
                 return
             }
 
@@ -68,19 +68,6 @@ internal class MappingUnionChecks(
 
         declared(sourceValues, targetValues)
         ownMappings(sourceValues, targetValues)
-    }
-
-    /**
-     * Returns whether the mapping needs `variants`.
-     *
-     * It does when one side is a union of the contract, or when both sides are union schemas. A single union schema is
-     * not enough, because the other side may be a type with only the shared properties of the variants.
-     */
-    private fun betweenUnions(): Boolean {
-        val sides = listOf(source, target)
-        val declared = sides.filterIsInstance<MappingSide.Internal>().any { it.union != null }
-        val schemas = sides.filterIsInstance<MappingSide.External>().filter { it.schema.union }
-        return declared || schemas.size == sides.size
     }
 
     /** Checks that each of the [values] of the input [side] occurs in [mapped]. */

@@ -24,6 +24,7 @@ import dev.buijs.rialto.core.validation.Pointer
  * Each entry gets these checks:
  * - [MappingNameChecks] checks that the names exist.
  * - [MappingCoverageChecks] checks that required properties are covered.
+ * - [MappingUnnamedChecks] checks that the entry names each property of both sides.
  * - [MappingPresenceChecks] checks the presence flags.
  * - [MappingValueChecks] checks which enum members correspond.
  * - [MappingUnionChecks] checks which union variants correspond.
@@ -45,7 +46,9 @@ internal object MappingChecks : ContractChecks {
             val at = Pointer.of(ContractKeys.MAPPINGS, index)
             val entry = MappingEntry(mapping, source, target, at, context.contract)
             MappingNameChecks(context, entry).run()
-            MappingCoverageChecks(context, entry).run()
+            val uncovered = MappingUncovered(entry, context.contract)
+            MappingCoverageChecks(context, entry, uncovered).run()
+            MappingUnnamedChecks(context, entry, uncovered).run()
             MappingPresenceChecks(context, entry).run()
             val pairs = MappingPair.of(entry)
             MappingValueChecks(context, pairs).run()

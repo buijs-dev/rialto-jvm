@@ -143,6 +143,11 @@
       "type": "string",
       "pattern": "^[a-z][A-Za-z0-9_]*(\\.[a-z][A-Za-z0-9_]*)*$"
     },
+    "mappedPath": {
+      "description": "A property of a contract type or of an external schema, or a path to one. A schema may use any name (M2.12).",
+      "type": "string",
+      "minLength": 1
+    },
     "storageOrderBy": {
       "type": "array",
       "minItems": 1,
@@ -175,7 +180,7 @@
     },
     "scalar": {
       "type": "string",
-      "pattern": "^(?:boolean|int32|int64|decimal(\\((?:[1-9]\\d?),(?:0|[1-9]\\d?)\\))?|float64|string|uuid|date|localTime|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
+      "pattern": "^(?:boolean|int32|int64|decimal(\\(,(?:0|[1-9]\\d?)\\))?|float64|string|uuid|date|localTime|localDateTime|instant|offsetDateTime|zonedDateTime|duration|period|bytes|json)$"
     },
     "info": {
       "type": "object",
@@ -1397,17 +1402,7 @@
         "properties": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/propertyPath"
-          },
-          "patternProperties": {
-            "\\..*\\.": false,
-            "\\.": {
-              "description": "A path key has two names and declares source (M2.10).",
-              "required": [
-                "source"
-              ],
-              "$ref": "#/$defs/propertyMapping"
-            }
+            "$ref": "#/$defs/mappedPath"
           },
           "additionalProperties": {
             "$ref": "#/$defs/propertyMapping"
@@ -1416,7 +1411,7 @@
         "ignore": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/propertyPath"
+            "$ref": "#/$defs/mappedPath"
           },
           "uniqueItems": true
         },
@@ -1440,7 +1435,7 @@
           "description": "The path on the source side that corresponds to this target property, whatever the direction (M2.8).",
           "oneOf": [
             {
-              "$ref": "#/$defs/propertyPath"
+              "$ref": "#/$defs/mappedPath"
             },
             {
               "type": "object",
@@ -1450,10 +1445,10 @@
               ],
               "properties": {
                 "identity": {
-                  "$ref": "#/$defs/propertyPath"
+                  "$ref": "#/$defs/mappedPath"
                 },
                 "command": {
-                  "$ref": "#/$defs/propertyPath"
+                  "$ref": "#/$defs/mappedPath"
                 }
               },
               "additionalProperties": false
@@ -1528,9 +1523,32 @@
         },
         "presence": {
           "description": "A boolean flag: true when this source property was present in the input (M3.11).",
-          "$ref": "#/$defs/memberName"
+          "type": "string",
+          "minLength": 1
         }
       },
+      "anyOf": [
+        {
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "required": [
+            "custom"
+          ]
+        },
+        {
+          "required": [
+            "version"
+          ]
+        },
+        {
+          "required": [
+            "presence"
+          ]
+        }
+      ],
       "not": {
         "required": [
           "custom",

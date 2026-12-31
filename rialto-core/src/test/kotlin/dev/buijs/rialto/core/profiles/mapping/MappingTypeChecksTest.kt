@@ -12,6 +12,7 @@
  */
 package dev.buijs.rialto.core.profiles.mapping
 
+import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.validation.InlineContract
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -24,7 +25,7 @@ import java.nio.file.Path
  * Tests that the values of each pair of a mapping correspond by their JSON form (M3.13, `RIALTO-P052`).
  *
  * Most cases map to the property `v` of the entity `One`, whose type each case sets. The source is a property of the
- * schema `W` or of the entity `Many`.
+ * schema `W` or of the entity `Many`. The entry ignores every other property, so that each one has a name (M2.11).
  */
 class MappingTypeChecksTest {
     @TempDir
@@ -196,16 +197,12 @@ class MappingTypeChecksTest {
                 pairs.associate { (names, valid) ->
                     val (target, source) = names
                     TYPES +
-                        """
-                        mappings:
-                          - source: $W
-                            target: $W
-                            direction: toTarget
-                            properties: {$target: {source: $source}}
-                            # An enum is mapped by M3.5, which asks for a converter; a schema that admits no
-                            # value corresponds to none, also to itself.
-                            ignore: [enum, never, nevers, mails, mailMap]
-                        """.trimIndent() to expected(valid, "/mappings/0/properties/$target")
+                        "mappings:\n  - ${entry(
+                            source = W,
+                            target = W,
+                            properties = "{$target: {source: $source}}",
+                        )}" to
+                        expected(valid, "/mappings/0/properties/$target")
                 },
             )
         }
@@ -344,8 +341,14 @@ class MappingTypeChecksTest {
                     command: create
                     properties: {id: {role: caller}, warehouse: {role: caller, as: identity}}
                 mappings:
-                  - {source: Copy, target: Shipment, direction: toTarget}
-                  - {source: Shipment, target: CreateCopy, direction: toTarget}
+                  - source: Copy
+                    target: Shipment
+                    direction: toTarget
+                    properties: {id: {source: id}, warehouse: {source: warehouse}}
+                  - source: Shipment
+                    target: CreateCopy
+                    direction: toTarget
+                    properties: {id: {source: id}, warehouse: {source: warehouse}}
                 """ to listOf("RIALTO-P001 /types/Warehouse/identity/0")
             },
         )
@@ -427,21 +430,21 @@ class MappingTypeChecksTest {
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf("{source: $OBJ, target: Box, direction: both}"),
+                    own = listOf("{source: $OBJ, target: Box, direction: both, $NAME_ONLY}"),
                 ) to
                     emptyList(),
                 one(
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toTarget}"),
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toTarget, $NAME_ONLY}"),
                 ) to
                     emptyList(),
                 one(
                     "Box",
                     "{v: {source: ref}}",
                     "both",
-                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toSource}"),
+                    own = listOf(OBJ_TO_BOX, "{source: Box, target: $OBJ, direction: toSource, $NAME_ONLY}"),
                 ) to listOf(V),
                 // A converter converts in its direction, which then needs no mapping of its own.
                 one("Box", "{v: {source: ref, converter: {toSource: show}}}", "both", own = listOf(OBJ_TO_BOX)) to
@@ -465,7 +468,7 @@ class MappingTypeChecksTest {
                 one(
                     "Summary",
                     "{v: {source: ref}}",
-                    own = listOf("{source: $OBJ, target: Summary, direction: toTarget}"),
+                    own = listOf("{source: $OBJ, target: Summary, direction: toTarget, $ID_ONLY}"),
                 ) to
                     emptyList(),
                 one(
@@ -475,7 +478,8 @@ class MappingTypeChecksTest {
                         listOf(
                             "{source: api#/components/schemas/Shape, target: Shapes, direction: toTarget, variants: {box: box, lid: lid}}",
                             OBJ_TO_BOX,
-                            "{source: $OBJ, target: Lid, direction: toTarget}",
+                            "{source: $OBJ, target: Lid, direction: toTarget, properties: {size: {source: size}}, " +
+                                "ignore: [name, id]}",
                         ),
                 ) to emptyList(),
                 one("Shapes", "{v: {source: shape}}", own = listOf(OBJ_TO_BOX)) to listOf(V),
@@ -530,12 +534,12 @@ class MappingTypeChecksTest {
                 one("Box", "{v: {source: box}}", source = "Many") to emptyList(),
                 // Two schemas: one with properties maps through its own mapping, the same schema passes as it is.
                 toT("{tRef: {source: ref}}") to listOf("$P052/tRef"),
-                toT("{tRef: {source: ref}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
+                toT("{tRef: {source: ref}}", OBJ_TO_OBJ2) to emptyList(),
                 toT("{tSame: {source: ref}}") to emptyList(),
                 toT("{tInline: {source: ref}}") to listOf("$P052/tInline"),
                 toT("{tRef: {source: obj}}") to listOf("$P052/tRef"),
-                toT("{tRefs: {source: refs}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to emptyList(),
-                toT("{tRefMap: {source: refMap}}", "{source: $OBJ, target: $OBJ2, direction: toTarget}") to
+                toT("{tRefs: {source: refs}}", OBJ_TO_OBJ2) to emptyList(),
+                toT("{tRefMap: {source: refMap}}", OBJ_TO_OBJ2) to
                     emptyList(),
                 toT("{tAny: {source: str}}") to emptyList(),
             ),
@@ -545,15 +549,50 @@ class MappingTypeChecksTest {
     private fun toT(
         properties: String,
         vararg own: String,
-    ) = "$TYPES\n" +
-        """
-        mappings:
-          - source: $W
-            target: api#/components/schemas/T
-            direction: toTarget
-            properties: $properties
-        """.trimIndent() +
+    ) = "$TYPES\nmappings:\n  - ${entry(source = W, target = T, properties = properties)}" +
         own.joinToString("") { "\n  - $it" }
+
+    /**
+     * Returns an entry that maps [properties], and ignores every other property of its sides.
+     *
+     * @param properties the entries under `properties`, in braces, each with a `source`
+     */
+    private fun entry(
+        source: String,
+        target: String,
+        properties: String,
+        direction: String = "toTarget",
+    ): String {
+        val mapped = ContractMapper.yaml.readTree(properties)
+        val sources = mapped.values().map { it.path("source").asString() }
+        val left =
+            namesOf(source) - sources.map(::first).toSet() +
+                (namesOf(target) - mapped.propertyNames().map(::first).toSet())
+        return "{source: $source, target: $target, direction: $direction, properties: $properties, " +
+            "ignore: [${left.joinToString()}]}"
+    }
+
+    private fun first(path: String) = path.substringBefore('.')
+
+    /** Returns the names of the properties of the type or schema [side]. */
+    private fun namesOf(side: String): Set<String> {
+        if ('#' !in side) {
+            val types = ContractMapper.yaml.readTree(TYPES).path("types")
+            return if (side == ONE) {
+                setOf("id", "v")
+            } else {
+                types
+                    .path(side)
+                    .path("properties")
+                    .propertyNames()
+                    .toSet()
+            }
+        }
+
+        val schema = ContractMapper.json.readTree(API).at(side.substringAfter('#'))
+        val inherited = schema.path("allOf").values().mapNotNull { it.get($$"$ref")?.asString() }
+        return (schema.path("properties").propertyNames() + inherited.flatMap(::namesOf)).toSet()
+    }
 
     private fun fromWire(vararg cases: Pair<Pair<String, String>, Boolean>): List<DynamicTest> =
         contract.cases(
@@ -577,7 +616,7 @@ class MappingTypeChecksTest {
     ) = if (valid) emptyList() else listOf("RIALTO-P052 $pointer")
 
     /**
-     * Returns a contract that maps [properties] of [source] to the entity `One`.
+     * Returns a contract that maps [properties] of [source] to the entity `One`, next to its `id`.
      *
      * @param type the type of the property `v` of `One`, or its whole declaration in braces
      * @param own the entries to add, which map the values that `v` holds
@@ -597,13 +636,7 @@ class MappingTypeChecksTest {
             }
 
         return "$TYPES  One: {kind: entity, identity: [id], properties: {id: {type: uuid}, v: $property}}\n" +
-            """
-            mappings:
-              - source: $source
-                target: One
-                direction: $direction
-                properties: $properties
-            """.trimIndent() +
+            "mappings:\n  - ${entry(source, ONE, "{id: {source: id}, " + properties.drop(1), direction)}" +
             own.joinToString("") { "\n  - $it" }
     }
 
@@ -637,33 +670,35 @@ class MappingTypeChecksTest {
               owner: {role: caller, as: identity}
               items: {role: caller, as: command, shape: CreatePart}
         mappings:
-          - source: $W
-            target: CreateHolder
-            direction: toTarget
-            properties: {id: {source: uuid}, owner: {source: $owner}, items: {source: $items}}
-          - source: $W
-            target: CreatePart
-            direction: toTarget
-            properties: {id: {source: uuid}}
+          - ${entry(W, "CreateHolder", "{id: {source: uuid}, owner: {source: $owner}, items: {source: $items}}")}
+          - ${entry(W, "CreatePart", "{id: {source: uuid}}")}
         """.trimIndent()
 
     private companion object {
+        const val ONE = "One"
         const val W = "api#/components/schemas/W"
         const val T = "api#/components/schemas/T"
         const val WIDE = "api#/components/schemas/Wide"
         const val OBJ = "api#/components/schemas/Obj"
-        const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget}"
-        const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget}"
+        const val NAME_ONLY = "properties: {name: {source: name}}, ignore: [id, size]"
+        const val OBJ_TO_BOX = "{source: $OBJ, target: Box, direction: toTarget, $NAME_ONLY}"
+        const val ID_ONLY = "properties: {id: {source: id}}, ignore: [name, size]"
+        const val OBJ_TO_PART = "{source: $OBJ, target: Part, direction: toTarget, $ID_ONLY}"
         const val PART_REF = "{type: Part, relation: reference}"
         const val KEYED_REF = "{type: Keyed, relation: reference}"
         const val V = "RIALTO-P052 /mappings/0/properties/v"
         const val P052 = "RIALTO-P052 /mappings/0/properties"
         const val OBJ2 = "api#/components/schemas/Obj2"
-        const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget}"
-        const val KEY_TO_PAIR = "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget}"
-        const val KEY_TO_KEY = "{source: api#/components/schemas/PairKey, target: Key, direction: toTarget}"
+        const val OBJ_TO_OBJ2 = "{source: $OBJ, target: $OBJ2, direction: toTarget, $NAME_ONLY}"
+        const val CRATE_TO_BOX = "{source: Crate, target: Box, direction: toTarget, properties: {name: {source: name}}}"
+        const val KEY_PROPERTIES = "properties: {a: {source: a}, b: {source: b}}"
+        const val KEY_TO_PAIR =
+            "{source: api#/components/schemas/PairKey, target: Pair, direction: toTarget, $KEY_PROPERTIES}"
+        const val KEY_TO_KEY =
+            "{source: api#/components/schemas/PairKey, target: Key, direction: toTarget, $KEY_PROPERTIES}"
         const val KEY_TO_KEYED =
-            "{source: api#/components/schemas/PairKey, target: Keyed, direction: toTarget, properties: {key: {custom: true}}}"
+            "{source: api#/components/schemas/PairKey, target: Keyed, direction: toTarget, " +
+                "properties: {key: {custom: true}}, ignore: [a, b]}"
 
         const val TYPES = """
 sources:

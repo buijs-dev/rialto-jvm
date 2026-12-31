@@ -46,23 +46,36 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 name.first: {source: id}
-              ignore: [id]
+              ignore: [id, count, child]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0",
                     "RIALTO-P025 /mappings/1",
                 ),
             """
-            - {source: api#/components/schemas/Thing, target: ViewOfView, direction: toTarget}
+            - source: api#/components/schemas/Thing
+              target: ViewOfView
+              direction: toTarget
+              properties:
+                id: {source: id}
+              ignore: [count, child]
             - source: ThingView
               target: api#/components/schemas/Versioned
               direction: toTarget
               properties:
                 count: {version: stored}
-            - {source: api#/components/schemas/Base, target: PatchName, direction: toTarget}
+              ignore: [id, count]
+            - source: api#/components/schemas/Base
+              target: PatchName
+              direction: toTarget
+              properties:
+                first: {source: first}
             """ to emptyList(),
             """
-            - {source: api#/components/schemas/Base, target: Status, direction: toTarget}
+            - source: api#/components/schemas/Base
+              target: Status
+              direction: toTarget
+              ignore: [first]
             """ to emptyList(),
             """
             - source: api#/components/schemas/Thing
@@ -70,19 +83,27 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 count: {version: stored}
+              ignore: [id, child, count]
             - source: api#/components/schemas/Thing
               target: Child
               direction: toTarget
               properties:
                 id: {version: stored}
-            - {source: PA, target: api#/components/schemas/Variant, direction: toTarget}
+              ignore: [count, child]
+            - source: PA
+              target: api#/components/schemas/Variant
+              direction: toTarget
+              properties:
+                x: {source: x}
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/properties/count",
                     "RIALTO-P025 /mappings/1/properties/id",
+                    // The name of Child has no coverage, and the key names the id of the external side only (M2.11).
+                    "RIALTO-P025 /mappings/1",
                     "RIALTO-P025 /mappings/1",
                     // The nullable PA.x fills the required x of the schema (M3.12).
-                    "RIALTO-P051 /mappings/2",
+                    "RIALTO-P051 /mappings/2/properties/x",
                 ),
         )
 
@@ -96,6 +117,7 @@ class MappingChecksTest {
               direction: toSource
               properties:
                 id: {source: name, converter: {toSource: parseName}}
+                count: {source: id, converter: {toSource: parseId}}
                 child: {source: name.first}
             - source: Holder
               target: api#/components/schemas/Thing
@@ -103,10 +125,12 @@ class MappingChecksTest {
               properties:
                 child: {source: name.first}
                 id: {source: name, converter: {toSource: parseName}}
+                count: {source: id, converter: {toSource: parseId}}
             - source: Child
               target: api#/components/schemas/Thing
               direction: both
               properties:
+                id: {source: id}
                 count: {source: name, converter: {toTarget: count, toSource: name}}
                 child: {source: name}
             """ to
@@ -121,6 +145,7 @@ class MappingChecksTest {
               target: api#/components/schemas/Thing
               direction: toTarget
               properties:
+                id: {source: id}
                 count: {source: name, converter: {toTarget: count}}
                 child: {source: name}
             """ to emptyList(),
@@ -132,7 +157,7 @@ class MappingChecksTest {
         fun mapping(direction: String) =
             """
             - source: Holder
-              target: Holder
+              target: Named
               direction: $direction
               properties:
                 name.first: {source: id}
@@ -175,8 +200,9 @@ class MappingChecksTest {
                         "mappings:\n" +
                         "- {source: api#/components/schemas/Pay, target: Odd, direction: toTarget, " +
                         "variants: {a: n, b: s}}" +
-                        "\n- {source: api#/components/schemas/Base, target: Name, direction: toTarget}" +
-                        "\n- {source: api#/components/schemas/Base, target: Status, direction: toTarget}"
+                        "\n- {source: api#/components/schemas/Base, target: Name, direction: toTarget, " +
+                        "properties: {first: {source: first}}}" +
+                        "\n- {source: api#/components/schemas/Base, target: Status, direction: toTarget, ignore: [first]}"
                         to listOf("RIALTO-P002 /types/Odd/variants"),
                 ),
         )
@@ -190,21 +216,23 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 flag: {presence: first}
-                nflag: {presence: first}
-                lflag: {presence: first}
                 oflag: {presence: first}
+                nflag: {presence: first}
                 aflag: {presence: first}
+                lflag: {presence: first}
+              ignore: [first]
             - source: PatchName
               target: FlagView
               direction: toTarget
               properties:
                 set: {presence: first}
+              ignore: [first]
             """ to
                 listOf(
-                    "RIALTO-P039 /mappings/0/properties/nflag",
-                    "RIALTO-P039 /mappings/0/properties/lflag",
                     "RIALTO-P039 /mappings/0/properties/oflag",
+                    "RIALTO-P039 /mappings/0/properties/nflag",
                     "RIALTO-P039 /mappings/0/properties/aflag",
+                    "RIALTO-P039 /mappings/0/properties/lflag",
                     "RIALTO-P039 /mappings/1/properties/set",
                 ),
             // A property of one variant is no flag of the union: a finding, not a failure.
@@ -226,27 +254,34 @@ class MappingChecksTest {
         List<DynamicTest> =
         cases(
             """
-            - {source: Texts, target: Levels, direction: toTarget, ignore: [open]}
+            - source: Texts
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: state}
+              ignore: [open]
             - source: api#/components/schemas/Levels
               target: Nest
               direction: toTarget
               properties:
                 inner.state: {source: state}
+              ignore: [open, nstate, three, one, num, inner.open]
             - source: api#/components/schemas/Nested
               target: Levels
               direction: toTarget
               properties:
                 state: {source: inner.state, members: {a: a, b: b, c: c}}
                 open: {source: inner.nope}
+              ignore: [inner.open, inner.nstate, inner.three, inner.one, inner.num]
             - source: api#/components/schemas/Levels
               target: Levels
               direction: toTarget
               properties:
                 nope.x: {source: state}
-              ignore: [open, state]
+              ignore: [open, state, nstate, three, one, num]
             """ to
                 listOf(
-                    "RIALTO-P050 /mappings/0",
+                    "RIALTO-P050 /mappings/0/properties/state",
                     "RIALTO-P050 /mappings/1/properties/inner.state",
                     "RIALTO-P025 /mappings/3/properties/nope.x",
                 ),
@@ -256,27 +291,45 @@ class MappingChecksTest {
     fun `the members of an entry relate the content of a collection (M3_5)`(): List<DynamicTest> =
         cases(
             """
-            - {source: TextLists, target: Lists, direction: toTarget}
-            - {source: TextLists, target: api#/components/schemas/Lists, direction: toTarget}
-            - {source: api#/components/schemas/Lists, target: api#/components/schemas/Lists, direction: toTarget}
+            - source: TextLists
+              target: Lists
+              direction: toTarget
+              properties:
+                items: {source: items}
+                unique: {source: unique}
+                keyed: {source: keyed}
+            - source: TextLists
+              target: api#/components/schemas/Lists
+              direction: toTarget
+              properties:
+                items: {source: items}
+                unique: {source: unique}
+                keyed: {source: keyed}
+            - source: api#/components/schemas/Lists
+              target: api#/components/schemas/Lists
+              direction: toTarget
+              properties:
+                items: {source: items}
+                unique: {source: unique}
+                keyed: {source: keyed}
             """ to
                 listOf(
-                    "RIALTO-P050 /mappings/0",
-                    "RIALTO-P050 /mappings/0",
-                    "RIALTO-P050 /mappings/0",
-                    "RIALTO-P050 /mappings/1",
-                    "RIALTO-P050 /mappings/1",
-                    "RIALTO-P050 /mappings/2",
-                    "RIALTO-P050 /mappings/2",
+                    "RIALTO-P050 /mappings/0/properties/items",
+                    "RIALTO-P050 /mappings/0/properties/unique",
+                    "RIALTO-P050 /mappings/0/properties/keyed",
+                    "RIALTO-P050 /mappings/1/properties/items",
+                    "RIALTO-P050 /mappings/1/properties/keyed",
+                    "RIALTO-P050 /mappings/2/properties/items",
+                    "RIALTO-P050 /mappings/2/properties/keyed",
                 ),
             """
             - source: TextLists
               target: Lists
               direction: toTarget
               properties:
-                items: {members: {a: a}, fallback: b}
-                unique: {members: {a: a, z: z}, fallback: b}
-                keyed: {converter: {toTarget: parseLevels}}
+                items: {source: items, members: {a: a}, fallback: b}
+                unique: {source: unique, members: {a: a, z: z}, fallback: b}
+                keyed: {source: keyed, converter: {toTarget: parseLevels}}
             """ to listOf("RIALTO-P050 /mappings/0/properties/unique/members/z"),
         )
 
@@ -288,8 +341,8 @@ class MappingChecksTest {
               target: NullsSource
               direction: toTarget
               properties:
-                id: {members: {a: b}}
-                text: {fallback: a}
+                id: {source: id, members: {a: b}}
+                text: {source: text, fallback: a}
                 x: {source: loose, unknown: keep}
               ignore: [outer, inside]
             - source: api#/components/schemas/Nulls
@@ -298,7 +351,7 @@ class MappingChecksTest {
               properties:
                 id: {source: inside.nope, members: {a: b}}
                 parent.nope: {source: text, members: {a: b}}
-              ignore: [outer]
+              ignore: [outer, id, loose, inside.deep, state, count, note, code, parent.first, child]
             """ to
                 listOf(
                     "RIALTO-P050 /mappings/0/properties/id/members",
@@ -315,6 +368,7 @@ class MappingChecksTest {
               properties:
                 state: {source: num, members: {a: a}}
                 open: {source: nope, members: {a: a}}
+              ignore: [state, open, nstate, three, one]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/properties/open/source",
@@ -326,13 +380,19 @@ class MappingChecksTest {
     fun `a value object that wraps a string is an open string for an enum (M3_5, M3_13)`(): List<DynamicTest> =
         cases(
             """
-            - {source: Coded, target: Levels, direction: toTarget, ignore: [open]}
-            """ to listOf("RIALTO-P050 /mappings/0"),
+            - source: Coded
+              target: Levels
+              direction: toTarget
+              properties:
+                state: {source: state}
+              ignore: [open]
+            """ to listOf("RIALTO-P050 /mappings/0/properties/state"),
             """
             - source: Coded
               target: Levels
               direction: toTarget
-              properties: {state: {members: {a: a}, fallback: b}}
+              properties:
+                state: {source: state, members: {a: a}, fallback: b}
               ignore: [open]
             """ to emptyList(),
         )
@@ -344,7 +404,9 @@ class MappingChecksTest {
             - source: Thing
               target: api#/components/schemas/Levels
               direction: toTarget
-              properties: {state: {version: stored}}
+              properties:
+                state: {version: stored}
+              ignore: [id, state, count, note, code, parent, child, open, nstate, three, one, num]
             """ to emptyList(),
         )
 
@@ -366,13 +428,26 @@ class MappingChecksTest {
     fun `the constant of a variant covers its discriminator, which is no enum mapping (K2_8, M3_5)`(): List<DynamicTest> =
         cases(
             """
-            - {source: PK, target: api#/components/schemas/Kinded, direction: both}
-            - {source: api#/components/schemas/Kinded, target: PK, direction: both}
+            - source: PK
+              target: api#/components/schemas/Kinded
+              direction: both
+              ignore: [level]
+            - source: api#/components/schemas/Kinded
+              target: PK
+              direction: both
+              ignore: [level]
             - source: PK
               target: api#/components/schemas/Typed
               direction: both
               properties:
                 type: {source: kind}
+              ignore: [level]
+            - source: api#/components/schemas/Typed
+              target: PK
+              direction: toTarget
+              properties:
+                kind: {source: type}
+              ignore: [level]
             """ to emptyList(),
             // Another property is one, also when it is mapped onto a property called as the discriminator.
             """
@@ -401,13 +476,14 @@ class MappingChecksTest {
               target: Thing
               direction: toTarget
               properties:
+                id: {source: id}
                 count: {source: nope.x}
                 parent.first: {source: id}
                 note.x: {source: id}
                 child.nope: {source: id}
                 code.x: {source: id}
                 parent.nope: {source: id}
-              ignore: [nope, state]
+              ignore: [nope, state, count, child, child.id, child.name]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/properties/count/source",
@@ -422,14 +498,21 @@ class MappingChecksTest {
               target: api#/components/schemas/Thing
               direction: toTarget
               properties:
+                id: {source: id}
+                count: {source: count}
+                child: {source: child}
                 state.x: {source: id}
+              ignore: [state, note, code, parent]
             """ to listOf("RIALTO-P025 /mappings/0/properties/state.x"),
             """
             - source: api#/components/schemas/Thing
               target: Thing
               direction: toTarget
               properties:
+                id: {source: id}
+                count: {source: count}
                 child: {source: {identity: id, command: nope}}
+              ignore: [child, state, note, code, parent]
             """ to listOf("RIALTO-P025 /mappings/0/properties/child/source/command"),
         )
 
@@ -442,14 +525,15 @@ class MappingChecksTest {
               target: Levels
               direction: toTarget
               properties:
-                state: {members: {a: a, b: b, c: c}}
-              ignore: [open, state]
+                state: {source: state, members: {a: a, b: b, c: c}}
+              ignore: [open, state, nstate, three, one, num]
             - source: api#/components/schemas/Nulls
               target: NullsTarget
               direction: toTarget
               properties:
+                id: {source: id}
                 text: {source: loose}
-              ignore: [loose]
+              ignore: [loose, text, outer, inside]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/ignore/1",
@@ -463,17 +547,19 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 state: {source: open, members: {a: a}, fallback: b}
-              ignore: [state]
+                open: {source: open}
+              ignore: [state, nstate, three, one, num]
             - source: api#/components/schemas/Levels
               target: Levels
               direction: toTarget
               properties:
                 state: {source: num}
-              ignore: [state]
+                open: {source: open}
+              ignore: [state, nstate, three, one]
             """ to
                 listOf(
-                    "RIALTO-P050 /mappings/0",
-                    "RIALTO-P050 /mappings/1",
+                    "RIALTO-P050 /mappings/0/properties/open",
+                    "RIALTO-P050 /mappings/1/properties/open",
                     "RIALTO-P052 /mappings/1/properties/state",
                 ),
             // Authored code, a flag and a stored version give no value of the property itself.
@@ -483,19 +569,21 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 state: {custom: true}
-              ignore: [open, state]
+              ignore: [open, state, nstate, three, one, num]
             - source: PatchName
               target: api#/components/schemas/Flags
               direction: toTarget
               properties:
                 flag: {presence: first}
-              ignore: [flag]
+              ignore: [flag, first, oflag, nflag, aflag, lflag]
             - source: api#/components/schemas/Thing
               target: Thing
               direction: toTarget
               properties:
+                id: {source: id}
                 count: {version: stored}
-              ignore: [count]
+                child: {source: child}
+              ignore: [count, state, note, code, parent]
             """ to emptyList(),
         )
 
@@ -507,13 +595,18 @@ class MappingChecksTest {
             - source: api#/components/schemas/Thing
               target: Thing
               direction: toTarget
-              properties: {parent.first: {source: id}}
-              ignore: [parent]
+              properties:
+                id: {source: id}
+                count: {source: count}
+                parent.first: {source: id}
+                child: {source: child}
+              ignore: [parent, state, note, code]
             - source: Holder
               target: api#/components/schemas/Base
               direction: toTarget
-              properties: {first: {source: name.first}}
-              ignore: [name]
+              properties:
+                first: {source: name.first}
+              ignore: [name, id]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/ignore/0",
@@ -530,12 +623,13 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 first: {source: name.nope}
+              ignore: [name.first, id]
             - source: Holder
               target: api#/components/schemas/Base
               direction: toTarget
               properties:
                 first: {source: id.nope}
-              ignore: [name.nope, name.first]
+              ignore: [name.nope, name.first, name]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/properties/first/source",
@@ -561,7 +655,7 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 count: {source: inner.nope}
-              ignore: [inner.other]
+              ignore: [inner.other, inner.state, inner.open, inner.nstate, inner.three, inner.one, inner.num]
             """ to
                 listOf(
                     "RIALTO-P050 /mappings/0/variants",
@@ -627,13 +721,16 @@ class MappingChecksTest {
               direction: toTarget
               properties:
                 count: {version: stored}
+              ignore: [id, state, count, note, code, parent, child]
             """ to listOf("RIALTO-P025 /mappings/0/properties/count"),
             """
             - source: api#/components/schemas/Thing
               target: Item
               direction: toTarget
               properties:
+                count: {source: count}
                 nope: {version: stored}
+              ignore: [id, child]
             """ to
                 listOf(
                     "RIALTO-P025 /mappings/0/properties/nope",
@@ -644,7 +741,10 @@ class MappingChecksTest {
               target: Thing
               direction: toTarget
               properties:
+                id: {source: id}
                 count: {version: stored}
+                child: {source: child}
+              ignore: [state, count, note, code, parent]
             """ to emptyList(),
         )
 
@@ -657,47 +757,72 @@ class MappingChecksTest {
     fun `no entry fills a property without room for null from one that admits it (M3_12)`(): List<DynamicTest> {
         // given
         fun toTarget(
-            properties: String = "{}",
+            properties: String,
+            ignore: String = "[loose, outer, inside]",
             direction: String = "toTarget",
         ) = """
             - source: api#/components/schemas/Nulls
               target: NullsTarget
               direction: $direction
               properties: $properties
+              ignore: $ignore
             """
 
-        fun toSource(properties: String) =
-            """
+        fun toSource(
+            properties: String,
+            ignore: String,
+        ) = """
             - source: api#/components/schemas/Nulls
               target: NullsSource
               direction: toSource
               properties: $properties
+              ignore: $ignore
             """
 
         // expect
         return cases(
-            // text admits null in the schema, and is mapped by its name alone.
-            toTarget() to listOf("RIALTO-P051 /mappings/0"),
-            // A converter that is called with null decides what it becomes; one that skips it does not.
-            toTarget("{text: {converter: {toTarget: parse, nulls: pass}}}") to emptyList(),
-            toTarget("{text: {converter: {toTarget: parse}}}") to listOf("RIALTO-P051 /mappings/0/properties/text"),
-            toTarget("{text: {converter: {toSource: format, nulls: pass}}}", direction = "both") to
+            // text admits null in the schema.
+            toTarget("{id: {source: id}, text: {source: text}}") to
                 listOf("RIALTO-P051 /mappings/0/properties/text"),
-            toTarget("{text: {custom: true}}") to emptyList(),
+            // A converter that is called with null decides what it becomes; one that skips it does not.
+            toTarget("{id: {source: id}, text: {source: text, converter: {toTarget: parse, nulls: pass}}}") to
+                emptyList(),
+            toTarget("{id: {source: id}, text: {source: text, converter: {toTarget: parse}}}") to
+                listOf("RIALTO-P051 /mappings/0/properties/text"),
+            toTarget(
+                "{id: {source: id}, text: {source: text, converter: {toSource: format, nulls: pass}}}",
+                direction = "both",
+            ) to listOf("RIALTO-P051 /mappings/0/properties/text"),
+            toTarget("{id: {source: id}, text: {custom: true}}") to emptyList(),
             // A null on the path counts too: outer admits null.
-            toTarget("{id: {source: outer.inner}, text: {custom: true}}") to
+            toTarget("{id: {source: outer.inner}, text: {custom: true}}", ignore = "[id, loose, inside]") to
                 listOf("RIALTO-P051 /mappings/0/properties/id"),
-            toTarget("{id: {source: inside.deep}, text: {custom: true}}") to emptyList(),
+            toTarget("{id: {source: inside.deep}, text: {custom: true}}", ignore = "[id, loose, outer]") to
+                emptyList(),
             // A path the schema does not declare has no known nullability.
-            toTarget("{id: {source: inside.nope.deep}, text: {custom: true}}") to emptyList(),
+            toTarget(
+                "{id: {source: inside.nope.deep}, text: {custom: true}}",
+                ignore = "[id, loose, outer, inside.deep]",
+            ) to emptyList(),
             // Toward the source: a required property, and one inside a value, that do not admit null.
-            toSource("{x: {source: outer.inner}}") to
-                listOf("RIALTO-P051 /mappings/0/properties/x", "RIALTO-P051 /mappings/0"),
+            toSource(
+                "{id: {source: id}, text: {source: text}, x: {source: outer.inner}}",
+                ignore = "[loose, inside]",
+            ) to listOf("RIALTO-P051 /mappings/0/properties/id", "RIALTO-P051 /mappings/0/properties/x"),
             // A property the schema does not require can leave a null out.
-            toSource("{id: {custom: true}, x: {source: loose}}") to emptyList(),
+            toSource(
+                "{id: {custom: true}, text: {source: text}, x: {source: loose}}",
+                ignore = "[outer, inside]",
+            ) to emptyList(),
             // A path the schema does not declare has no known nullability toward the source either.
-            toSource("{id: {custom: true}, x: {source: inside.nope}}") to emptyList(),
-            toSource("{id: {custom: true}, x: {source: inside.nope.deep}}") to emptyList(),
+            toSource(
+                "{id: {custom: true}, text: {source: text}, x: {source: inside.nope}}",
+                ignore = "[loose, outer, inside.deep]",
+            ) to emptyList(),
+            toSource(
+                "{id: {custom: true}, text: {source: text}, x: {source: inside.nope.deep}}",
+                ignore = "[loose, outer, inside.deep]",
+            ) to emptyList(),
             // Nor does a property of a union, which only its variants declare; P050 is for its discriminator.
             """
             - source: api#/components/schemas/Nulls
@@ -740,6 +865,7 @@ types:
       child: {type: Child, relation: reference, nullable: true}
   Item: {kind: value, properties: {count: {type: int32, nullable: true}}}
   Holder: {kind: value, properties: {name: {type: Name}, id: {type: string}}}
+  Named: {kind: value, properties: {name: {type: Name}}}
   Boxes: {kind: union, discriminator: kind, variants: {h: Holder, p: PA}}
   ClosedOpen: {kind: value, properties: {open: {type: Status, nullable: true}}}
   ThingView: {kind: projection, source: Thing, properties: [id, count]}
@@ -926,8 +1052,8 @@ storage:
                   target: Levels
                   direction: both
                   properties:
-                    state: {members: {a: a, b: a, c: c}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, members: {a: a, b: a, c: c}}
+                  ignore: [open, nstate, three, num, one]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/0/properties/state",
@@ -939,14 +1065,14 @@ storage:
                   target: Levels
                   direction: both
                   properties:
-                    state: {converter: {toTarget: parseState}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, converter: {toTarget: parseState}}
+                  ignore: [open, nstate, three, num, one]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {converter: {toSource: showState}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num, one]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/0/properties/state",
@@ -958,28 +1084,29 @@ storage:
                   target: Levels
                   direction: both
                   properties:
-                    state: {members: {a: a, b: a, c: c}, converter: {toSource: showState}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, members: {a: a, b: a, c: c}, converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num, one]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: both
                   properties:
-                    state: {converter: {toTarget: parseState, toSource: showState}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, converter: {toTarget: parseState, toSource: showState}}
+                  ignore: [open, nstate, three, num, one]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toSource
                   properties:
-                    state: {converter: {toSource: showState}}
-                  ignore: [open, nstate, three, num]
+                    state: {source: state, converter: {toSource: showState}}
+                  ignore: [open, nstate, three, num, one]
                 """ to emptyList(),
                 """
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a, b: b, c: c}, unknown: keep}
-                    open: {unknown: keep}
+                    state: {source: state, members: {a: a, b: b, c: c}, unknown: keep}
+                    open: {source: open, unknown: keep}
+                  ignore: [nstate, three, one, num]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/0/properties/state/unknown",
@@ -989,8 +1116,8 @@ storage:
                   target: Levels
                   direction: toTarget
                   properties:
-                    open: {members: {x: z}, fallback: a}
-                  ignore: [state]
+                    open: {source: open, members: {x: z}, fallback: a}
+                  ignore: [state, nstate, three, one, num]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/0/properties/open/members/x",
@@ -1001,43 +1128,48 @@ storage:
                   direction: toTarget
                   properties:
                     state: {source: nstate}
-                  ignore: [nstate, open]
+                  ignore: [nstate, open, state, three, one, num]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
                     state: {source: nstate, members: {a: a, b: b, c: c}}
-                  ignore: [open]
+                  ignore: [open, state, three, one, num]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
                     state: {source: three}
-                  ignore: [open]
+                  ignore: [open, state, nstate, one, num]
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
                     state: {source: num}
-                  ignore: [open]
+                  ignore: [open, state, nstate, three, one]
                 - source: api#/components/schemas/Levels
                   target: api#/components/schemas/Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a, b: b, c: c}}
-                    nstate: {members: {a: a, b: b, c: c}}
+                    state: {source: state, members: {a: a, b: b, c: c}}
+                    open: {source: open}
+                    nstate: {source: nstate, members: {a: a, b: b, c: c}}
+                    three: {source: three}
+                    one: {source: one}
+                    num: {source: num}
                 - source: api#/components/schemas/Levels
                   target: Levels
                   direction: toTarget
                   properties:
                     state: {source: one}
-                  ignore: [open]
+                  ignore: [open, state, nstate, three, num]
                 - source: Levels
                   target: api#/components/schemas/Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a, b: b, c: c}}
-                    open: {fallback: a}
+                    state: {source: state, members: {a: a, b: b, c: c}}
+                    open: {source: open, fallback: a}
+                  ignore: [nstate, three, one, num]
                 """ to
                     listOf(
                         // Ignoring a property that is mapped is an error, and the entry is still checked.
@@ -1052,7 +1184,8 @@ storage:
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a}}
+                    state: {source: state, members: {a: a}}
+                  ignore: [open]
                 """ to emptyList(),
                 // An enum next to a $ref never widens the one it points at: d is no value of StateEnum.
                 """
@@ -1060,14 +1193,16 @@ storage:
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a, b: b, c: c}}
+                    state: {source: state, members: {a: a, b: b, c: c}}
+                  ignore: [open]
                 """ to emptyList(),
                 """
                 - source: api#/components/schemas/Widened
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a, b: b, c: c, d: a}}
+                    state: {source: state, members: {a: a, b: b, c: c, d: a}}
+                  ignore: [open]
                 """ to listOf("RIALTO-P050 /mappings/0/properties/state/members/d"),
                 // The schemas of an allOf hold together, in either order: the state of both is the string a.
                 """
@@ -1075,21 +1210,42 @@ storage:
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a}}
+                    state: {source: state, members: {a: a}}
+                  ignore: [open]
                 - source: api#/components/schemas/EnumFirst
                   target: Levels
                   direction: toTarget
                   properties:
-                    state: {members: {a: a}}
+                    state: {source: state, members: {a: a}}
+                  ignore: [open]
                 """ to emptyList(),
                 """
-                - {source: api#/components/schemas/PlainFirst, target: Levels, direction: toTarget}
-                - {source: api#/components/schemas/EnumFirst, target: Levels, direction: toTarget}
-                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/1"),
+                - source: api#/components/schemas/PlainFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {source: state}
+                  ignore: [open]
+                - source: api#/components/schemas/EnumFirst
+                  target: Levels
+                  direction: toTarget
+                  properties:
+                    state: {source: state}
+                  ignore: [open]
+                """ to listOf("RIALTO-P050 /mappings/0/properties/state", "RIALTO-P050 /mappings/1/properties/state"),
                 // Two string schemas with enum are an enum mapping too: equal names do not correspond.
                 """
-                - {source: api#/components/schemas/Levels, target: api#/components/schemas/Levels, direction: toTarget}
-                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P050 /mappings/0"),
+                - source: api#/components/schemas/Levels
+                  target: api#/components/schemas/Levels
+                  direction: toTarget
+                  properties:
+                    state: {source: state}
+                    open: {source: open}
+                    nstate: {source: nstate}
+                    three: {source: three}
+                    one: {source: one}
+                    num: {source: num}
+                """ to listOf("RIALTO-P050 /mappings/0/properties/state", "RIALTO-P050 /mappings/0/properties/nstate"),
                 // Only a string schema with enum is closed: an integer enum has the form of an integer, the null of a nullable
                 // enum is no member, and a schema without type whose values are all strings is a string schema.
                 """
@@ -1097,19 +1253,29 @@ storage:
                   target: Enums
                   direction: toTarget
                   properties:
-                    nullish: {members: {a: a, b: b, c: c}}
-                    untyped: {members: {a: a, b: b, c: c}}
-                """ to listOf("RIALTO-P052 /mappings/0"),
+                    inum: {source: inum}
+                    nullish: {source: nullish, members: {a: a, b: b, c: c}}
+                    untyped: {source: untyped, members: {a: a, b: b, c: c}}
+                    mixed: {source: mixed}
+                """ to listOf("RIALTO-P052 /mappings/0/properties/inum"),
                 """
-                - {source: api#/components/schemas/Enums, target: Enums, direction: toTarget, ignore: [nullish]}
-                """ to listOf("RIALTO-P050 /mappings/0", "RIALTO-P052 /mappings/0"),
+                - source: api#/components/schemas/Enums
+                  target: Enums
+                  direction: toTarget
+                  properties:
+                    inum: {source: inum}
+                    untyped: {source: untyped}
+                    mixed: {source: mixed}
+                  ignore: [nullish]
+                """ to listOf("RIALTO-P050 /mappings/0/properties/untyped", "RIALTO-P052 /mappings/0/properties/inum"),
                 // A shape has only the properties it selects: OpenOnly has no state to map onto that of the schema.
                 """
                 - source: OpenOnly
                   target: api#/components/schemas/Levels
                   direction: toTarget
                   properties:
-                    open: {unknown: keep}
+                    open: {source: open, unknown: keep}
+                  ignore: [state, nstate, three, one, num]
                 """ to emptyList(),
             )
 
@@ -1125,8 +1291,14 @@ storage:
                   target: PA
                   direction: toTarget
                   variants: {a: a, b: b, c: c}
-                - {source: api#/components/schemas/A, target: PA, direction: toTarget}
-                - {source: api#/components/schemas/C, target: PB, direction: toTarget}
+                - source: api#/components/schemas/A
+                  target: PA
+                  direction: toTarget
+                  ignore: [x]
+                - source: api#/components/schemas/C
+                  target: PB
+                  direction: toTarget
+                  ignore: [y]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/0/variants/B",
@@ -1139,9 +1311,18 @@ storage:
                 - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a}}
                 - {source: api#/components/schemas/Three, target: Pay, direction: both, variants: {a: a, b: b, c: b}}
                 - {source: Pay, target: api#/components/schemas/Three, direction: both, variants: {a: a, b: b}}
-                - {source: api#/components/schemas/A, target: PA, direction: both}
-                - {source: api#/components/schemas/B, target: PB, direction: both}
-                - {source: api#/components/schemas/C, target: PB, direction: both}
+                - source: api#/components/schemas/A
+                  target: PA
+                  direction: both
+                  ignore: [x]
+                - source: api#/components/schemas/B
+                  target: PB
+                  direction: both
+                  ignore: [y]
+                - source: api#/components/schemas/C
+                  target: PB
+                  direction: both
+                  ignore: [y]
                 """ to
                     listOf(
                         "RIALTO-P050 /mappings/2/variants",
@@ -1170,8 +1351,14 @@ storage:
                 """
                 - {source: api#/components/schemas/Three, target: Pay, direction: toTarget, variants: {a: a, b: b, c: b}}
                 - {source: Pay, target: api#/components/schemas/Three, direction: toTarget, variants: {a: a, b: b}}
-                - {source: api#/components/schemas/A, target: PA, direction: both}
-                - {source: api#/components/schemas/C, target: PB, direction: toTarget}
+                - source: api#/components/schemas/A
+                  target: PA
+                  direction: both
+                  ignore: [x]
+                - source: api#/components/schemas/C
+                  target: PB
+                  direction: toTarget
+                  ignore: [y]
                 - {source: api#/components/schemas/Three, target: Pay, direction: toSource, variants: {a: a, b: b}}
                 """ to
                     listOf(
@@ -1183,7 +1370,10 @@ storage:
                 // as the value: one that names none has no mapping of its own. A value the side lacks is reported once.
                 """
                 - {source: api#/components/schemas/Holes, target: Pay, direction: toTarget, variants: {a: a, b: b, c: a, z: b}}
-                - {source: api#/components/schemas/A, target: PA, direction: toTarget}
+                - source: api#/components/schemas/A
+                  target: PA
+                  direction: toTarget
+                  ignore: [x]
                 - {source: api#/components/schemas/NoMap, target: Pay, direction: toTarget, variants: {Nowhere: a}}
                 """ to
                     listOf(

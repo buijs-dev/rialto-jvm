@@ -337,9 +337,9 @@ class RequirementsTest {
         const val SHIPMENT_REQUIREMENTS = """
             mapping.direction.reverse at /mappings/0/direction
             mapping.enum at /mappings/2/properties/state/members
-            mapping.custom at /mappings/2/properties/label/custom
-            mapping.collection.set at /mappings/2/properties/serviceCodes/onDuplicate
+            mapping.custom at /mappings/2/properties/priority/custom
             mapping.converter.external at /mappings/2/properties/createdAt/converter
+            mapping.collection.set at /mappings/2/properties/serviceCodes/onDuplicate
             mapping.wrapper at /mappings/2/target
             mapping.nested at /mappings/2/target
             mapping.collection at /mappings/2/target

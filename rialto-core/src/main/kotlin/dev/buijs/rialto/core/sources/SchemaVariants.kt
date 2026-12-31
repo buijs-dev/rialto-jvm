@@ -34,11 +34,10 @@ internal class SchemaVariants(
     private val dialect: SchemaDialect,
 ) {
     /**
-     * Returns the discriminator property names of the unions that [node], a schema in the document, is a variant of.
+     * Returns the discriminator property names of the unions that [variant], a schema in the document, is a variant of.
      */
-    fun discriminatorsOf(node: JsonNode): Set<String> {
-        val variant = Schema(document, dialect, listOf(node))
-        return document.root
+    fun discriminatorsOf(variant: Schema): Set<String> =
+        document.root
             .path(COMPONENTS)
             .path(SCHEMAS)
             .values()
@@ -48,7 +47,6 @@ internal class SchemaVariants(
             .filter { union -> meet(union.variants, variant.itself) || meet(union.itself, variant.nodes) }
             .flatMap { it.discriminators }
             .toSet()
-    }
 
     /**
      * Returns whether [some] and [others] share an element. Only the same node of the document counts, not an equal

@@ -356,7 +356,8 @@ class ContractValidatorTest {
         val mapping =
             "types: {A: {kind: value, properties: {x: {type: string}}}, " +
                 "B: {kind: value, properties: {x: {type: string}}}}\n" +
-                "mappings: [{source: A, target: B, direction: toTarget, properties: {nope: {source: x}}}]\n"
+                "mappings: [{source: A, target: B, direction: toTarget, " +
+                "properties: {x: {source: x}, nope: {source: x}}}]\n"
         val unreadable = "sources: {db: {kind: sql, path: none.sql, dialect: postgresql}}\n"
 
         // when

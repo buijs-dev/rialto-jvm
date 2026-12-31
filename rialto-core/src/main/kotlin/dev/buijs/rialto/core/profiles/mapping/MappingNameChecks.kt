@@ -17,8 +17,6 @@ import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.api.MappingProperty
 import dev.buijs.rialto.core.model.api.MappingSourcePath
-import dev.buijs.rialto.core.model.api.PropertyRelation
-import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -39,11 +37,11 @@ import dev.buijs.rialto.core.validation.Pointer
  * **Ignored properties.** A property is either mapped or ignored, never both. An entry for a part of it maps it too.
  *
  * **Other checks.** [MappingPresenceChecks] checks the `presence` entries. [MappingCoverageChecks] checks whether the
- * entry covers all required properties.
+ * entry covers all required properties, and [MappingUnnamedChecks] whether it names every property.
  */
 internal class MappingNameChecks(
     private val context: CheckContext,
-    entry: MappingEntry,
+    private val entry: MappingEntry,
 ) {
     private val mapping = entry.mapping
     private val source = entry.source
@@ -65,7 +63,7 @@ internal class MappingNameChecks(
             when {
                 entry.presence != null -> Unit
                 entry.storedVersion -> storedVersion(keyed)
-                '.' in key -> pathKey(keyed)
+                key in this.entry.pathKeys -> pathKey(keyed)
                 else -> key(keyed)
             }
 
@@ -90,12 +88,13 @@ internal class MappingNameChecks(
         val valued = mapping.properties.filterValues(::mapsValue)
         val sides =
             listOf(
-                source to valued.flatMap { (key, entry) -> entry.source?.paths ?: listOf(key) },
+                source to valued.values.mapNotNull { it.source }.flatMap { it.paths },
                 target to valued.keys,
             ).filter { (side, _) -> resolves(side, path) }
 
         // An entry for `address.city` maps `address` too, as it fills or reads a part of it.
-        val conflicts = sides.mapNotNull { (_, mapped) -> mapped.find { "$it.".startsWith("$path.") } }
+        val conflicts =
+            sides.mapNotNull { (side, mapped) -> mapped.find { side.stepsOf(it).isWithin(side.stepsOf(path)) } }
         if (sides.isEmpty()) {
             error(
                 message = "Ignored '$path' is a property of neither ${source.reference} nor ${target.reference}",
@@ -158,7 +157,7 @@ internal class MappingNameChecks(
         side: MappingSide,
         path: String,
     ): Boolean {
-        if (path.substringBefore('.') !in side.names) {
+        if (side.stepsOf(path).first() !in side.names) {
             return false
         }
 
@@ -201,21 +200,22 @@ internal class MappingNameChecks(
      * Checks a path key `<p>.<q>` (M2.10).
      *
      * The target must be a contract type with a property `p`. That property is a to-one owned child, or a value object
-     * with properties of its own, so not a wrapper. The type of `p` must have a property `q`.
+     * with properties of its own, so not a wrapper. The type of `p` must have a property `q`. The entry must have a
+     * `source`.
      */
     private fun pathKey(keyed: Keyed) {
         val key = keyed.key
-        val (first, second) = key.split('.')
-        if (target is MappingSide.External) {
+        val names = key.split('.')
+        if (names.size > 2 || keyed.entry.source == null) {
             error(
-                message =
-                    "Path key '$key' maps into the external schema ${target.reference}; the target of a path " +
-                        "key is a contract type",
+                message = "Path key '$key' must have exactly two names and a source",
                 pointer = keyed.at,
                 requirement = "M2.10",
             )
             return
         }
+
+        val (first, second) = names
 
         val property = (target as MappingSide.Internal).properties[first]
         if (property == null) {
@@ -227,13 +227,7 @@ internal class MappingNameChecks(
             return
         }
 
-        val properties =
-            when (val declaration = types.declarationOf(property.typeExpression)) {
-                is TypeDecl.Entity -> declaration.properties.takeIf { property.relation == PropertyRelation.OWNED }
-                is TypeDecl.Value -> declaration.properties.takeIf { declaration.wraps == null }
-                else -> null
-            }
-
+        val properties = types.filledInside(property)
         if (properties == null) {
             error(
                 message =

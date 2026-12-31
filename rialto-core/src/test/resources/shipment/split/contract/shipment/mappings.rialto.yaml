@@ -3,54 +3,97 @@ mappings:
 - source: apiV1#/components/schemas/Address
   target: Address
   direction: both
+  properties:
+    street: {source: street}
+    city: {source: city}
 - source: apiV1#/components/schemas/ShipmentLine
   target: ShipmentLine
   direction: both
+  properties:
+    id: {source: id}
+    quantity: {source: quantity}
 - source: apiV1#/components/schemas/Shipment
   target: Shipment
   direction: both
   properties:
+    id: {source: id}
+    note: {source: note}
+    expectedDelivery: {source: expectedDelivery}
+    destination: {source: destination}
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
-    note:
-      source: note
-    label:
+    lines: {source: lines}
+    lineCount: {source: lineCount}
+    warehouse: {source: warehouse}
+    recipient: {source: recipient}
+    priority:
       custom: true
-    serviceCodes:
-      onDuplicate: keepFirst
     createdAt:
+      source: createdAt
       converter:
         toTarget: parseShipmentInstant
         toSource: formatShipmentInstant
         nulls: pass
         scope: whole
-    priority:
+    approvedBy: {source: approvedBy}
+    label:
       custom: true
+    tags: {source: tags}
+    scans: {source: scans}
+    packages: {source: packages}
+    customsDeclaration: {source: customsDeclaration}
+    handlingUnit: {source: handlingUnit}
+    serviceCodes:
+      source: serviceCodes
+      onDuplicate: keepFirst
     legacyReference:
       custom: true
   ignore:
   - legacyReference
   - priority
+  - approvedAt
+  - rejectionReason
 - source: apiV1#/components/schemas/ShipmentSummary
   target: ShipmentSummary
   direction: toSource
   properties:
+    id: {source: id}
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
+    note: {source: note}
+    expectedDelivery: {source: expectedDelivery}
+    createdAt: {source: createdAt}
 - source: apiV1#/components/schemas/CreateShipmentLine
   target: CreateShipmentLine
   direction: toTarget
+  properties:
+    quantity: {source: quantity}
 - source: apiV1#/components/schemas/CreateShipment
   target: CreateShipment
   direction: toTarget
-  ignore:
-  - priority
   properties:
+    note: {source: note}
+    expectedDelivery: {source: expectedDelivery}
+    destination: {source: destination}
+    warehouse: {source: warehouse}
+    lines: {source: lines}
+    recipient: {source: recipient}
     priority:
       custom: true
+    tags: {source: tags}
+    packages: {source: packages}
+    customsDeclaration: {source: customsDeclaration}
+    handlingUnit: {source: handlingUnit}
+    serviceCodes: {source: serviceCodes}
+  ignore:
+  - priority
 - source: apiV1#/components/schemas/PatchShipmentNote
   target: PatchShipmentNote
   direction: toTarget
+  properties:
+    note: {source: note}
 - source: apiV1#/components/schemas/Recipient
   target: Recipient
   direction: both
@@ -60,39 +103,76 @@ mappings:
 - source: apiV1#/components/schemas/PersonRecipient
   target: PersonRecipient
   direction: both
+  properties:
+    name: {source: name}
 - source: apiV1#/components/schemas/CompanyRecipient
   target: CompanyRecipient
   direction: both
+  properties:
+    companyName: {source: companyName}
+    contact: {source: contact}
 - source: apiV1#/components/schemas/Carrier
   target: Carrier
   direction: both
+  properties:
+    id: {source: id}
+    name: {source: name}
+    contactEmail: {source: contactEmail}
+  ignore: [deletedAt]
 - source: apiV1#/components/schemas/ReplaceCarrier
   target: ReplaceCarrier
   direction: toTarget
+  properties:
+    name: {source: name}
+    contactEmail: {source: contactEmail}
 - source: apiV1#/components/schemas/PatchShipmentContents
   target: PatchShipmentContents
   direction: toTarget
+  properties:
+    lines: {source: lines}
+    packages: {source: packages}
+    tags: {source: tags}
+  ignore: [warehouse]
 - source: apiV1#/components/schemas/ReconcileShipmentLine
   target: ReconcileShipmentLine
   direction: toTarget
+  properties:
+    id: {source: id}
+    quantity: {source: quantity}
 - source: apiV1#/components/schemas/CreateShipmentPackage
   target: CreateShipmentPackage
   direction: toTarget
+  properties:
+    weightKg: {source: weightKg}
 - source: apiV1#/components/schemas/ShipmentPackage
   target: ShipmentPackage
   direction: both
+  properties:
+    id: {source: id}
+    weightKg: {source: weightKg}
 - source: apiV1#/components/schemas/CreateCustomsDeclaration
   target: CreateCustomsDeclaration
   direction: toTarget
+  properties:
+    contents: {source: contents}
 - source: apiV1#/components/schemas/CustomsDeclaration
   target: CustomsDeclaration
   direction: both
+  properties:
+    id: {source: id}
+    contents: {source: contents}
 - source: apiV1#/components/schemas/Tag
   target: Tag
   direction: both
+  properties:
+    id: {source: id}
+    name: {source: name}
 - source: apiV1#/components/schemas/TrackingScan
   target: TrackingScan
   direction: both
+  properties:
+    id: {source: id}
+    scannedAt: {source: scannedAt}
 - source: apiV1#/components/schemas/HandlingUnit
   target: HandlingUnit
   direction: both
@@ -102,71 +182,123 @@ mappings:
 - source: apiV1#/components/schemas/Pallet
   target: Pallet
   direction: both
+  properties:
+    id: {source: id}
+    capacityKg: {source: capacityKg}
 - source: apiV1#/components/schemas/Container
   target: Container
   direction: both
+  properties:
+    id: {source: id}
+    seal: {source: seal}
 - source: apiV1#/components/schemas/CountShipments
   target: CountShipments
   direction: toTarget
   properties:
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
 - source: api#/components/schemas/Address
   target: Address
   direction: both
+  properties:
+    street: {source: street}
+    city: {source: city}
 - source: api#/components/schemas/ShipmentLine
   target: ShipmentLine
   direction: both
+  properties:
+    id: {source: id}
+    quantity: {source: quantity}
 - source: api#/components/schemas/Shipment
   target: Shipment
   direction: both
   properties:
+    id: {source: id}
+    note: {source: deliveryNote}
+    expectedDelivery: {source: expectedDelivery}
+    destination: {source: destination}
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
-    note:
-      source: deliveryNote
-    label:
-      custom: true
-    serviceCodes:
-      onDuplicate: keepFirst
-    createdAt:
-      converter:
-        toTarget: parseShipmentInstant
-        toSource: formatShipmentInstant
-        nulls: pass
-        scope: whole
-    legacyReference:
-      custom: true
+    lines: {source: lines}
+    lineCount: {source: lineCount}
+    warehouse: {source: warehouse}
+    recipient: {source: recipient}
     priority:
+      source: priority
       converter:
         toTarget: decodePriority
         toSource: encodePriority
         nulls: pass
         scope: whole
+    createdAt:
+      source: createdAt
+      converter:
+        toTarget: parseShipmentInstant
+        toSource: formatShipmentInstant
+        nulls: pass
+        scope: whole
+    approvedBy: {source: approvedBy}
+    approvedAt: {source: approvedAt}
+    rejectionReason: {source: rejectionReason}
+    label:
+      custom: true
+    tags: {source: tags}
+    scans: {source: scans}
+    packages: {source: packages}
+    customsDeclaration: {source: customsDeclaration}
+    handlingUnit: {source: handlingUnit}
+    serviceCodes:
+      source: serviceCodes
+      onDuplicate: keepFirst
+    legacyReference:
+      custom: true
   ignore:
   - legacyReference
 - source: api#/components/schemas/ShipmentSummary
   target: ShipmentSummary
   direction: toSource
   properties:
+    id: {source: id}
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
+    note: {source: note}
+    expectedDelivery: {source: expectedDelivery}
+    createdAt: {source: createdAt}
 - source: api#/components/schemas/CreateShipmentLine
   target: CreateShipmentLine
   direction: toTarget
+  properties:
+    quantity: {source: quantity}
 - source: api#/components/schemas/CreateShipment
   target: CreateShipment
   direction: toTarget
   properties:
+    note: {source: note}
+    expectedDelivery: {source: expectedDelivery}
+    destination: {source: destination}
+    warehouse: {source: warehouse}
+    lines: {source: lines}
+    recipient: {source: recipient}
     priority:
+      source: priority
       converter:
         toTarget: decodePriority
         toSource: encodePriority
         nulls: pass
         scope: whole
+    tags: {source: tags}
+    packages: {source: packages}
+    customsDeclaration: {source: customsDeclaration}
+    handlingUnit: {source: handlingUnit}
+    serviceCodes: {source: serviceCodes}
 - source: api#/components/schemas/PatchShipmentNote
   target: PatchShipmentNote
   direction: toTarget
+  properties:
+    note: {source: note}
 - source: api#/components/schemas/Recipient
   target: Recipient
   direction: both
@@ -176,39 +308,76 @@ mappings:
 - source: api#/components/schemas/PersonRecipient
   target: PersonRecipient
   direction: both
+  properties:
+    name: {source: name}
 - source: api#/components/schemas/CompanyRecipient
   target: CompanyRecipient
   direction: both
+  properties:
+    companyName: {source: companyName}
+    contact: {source: contact}
 - source: api#/components/schemas/Carrier
   target: Carrier
   direction: both
+  properties:
+    id: {source: id}
+    name: {source: name}
+    contactEmail: {source: contactEmail}
+    deletedAt: {source: deletedAt}
 - source: api#/components/schemas/ReplaceCarrier
   target: ReplaceCarrier
   direction: toTarget
+  properties:
+    name: {source: name}
+    contactEmail: {source: contactEmail}
 - source: api#/components/schemas/PatchShipmentContents
   target: PatchShipmentContents
   direction: toTarget
+  properties:
+    warehouse: {source: warehouse}
+    lines: {source: lines}
+    packages: {source: packages}
+    tags: {source: tags}
 - source: api#/components/schemas/ReconcileShipmentLine
   target: ReconcileShipmentLine
   direction: toTarget
+  properties:
+    id: {source: id}
+    quantity: {source: quantity}
 - source: api#/components/schemas/CreateShipmentPackage
   target: CreateShipmentPackage
   direction: toTarget
+  properties:
+    weightKg: {source: weightKg}
 - source: api#/components/schemas/ShipmentPackage
   target: ShipmentPackage
   direction: both
+  properties:
+    id: {source: id}
+    weightKg: {source: weightKg}
 - source: api#/components/schemas/CreateCustomsDeclaration
   target: CreateCustomsDeclaration
   direction: toTarget
+  properties:
+    contents: {source: contents}
 - source: api#/components/schemas/CustomsDeclaration
   target: CustomsDeclaration
   direction: both
+  properties:
+    id: {source: id}
+    contents: {source: contents}
 - source: api#/components/schemas/Tag
   target: Tag
   direction: both
+  properties:
+    id: {source: id}
+    name: {source: name}
 - source: api#/components/schemas/TrackingScan
   target: TrackingScan
   direction: both
+  properties:
+    id: {source: id}
+    scannedAt: {source: scannedAt}
 - source: api#/components/schemas/HandlingUnit
   target: HandlingUnit
   direction: both
@@ -218,26 +387,40 @@ mappings:
 - source: api#/components/schemas/Pallet
   target: Pallet
   direction: both
+  properties:
+    id: {source: id}
+    capacityKg: {source: capacityKg}
 - source: api#/components/schemas/Container
   target: Container
   direction: both
+  properties:
+    id: {source: id}
+    seal: {source: seal}
 - source: api#/components/schemas/DecideShipment
   target: DecideShipment
   direction: toTarget
+  properties:
+    rejectionReason: {source: rejectionReason}
+  ignore: [decision]
 - source: api#/components/schemas/CountShipments
   target: CountShipments
   direction: toTarget
   properties:
     state:
+      source: state
       members: {draft: draft, approved: approved, rejected: rejected}
 - source: api#/components/schemas/Warehouse
   target: Warehouse
   direction: both
+  properties:
+    id: {source: id}
+    name: {source: name}
 - source: api#/components/schemas/WarehouseService
   target: WarehouseService
   direction: toTarget
   properties:
     priority:
+      source: priority
       members:
         NORMAL: standard
         RUSH: express
@@ -245,12 +428,27 @@ mappings:
 - source: api#/components/schemas/SavedSearch
   target: SavedSearch
   direction: toSource
+  properties:
+    id: {source: id}
+    name: {source: name}
+    filter: {source: filter}
+    owner: {source: owner}
 - source: api#/components/schemas/CreateSavedSearch
   target: CreateSavedSearch
   direction: toTarget
+  properties:
+    name: {source: name}
+    filter: {source: filter}
 - source: events#/components/schemas/ShipmentApprovedData
   target: ShipmentApproved
   direction: both
+  properties:
+    shipmentId: {source: shipmentId}
+    approvedAt: {source: approvedAt}
 - source: events#/components/schemas/ShipmentCancelledData
   target: ShipmentCancelled
   direction: both
+  properties:
+    shipmentId: {source: shipmentId}
+    cancelledAt: {source: cancelledAt}
+    reason: {source: reason}

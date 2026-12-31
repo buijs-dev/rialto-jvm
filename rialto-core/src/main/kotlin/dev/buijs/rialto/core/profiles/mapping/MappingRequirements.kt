@@ -62,7 +62,8 @@ private fun RequirementCollector.properties(
 ) {
     mapping.properties.forEach { (name, property) ->
         property(at / name, property)
-        if ('.' in name) {
+        // A key into a schema is a name, also when it has a dot (M2.12).
+        if ('.' in name && property.source != null && '#' !in mapping.target) {
             add("nested.path", at / name)
         }
     }

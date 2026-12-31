@@ -82,9 +82,9 @@ class ContractFilesTest {
                 "parts/a.rialto.yaml" to "$FRAGMENT$THING",
                 "parts/deeper/b.rialto.yaml" to
                     "${FRAGMENT}types:\n  Size: {kind: enum, members: [small]}\n" +
-                    "mappings:\n  - {source: Thing, target: Thing, direction: toTarget}\n",
+                    "mappings:\n  - {source: Thing, target: Thing, direction: toTarget, properties: {id: {source: id}}}\n",
                 "parts/c.rialto.yaml" to
-                    "${FRAGMENT}mappings:\n  - {source: Thing, target: Thing, direction: both}\n",
+                    "${FRAGMENT}mappings:\n  - {source: Thing, target: Thing, direction: both, properties: {id: {source: id}}}\n",
                 "parts/ignored.yaml" to "not: [a fragment\n",
             ),
         )
@@ -639,7 +639,7 @@ class ContractFilesTest {
             // given: the lock of out.yaml is out.rialto.lock, which is the source or a link to it
             val lock = work.resolve("out.rialto.lock").apply { deleteIfExists() }
             val source = work.resolve(name).apply { writeText("CREATE TABLE parcel (id INT);") }
-            write("$ROOT" + "sources: {db: {kind: sql, path: $name, dialect: postgresql}}\n")
+            write(ROOT + "sources: {db: {kind: sql, path: $name, dialect: postgresql}}\n")
             if (lock != source) {
                 Files.createSymbolicLink(lock, source)
             }

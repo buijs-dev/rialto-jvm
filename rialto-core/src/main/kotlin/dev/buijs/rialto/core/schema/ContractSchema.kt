@@ -238,8 +238,7 @@ internal object ContractSchema {
     ): List<Diagnostic> {
         val findings =
             try {
-                ofItsKind(schema.validate(node), node)
-                    .map { it.instanceLocation.toString() to messageOf(it) }
+                messagesOf(ofItsKind(schema.validate(node), node))
                     .distinct()
                     .sortedWith(compareBy(pointerOrder) { it.first })
             } catch (e: JsonNodeException) {
@@ -257,6 +256,27 @@ internal object ContractSchema {
             )
         }
     }
+
+    /**
+     * Returns the place and the message of each of the [findings].
+     *
+     * An `anyOf` whose branches each require another key gives a finding per branch when all keys are missing. That is
+     * one mistake, so these findings become one, which names every key.
+     */
+    private fun messagesOf(findings: List<SchemaError>): List<Pair<String, String>> {
+        val (alternatives, others) = findings.partition { REQUIRED_KEY.containsMatchIn(it.evaluationPath.toString()) }
+        val missing =
+            alternatives
+                .groupBy { it.instanceLocation.toString() to REQUIRED_KEY.replace(it.evaluationPath.toString(), "") }
+                .map { (at, group) ->
+                    at.first to "one of these properties is required: ${group.joinToString { "'${it.property}'" }}"
+                }
+
+        return others.map { it.instanceLocation.toString() to messageOf(it) } + missing
+    }
+
+    /** The end of the path to the `required` of a branch of an `anyOf`. */
+    private val REQUIRED_KEY = Regex("/anyOf/[0-9]+/required$")
 
     /**
      * Returns the message of [finding].

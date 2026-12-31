@@ -32,7 +32,7 @@ import dev.buijs.rialto.core.validation.Pointer
  * they are an error.
  *
  * **Enum mappings.** A mapping is an enum mapping when one side is an enum of the contract or a string schema with
- * `enum`. This applies to the property at the end of a key or `source` path, and to properties mapped by name alone.
+ * `enum`. This applies to the property at the end of a key or `source` path.
  *
  * **Collections.** The rules also hold for the elements of a list or set, and for the values of a map. The `members` of
  * the entry then relate those elements or values. The keys of a map are not checked.
