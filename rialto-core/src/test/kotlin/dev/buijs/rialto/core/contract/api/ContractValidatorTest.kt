@@ -107,6 +107,31 @@ class ContractValidatorTest {
             }
         }
 
+    @TestFactory
+    fun `a contract that breaks one requirement gets one error, which names that requirement`(): List<DynamicTest> =
+        requirementExamples().map { example ->
+            DynamicTest.dynamicTest("${example.requirement}: ${example.problem}") {
+                // when
+                val findings = ContractValidator.validate(example.broken).diagnostics
+
+                // then
+                assertThat(findings.map { it.code.id to it.requirement })
+                    .containsExactly(example.expectedCode to example.requirement)
+            }
+        }
+
+    @TestFactory
+    fun `the same contract is valid once it is repaired`(): List<DynamicTest> =
+        requirementExamples().map { example ->
+            DynamicTest.dynamicTest("${example.requirement}: ${example.solution}") {
+                // when
+                val findings = ContractValidator.validate(example.repaired).diagnostics
+
+                // then
+                assertThat(findings).isEmpty()
+            }
+        }
+
     @Test
     fun `the Shipment example is valid`() {
         // when
@@ -455,5 +480,52 @@ class ContractValidatorTest {
                     .toString()
             },
         ).containsExactly("missing.rialto.yaml")
+    }
+
+    /**
+     * Returns the examples of rialto-spec, one for each requirement that has its own directory.
+     *
+     * @throws IllegalArgumentException when the rialto-spec under test is too old to have them
+     */
+    private fun requirementExamples(): List<RequirementExample> {
+        val examples = spec.resolve("examples/requirements")
+        require(examples.exists()) {
+            "rialto-spec has no examples/requirements. Test against a newer one, with -Prialto.spec=../rialto-spec"
+        }
+
+        return examples
+            .listDirectoryEntries()
+            .filter { it.isDirectory() && it.name != "support" }
+            .sorted()
+            .map(::RequirementExample)
+    }
+
+    /**
+     * A contract that breaks one requirement, and the same contract repaired.
+     *
+     * The directory has the name of the requirement, such as `M3.5b`. The comments at the top of both contracts explain
+     * the example:
+     *
+     * ```yaml
+     * # broken.yaml
+     * # expect: RIALTO-P050
+     * # LEGACY can come in and has no counterpart.
+     *
+     * # fixed.yaml
+     * # LEGACY becomes standard, like every value that members does not list.
+     * ```
+     */
+    private class RequirementExample(
+        directory: Path,
+    ) {
+        val requirement = directory.name
+        val broken: Path = directory.resolve("broken.yaml")
+        val repaired: Path = directory.resolve("fixed.yaml")
+        val expectedCode = commentsOf(broken)[0].substringAfter("expect:").trim()
+        val problem = commentsOf(broken)[1]
+        val solution = commentsOf(repaired)[0]
+
+        private fun commentsOf(contract: Path): List<String> =
+            contract.readLines().takeWhile { it.startsWith("#") }.map { it.removePrefix("#").trim() }
     }
 }

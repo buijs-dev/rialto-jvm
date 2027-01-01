@@ -245,6 +245,69 @@ class MappingTypeChecksTest {
         )
 
     @TestFactory
+    fun `an enum opposite a value that is no text breaks M3_13b`(): List<DynamicTest> =
+        breaks(
+            "M3.13b",
+            "an enum and an integer schema" to one("Level", "{v: {source: int}}"),
+            "a list of an enum and an array of numbers" to one("list<Level>", "{v: {source: numbers}}"),
+            "an int32 and an enum of the contract" to one("int32", "{v: {source: level}}", source = "Many"),
+        )
+
+    @TestFactory
+    fun `a collection opposite a single value or another kind of collection breaks M3_13c`(): List<DynamicTest> =
+        breaks(
+            "M3.13c",
+            "a list and a string schema" to one("list<string>", "{v: {source: str}}"),
+            "a map and an array" to one("map<string, int32>", "{v: {source: strings}}"),
+            "a list and a string of the contract" to one("list<string>", "{v: {source: text}}", source = "Many"),
+        )
+
+    @TestFactory
+    fun `a value object opposite an inline object or a scalar breaks M3_13d`(): List<DynamicTest> =
+        breaks(
+            "M3.13d",
+            "a value object and an inline object schema" to one("Box", "{v: {source: obj}}"),
+            "a value object and a string schema" to one("Box", "{v: {source: str}}"),
+        )
+
+    @TestFactory
+    fun `a reference opposite a value that is not its identity breaks M3_13e`(): List<DynamicTest> =
+        breaks(
+            "M3.13e",
+            "a reference by uuid and an integer schema" to one(PART_REF, "{v: {source: int}}"),
+            "a list of references by uuid and an array of numbers" to
+                one("{type: 'list<Part>', relation: reference}", "{v: {source: numbers}}"),
+        )
+
+    @TestFactory
+    fun `a scalar opposite a schema outside its row of the table breaks M3_13f`(): List<DynamicTest> =
+        breaks(
+            "M3.13f",
+            "a uuid and an email schema" to one("uuid", "{v: {source: email}}"),
+            "a list of strings and an array of numbers" to one("list<string>", "{v: {source: numbers}}"),
+            "a map of strings and an object with integer values" to one("map<string, string>", "{v: {source: counts}}"),
+        )
+
+    @TestFactory
+    fun `two different scalars of the contract, or two different schemas, break M3_13g`(): List<DynamicTest> =
+        breaks(
+            "M3.13g",
+            "a string and a uuid of the contract" to one("string", "{v: {source: uid}}", source = "Many"),
+            "a list of strings and a list of int32 of the contract" to
+                one("list<string>", "{v: {source: nums}}", source = "Many"),
+            "a string schema and an integer schema" to toT("{tText: {source: int}}"),
+        )
+
+    @TestFactory
+    fun `a schema that no value fits breaks M3_13h`(): List<DynamicTest> =
+        breaks(
+            "M3.13h",
+            "a string of the contract and a schema that is both string and integer" to
+                one("string", "{v: {source: never}}"),
+            "a string schema and a schema that is both string and integer" to toT("{tText: {source: never}}"),
+        )
+
+    @TestFactory
     fun `an enum corresponds to an enum, a string and json only`(): List<DynamicTest> =
         fromWire(
             "Level" to "int" to false,
@@ -549,6 +612,21 @@ class MappingTypeChecksTest {
         vararg own: String,
     ) = "${MappingTypeCases.TYPES}\nmappings:\n  - ${MappingTypeCases.entry(sides = W to T, properties = properties)}" +
         own.joinToString("") { "\n  - $it" }
+
+    /**
+     * Returns a test for each of [pairs] that its contract has one finding, which names [requirement].
+     *
+     * Each pair is the description of a test case, followed by its contract.
+     */
+    private fun breaks(
+        requirement: String,
+        vararg pairs: Pair<String, String>,
+    ): List<DynamicTest> =
+        pairs.map { (description, sections) ->
+            DynamicTest.dynamicTest(description) {
+                assertThat(contract.requirements(sections)).containsExactly(requirement)
+            }
+        }
 
     private fun fromWire(vararg cases: Pair<Pair<String, String>, Boolean>): List<DynamicTest> =
         contract.cases(

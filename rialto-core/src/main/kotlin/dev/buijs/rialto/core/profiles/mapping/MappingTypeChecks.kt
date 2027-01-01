@@ -58,7 +58,7 @@ internal class MappingTypeChecks(
                         "correspond to ${sourceForm.describe()}, '${pair.sourceName}' of ${source.reference}",
                 pointer = pair.pointer.text,
                 hint = "Give both sides corresponding types, or let a converter or custom: true convert them",
-                requirement = "M3.13",
+                requirement = MappingMismatch.requirementOf(sourceForm, targetForm),
             )
         } else if (!MappingJsonForm.byIdentity(sourceForm, targetForm)) {
             // A reference that is sent as a scalar identity needs no mapping of its own.

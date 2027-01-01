@@ -98,9 +98,10 @@ internal class MappingValueChecks(
     }
 
     private fun reportError(
+        requirement: String,
         message: String,
         pointer: Pointer,
-    ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = "M3.5")
+    ) = context.error(Code.VALUE_MAPPING, message, pointer.text, requirement = requirement)
 
     /**
      * Returns the enum mapping of [pair], or null when no enum is mapped there.
@@ -136,6 +137,7 @@ internal class MappingValueChecks(
         val allValues = ends.flatMap { end -> MappingMemberPlace.entries.mapNotNull { place -> lookup.of(end, place) } }
         if (allValues.none { it.enum } && ends.all(lookup::resolves)) {
             reportError(
+                requirement = ENUM_KEYS,
                 message = "'${pair.name}' declares $enumKey, but neither side is an enum, or a string schema with enum",
                 pointer = pair.pointer / enumKey,
             )
@@ -242,7 +244,11 @@ internal class MappingValueChecks(
         pointer: Pointer,
     ) {
         if (side.known && member !in side.members) {
-            reportError(message = "'$member' is not a member of the ${side.label}", pointer = pointer)
+            reportError(
+                requirement = MEMBER_NAMES,
+                message = "'$member' is not a member of the ${side.label}",
+                pointer = pointer,
+            )
         }
     }
 
@@ -266,6 +272,7 @@ internal class MappingValueChecks(
         val hasUnmappedMembers = input.closed && missingMembers.isNotEmpty()
         if (hasUnmappedMembers && direction.fallback == null) {
             reportError(
+                requirement = CLOSED_INPUT,
                 message =
                     "'${enumEntry.name}' leaves $missingMembers of the ${input.label} without a counterpart; " +
                         "equal names do not correspond",
@@ -282,6 +289,7 @@ internal class MappingValueChecks(
         val handlesOtherValues = direction.fallback != null || enumEntry.property.keepsUnknown
         if (!direction.input.closed && !handlesOtherValues) {
             reportError(
+                requirement = OPEN_INPUT,
                 message =
                     "'${enumEntry.name}' reads the open ${direction.input.label}, so it declares what other values " +
                         "become: ${direction.remedies}",
@@ -297,6 +305,7 @@ internal class MappingValueChecks(
     ) {
         if (enumEntry.property.keepsUnknown && direction.output.closed) {
             reportError(
+                requirement = OPEN_INPUT,
                 message = "'${enumEntry.name}' keeps unknown values, but the ${direction.output.label} is closed",
                 pointer = enumEntry.at / ContractKeys.UNKNOWN,
             )
@@ -312,6 +321,7 @@ internal class MappingValueChecks(
         val members = enumEntry.property.members
         if (members.values.toSet().size != members.size) {
             reportError(
+                requirement = BOTH_DIRECTIONS,
                 message = "The members of '${enumEntry.name}' are not one-to-one, as a both mapping needs",
                 pointer = enumEntry.at / ContractKeys.MEMBERS,
             )
@@ -327,6 +337,7 @@ internal class MappingValueChecks(
     private fun checkClosedOntoOpen(enumEntry: EnumEntry) {
         if (enumEntry.source.closed && !enumEntry.target.closed) {
             reportError(
+                requirement = BOTH_DIRECTIONS,
                 message =
                     "'${enumEntry.name}' maps the closed ${enumEntry.source.label} onto the open " +
                         "${enumEntry.target.label} in a both mapping: a value the target adds has no counterpart " +
@@ -337,6 +348,11 @@ internal class MappingValueChecks(
     }
 
     private companion object {
+        const val CLOSED_INPUT = "M3.5b"
+        const val OPEN_INPUT = "M3.5c"
+        const val MEMBER_NAMES = "M3.5d"
+        const val ENUM_KEYS = "M3.5e"
+        const val BOTH_DIRECTIONS = "M3.5f"
         const val FALLBACK = ContractKeys.FALLBACK
         const val KEEP = "${ContractKeys.UNKNOWN}: ${ContractValues.KEEP}"
     }
