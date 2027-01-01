@@ -38,16 +38,10 @@ internal class MappingContractForm(
     /** The way an entity is sent: as its identity, as the entity itself, or as either. */
     private enum class EntityEncoding { IDENTITY, VALUE, EITHER }
 
-    /** Returns the [MappingJsonForm] in which the contract property at [end] is sent, or null when unresolved. */
-    fun formOf(end: MappingEnd): MappingJsonForm? = formOf(end.side.reference, end.path)
-
-    /** Returns the form in which the property at [path] of the type or shape [owner] is sent, or null when unresolved. */
-    fun formOf(
-        owner: String,
-        path: String,
-    ): MappingJsonForm? {
-        val property = types.resolvePath(owner, path)?.property ?: return null
-        return formOf(property.typeExpression, encodingOf(shapeProperty(owner, path), property))
+    /** Returns the [MappingJsonForm] in which the property [at] this place is sent, or null when unresolved. */
+    fun formOf(at: MappingContractProperty): MappingJsonForm? {
+        val property = types.resolvePath(at.owner, at.path)?.property ?: return null
+        return formOf(property.typeExpression, encodingOf(shapeProperty(at), property))
     }
 
     /** Returns the [MappingJsonForm] of a whole value of the type or shape [name], which is never only its identity. */
@@ -58,25 +52,25 @@ internal class MappingContractForm(
             formOf(TypeExpression.Named(name), EntityEncoding.VALUE).orBug("The type '$name' has no JSON form")
         }
 
-    /** Returns the parsed [TypeExpression] of the resolved contract property at [end]. */
-    fun expressionOf(end: MappingEnd): TypeExpression = propertyAt(end).typeExpression
+    /** Returns the parsed [TypeExpression] of the property [at] this place, which resolves. */
+    fun expressionOf(at: MappingContractProperty): TypeExpression = propertyAt(at).typeExpression
 
     /**
-     * Returns the types or shapes at the contract [end] of which one needs a mapping of its own.
+     * Returns the types or shapes in the property [at] this place of which one needs a mapping of its own.
      *
      * The result is empty when there is none. For a list, set or map, the type of the elements or values counts.
      *
      * An entity counts when it can be sent as the entity itself. An entity sent as a command counts as the shape of
      * that command. When it can be sent as its identity and that is a value object, the value object counts too.
      */
-    fun ownTypesOf(end: MappingEnd): List<String> {
-        val property = propertyAt(end)
-        val shapeProperty = shapeProperty(end.side.reference, end.path)
+    fun ownTypesOf(at: MappingContractProperty): List<String> {
+        val property = propertyAt(at)
+        val shapeProperty = shapeProperty(at)
         val encoding = encodingOf(shapeProperty, property)
         val commandShape = shapeProperty?.shape
         // A scalar maps by the table of M3.13; a contract has no collection of collections (`RIALTO-K006`).
         val contentType =
-            when (val expression = expressionOf(end)) {
+            when (val expression = property.typeExpression) {
                 is TypeExpression.ListOf -> expression.element
                 is TypeExpression.SetOf -> expression.element
                 is TypeExpression.MapOf -> expression.value
@@ -86,11 +80,10 @@ internal class MappingContractForm(
         return ownTypesOf(contentType, encoding, commandShape)
     }
 
-    /** Returns the contract property at [end], whose path resolves. */
-    private fun propertyAt(end: MappingEnd): Property =
+    private fun propertyAt(at: MappingContractProperty): Property =
         types
-            .resolvePath(end.side.reference, end.path)
-            .orBug("The path '${end.path}' of '${end.side.reference}' does not resolve")
+            .resolvePath(at.owner, at.path)
+            .orBug("The path '${at.path}' of '${at.owner}' does not resolve")
             .property
 
     /**
@@ -119,11 +112,9 @@ internal class MappingContractForm(
             }
         }
 
-    /** Returns the shape property at [path] of [owner], or null when the owner is not a shape. */
-    private fun shapeProperty(
-        owner: String,
-        path: String,
-    ): ShapeProperty? = contract.shapes[owner]?.properties?.get(path)
+    /** Returns the shape property [at] this place, or null when the owner is not a shape. */
+    private fun shapeProperty(at: MappingContractProperty): ShapeProperty? =
+        contract.shapes[at.owner]?.properties?.get(at.path)
 
     /**
      * Returns the types or shapes by which a value of [type] is mapped on its own.

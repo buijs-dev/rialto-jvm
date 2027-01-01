@@ -90,10 +90,10 @@ internal class MappingOwnEntries(
         }
 
     companion object {
-        /** Returns the end for [schema], which a `$ref` in the document of [side] points at. */
+        /** Returns the end for [schema], which a `$ref` in the document of the source named [source] points at. */
         fun schema(
-            side: MappingSide.External,
+            source: String,
             schema: Schema.At,
-        ): End = End.OfSchema(schema.node, side.reference.substringBefore('#') + schema.reference)
+        ): End = End.OfSchema(schema.node, source + schema.reference)
     }
 }

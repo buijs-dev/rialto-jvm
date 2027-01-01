@@ -23,6 +23,16 @@ import dev.buijs.rialto.core.validation.Pointer
 internal class MappingEnd(
     val side: MappingSide,
     val path: String,
+) {
+    /** The property of the contract at this end, whose side is a type or shape. */
+    val contractProperty: MappingContractProperty
+        get() = MappingContractProperty(side.reference, path)
+}
+
+/** The property at [path] of [owner], a type or shape of the contract. */
+internal class MappingContractProperty(
+    val owner: String,
+    val path: String,
 )
 
 /**

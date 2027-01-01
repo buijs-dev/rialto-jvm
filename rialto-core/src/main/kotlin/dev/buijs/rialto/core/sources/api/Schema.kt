@@ -281,6 +281,10 @@ public class Schema(
         return reached.any { node -> other.itself.any { it === node } }
     }
 
+    /** Whether the types admit no value other than null. */
+    internal val holdsOnlyNull: Boolean
+        get() = types?.isEmpty() == true
+
     /**
      * Returns whether every value other than null is an object.
      *

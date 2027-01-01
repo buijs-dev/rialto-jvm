@@ -253,10 +253,89 @@ class RestChecksTest {
                 pages("") to listOf("$P015/parameters"),
                 pages("parameters: {limit: name}, ") to emptyList(),
                 pages("parameters: {limit: size}, ") to listOf("$P015/parameters/limit"),
-                // The requirements do not hold for a parameter of the wire, so its entry is not checked.
-                pages("parameters: {limit: name, offset: name}, ") to emptyList(),
+                // The offset is a parameter of the wire only, whatever the entry maps it to (R1.5h).
+                pages("parameters: {limit: name, offset: size}, ") to listOf("$P015/parameters/offset"),
+                pages("parameters: {limit: name, offset: nothing}, ") to listOf("$P015/parameters/offset"),
             ),
         )
+    }
+
+    @TestFactory
+    fun `an object maps from the schema of the parameter toward the type (R1_5f)`(): List<DynamicTest> {
+        val api = "api#/components/schemas/Area"
+        val properties = "properties: {city: {source: city}}"
+
+        fun areas(
+            place: String,
+            mapping: String = "{source: '$api', target: Area, direction: toTarget, $properties}",
+            path: String = "area",
+        ) = operation(place = "areas~1$place/get", keys = "input: Nearby, parameters: {area: $path}", mapping = mapping)
+
+        val rejected = listOf("$P015/parameters/area")
+        return contract.cases(
+            mapOf(
+                areas("one") to emptyList(),
+                areas("one", "{source: Area, target: '$api', direction: toSource, $properties}") to emptyList(),
+                areas("one", "{source: Area, target: '$api', direction: both, $properties}") to emptyList(),
+                areas("one", mapping = "") to rejected,
+                // Only from the contract toward the parameter.
+                areas("one", "{source: Area, target: '$api', direction: toTarget, $properties}") to rejected,
+                areas("content") to emptyList(),
+                areas("content", mapping = "") to rejected,
+                // The elements of a list and the values of a map have the mapping.
+                areas("list", path = "areas") to emptyList(),
+                areas("list", mapping = "", path = "areas") to rejected,
+                areas("map", path = "byName") to emptyList(),
+                areas("map", mapping = "", path = "byName") to rejected,
+                // A schema without a name has no mapping, and another schema has another one.
+                areas("inline") to rejected,
+                areas("untyped-list", path = "areas") to rejected,
+                areas("other") to rejected,
+                // Null needs no mapping.
+                areas("null", mapping = "") to emptyList(),
+            ),
+        )
+    }
+
+    @Test
+    fun `a finding says which mapping an object as parameter needs (R1_5f)`() {
+        // given
+        val contracts =
+            listOf("one" to "area", "inline" to "area", "untyped-list" to "areas").map { (place, path) ->
+                operation("areas~1$place/get", "input: Nearby, parameters: {area: $path}")
+            }
+
+        // when
+        val messages = contracts.flatMap { contract.messages(it) }
+
+        // then
+        assertThat(messages).containsExactly(
+            "No mapping maps api#/components/schemas/Area toward Area, as the query parameter of " +
+                "api#/paths/~1areas~1one/get needs",
+            "Area needs a mapping of its own, but the schema of the query parameter of " +
+                $$"api#/paths/~1areas~1inline/get is no $ref to a schema",
+            "Area needs a mapping of its own, but the schema of elements of the query parameter of " +
+                $$"api#/paths/~1areas~1untyped-list/get is no $ref to a schema",
+        )
+        assertThat(contracts.flatMap { contract.requirements(it) }).containsExactly("R1.5f", "R1.5f", "R1.5f")
+    }
+
+    @Test
+    fun `a finding says that a parameter of the wire maps to no property (R1_5h)`() {
+        // given
+        val sections =
+            operation(
+                place = "pages/get",
+                keys =
+                    "output: Club, parameters: {q: name, limit: size}, list: {fields: {id: {}}, " +
+                        "pagination: {strategy: offset, limit: {default: 1, max: 2}}, " +
+                        "wire: {parameters: {limit: limit, offset: offset}, response: {items: /items}}}",
+            )
+
+        // expect
+        assertThat(contract.messages(sections))
+            .containsExactly("'limit' is a parameter of list.wire, so it maps to no property")
+        assertThat(contract.requirements(sections)).containsExactly("R1.5h")
     }
 
     @Test
@@ -287,10 +366,13 @@ class RestChecksTest {
 
         val counts = "count: {strategy: operation, operation: o, response: /count}, "
         val count = "output: Club, parameters: {q: name}"
+
+        fun countedBy(list: String) = RestCases.contract("o: {rest: 'api#/paths/~1pages/get', $count}", list)
+
         return contract.cases(
             mapOf(
                 RestCases.contract(list()) to emptyList(),
-                operation("pages/get", count, more = list(counts)) to emptyList(),
+                countedBy(list(counts)) to emptyList(),
                 // Without a wire, nothing says what the other parameters are for.
                 operation(
                     place = "pages/get",
@@ -299,9 +381,9 @@ class RestChecksTest {
                             "pagination: {strategy: offset, limit: {default: 1, max: 2}}}",
                 ) to listOf("$P015/parameters", "$P015/parameters"),
                 // A list that this operation does not count makes no difference.
-                operation("pages/get", count, more = list(counts.replace("operation: o", "operation: l"))) to
+                countedBy(list(counts.replace("operation: o", "operation: l"))) to
                     listOf("$P015/parameters", "$P015/parameters"),
-                operation("pages/get", count, more = list()) to listOf("$P015/parameters", "$P015/parameters"),
+                countedBy(list()) to listOf("$P015/parameters", "$P015/parameters"),
             ),
         )
     }
@@ -567,8 +649,7 @@ class RestChecksTest {
         keys: String,
         type: String = "",
         mapping: String = "",
-        more: String = "",
-    ) = RestCases.contract("o: {rest: 'api#/paths/~1$place', $keys}", more, type = type, mapping = mapping)
+    ) = RestCases.contract("o: {rest: 'api#/paths/~1$place', $keys}", type = type, mapping = mapping)
 
     /** Returns a contract whose operation `o` is in two versions of the API. */
     private fun versions(keys: String) =

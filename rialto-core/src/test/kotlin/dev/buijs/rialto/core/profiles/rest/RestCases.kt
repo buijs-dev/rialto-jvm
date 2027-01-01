@@ -39,6 +39,8 @@ internal object RestCases {
           Lookup: {kind: value, properties: {club: {type: Club, relation: reference}}}
           Search: {kind: value, properties: {name: {type: string}, tags: {type: list<string>}}}
           Amount: {kind: value, properties: {name: {type: int32}}}
+          Area: {kind: value, properties: {city: {type: string}}}
+          Nearby: {kind: value, properties: {area: {type: Area}, areas: {type: list<Area>}, byName: {type: "map<string, Area>"}}}
           Tag: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
           Mark: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
           Member: {kind: entity, identity: [id], properties: {id: {type: uuid}}}
@@ -116,6 +118,21 @@ internal object RestCases {
     private val API =
         $$"""
             {"openapi": "3.1.0", "info": {"title": "clubs", "version": "1.0.0"}, "paths": {$$LISTS
+              "/areas/one": {"get": {"parameters": [{"name": "area", "in": "query", "style": "deepObject",
+                "schema": {"$ref": "#/components/schemas/Area"}}]}},
+              "/areas/content": {"get": {"parameters": [{"name": "area", "in": "query",
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Area"}}}}]}},
+              "/areas/list": {"get": {"parameters": [{"name": "area", "in": "query",
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Area"}}}]}},
+              "/areas/map": {"get": {"parameters": [{"name": "area", "in": "query",
+                "schema": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Area"}}}]}},
+              "/areas/inline": {"get": {"parameters": [{"name": "area", "in": "query",
+                "schema": {"type": "object", "properties": {"city": {"type": "string"}}}}]}},
+              "/areas/untyped-list": {"get": {"parameters": [{"name": "area", "in": "query",
+                "schema": {"type": "array"}}]}},
+              "/areas/other": {"get": {"parameters": [{"name": "area", "in": "query",
+                "schema": {"$ref": "#/components/schemas/Tag"}}]}},
+              "/areas/null": {"get": {"parameters": [{"name": "area", "in": "query", "schema": {"type": "null"}}]}},
               "/moved/{id}": {"get": {"parameters": [{"name": "id", "in": "path", "schema": {"type": "string"}}]}},
               "/twice-text/{id}": {"get": {"parameters": [{"name": "id", "in": "path", "schema": {"type": "string"}},
                 {"name": "id", "in": "query", "schema": {"type": "string"}}]}},
@@ -202,6 +219,7 @@ internal object RestCases {
                 "items": {"$ref": "#/components/schemas/Club"}}}}}},
               "schemas": {"Club": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}},
                 "Tag": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}},
+                "Area": {"type": "object", "properties": {"city": {"type": "string"}}},
                 "Guest": {"oneOf": [{"$ref": "#/components/schemas/Club"}, {"$ref": "#/components/schemas/Guest"},
                 {"type": "null"}]},
                 "ClubAlias": {"$ref": "#/components/schemas/Club"}}
