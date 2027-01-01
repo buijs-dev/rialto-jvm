@@ -25,6 +25,7 @@ import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.profiles.domain.DomainChecks
 import dev.buijs.rialto.core.profiles.format.FormatChecks
 import dev.buijs.rialto.core.profiles.mapping.MappingChecks
+import dev.buijs.rialto.core.profiles.rest.RestChecks
 import dev.buijs.rialto.core.schema.ContractSchema
 import dev.buijs.rialto.core.sources.api.RemoteAccess
 import dev.buijs.rialto.core.sources.api.RemoteMode
@@ -107,6 +108,7 @@ public object ContractValidator {
         listOf(
             DomainChecks,
             MappingChecks,
+            RestChecks,
         )
 
     /**

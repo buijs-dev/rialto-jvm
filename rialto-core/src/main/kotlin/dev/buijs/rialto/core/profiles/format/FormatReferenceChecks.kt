@@ -20,6 +20,7 @@ import dev.buijs.rialto.core.sources.api.OpenApiOperation
 import dev.buijs.rialto.core.sources.api.SourceContent
 import dev.buijs.rialto.core.sources.api.SourceRef
 import dev.buijs.rialto.core.sources.api.Sources
+import dev.buijs.rialto.core.utilities.JsonPointer
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -222,7 +223,8 @@ internal class FormatReferenceChecks(
         ref: SourceRef,
     ) {
         val source = context.sources.loaded.getValue(ref.source) as? SourceContent.Document ?: return
-        SchemaRefs.reached(source.document, ref.location).forEach { finding ->
+        val places = listOfNotNull(ref.location, sharedParameters(reference))
+        places.flatMap { SchemaRefs.reached(source.document, it) }.distinct().forEach { finding ->
             val at = "${finding.keyword} '${finding.value}' at ${source.file.fileName}#${finding.pointer}"
             when (finding) {
                 is SchemaRefs.Finding.Unsupported -> {
@@ -245,6 +247,14 @@ internal class FormatReferenceChecks(
             }
         }
     }
+
+    /** Returns where the path item of an operation declares the parameters that it shares with the other operations. */
+    private fun sharedParameters(reference: Reference.External): String? =
+        if (reference.operation) {
+            OpenApiOperation.of(reference.reference)?.let { JsonPointer.of("paths", it.path, "parameters") }
+        } else {
+            null
+        }
 
     private companion object {
         /** The location of the schemas in an OpenAPI or AsyncAPI document. */

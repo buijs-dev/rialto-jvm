@@ -172,7 +172,7 @@ class ModelTest {
                 "null,             null,             false, null",
             ],
         )
-        fun `the output names one value, or a bare list of a named type`(
+        fun `the output names one value, or a plain list of a named type`(
             output: String?,
             type: String?,
             list: Boolean,

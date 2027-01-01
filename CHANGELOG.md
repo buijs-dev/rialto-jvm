@@ -230,6 +230,15 @@ profiles.
   `mapping.enum` too. A projection or shape needs what the properties it
   takes from its source need.
 
+**REST profile** (`rialto-core`)
+
+- Every path and query parameter of an operation belongs to a property that `parameters` names (R1.5, `RIALTO-P015`). The
+  property exists on a type that the operation names, a path through a list gives the whole identity of its element, and the
+  type of the property corresponds to the schema of the parameter.
+- `output: list<T>` declares `maxItems`, not above that of the API, is no list with pages, and is an array of `T` in the API (R2.7, `RIALTO-P033`).
+- A `$ref` in the parameters that a path item shares is checked like every other `$ref` that `rest` reaches
+  (`RIALTO-S002`, `RIALTO-S006`).
+
 **Contracts over several files**
 
 - A root lists its fragments under `include` (`*` and `**`). Every command reads the merged document, and findings

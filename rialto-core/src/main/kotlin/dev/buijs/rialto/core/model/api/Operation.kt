@@ -94,7 +94,7 @@ public data class Operation(
     val rest: OperationRest? = null,
     val input: String? = null,
     /**
-     * The type or shape of the response as written, or `list<T>` for a plain array without pages (R2.7).
+     * The type or shape of the response as written, or `list<T>` for a plain list, an array without pages (R2.7).
      *
      * In both forms, [outputType] is the type or shape that is named.
      */
@@ -160,7 +160,7 @@ public data class Operation(
     /**
      * Whether [output] is `list<T>` with a named, non-nullable `T` (R2.7).
      *
-     * The response is then a plain array of [outputType], without pages.
+     * The response is then a plain list of [outputType], without pages.
      */
     @get:JsonIgnore
     val outputList: Boolean get() = output?.let(::listElementOf) != null

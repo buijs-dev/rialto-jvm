@@ -43,6 +43,14 @@ internal class MappingContractForm(
         return formOf(TypeExpression.parse(property.type)!!, encodingOf(end, property))
     }
 
+    /** Returns the [MappingJsonForm] of a whole value of the type or shape [name], which is never only its identity. */
+    fun formOf(name: String): MappingJsonForm =
+        if (name in contract.shapes) {
+            MappingJsonForm.Composite
+        } else {
+            formOf(TypeExpression.Named(name), EntityEncoding.VALUE)!!
+        }
+
     /** Returns the parsed [TypeExpression] of the resolved contract property at [end]. */
     fun expressionOf(end: MappingEnd): TypeExpression =
         TypeExpression.parse(types.resolvePath(end.side.reference, end.path)!!.property.type)!!

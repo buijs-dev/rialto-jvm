@@ -119,6 +119,7 @@ internal object ContractKeys {
     const val ORDER: String = "order"
     const val ORDER_BY: String = "orderBy"
     const val OUTPUT: String = "output"
+    const val PARAMETERS: String = "parameters"
     const val OWNER_KEY: String = "ownerKey"
     const val PAGINATION: String = "pagination"
     const val PARENT_KEY: String = "parentKey"
