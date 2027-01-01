@@ -27,14 +27,20 @@ import dev.buijs.rialto.core.validation.CheckContext
  * @property reference the reference as the contract writes it
  * @property source the name of the API source
  * @property parameters its path and query parameters
- * @property successResponses for each of its success responses, the schemas of the JSON bodies
  */
 internal class RestBinding(
     val reference: String,
     val source: String,
     val parameters: List<OpenApiDocument.Parameter>,
-    val successResponses: List<List<Schema>>,
+    readSuccessResponses: () -> List<List<Schema?>>,
 ) {
+    /**
+     * For each of its success responses, the schemas of the JSON bodies.
+     *
+     * A schema is null for a body that declares none. The responses are only read for an operation that needs them.
+     */
+    val successResponses: List<List<Schema?>> by lazy(readSuccessResponses)
+
     companion object {
         /** Returns each OpenAPI operation that [operation] refers to, which is none for a local operation. */
         fun of(
@@ -62,7 +68,7 @@ internal class RestBinding(
                 reference = reference,
                 source = targetSource,
                 parameters = document.parametersOf(target),
-                successResponses = document.successResponsesOf(target),
+                readSuccessResponses = { document.successResponsesOf(target) },
             )
         }
     }

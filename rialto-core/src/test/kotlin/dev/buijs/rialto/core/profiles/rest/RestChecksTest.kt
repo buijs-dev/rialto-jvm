@@ -67,6 +67,9 @@ class RestChecksTest {
                     listOf("$P015/parameters/clubId"),
                 operation("clubs~1{clubId}/get", "parameters: {clubId: id}") to listOf("$P015/parameters/clubId"),
                 operation("clubs~1{clubId}/get", "input: Lookup, parameters: {clubId: club.id}") to emptyList(),
+                // The output of a plain list is the type of its elements. This operation returns no array (P033).
+                operation("clubs~1{clubId}/get", "output: list<Club>, maxItems: 3, parameters: {clubId: id}") to
+                    listOf("RIALTO-P033 /operations/o/output"),
                 operation("clubs~1{clubId}/get", "output: list<Club>, maxItems: 3, parameters: {clubId: nothing}") to
                     listOf("$P015/parameters/clubId", "RIALTO-P033 /operations/o/output"),
                 // Every property of the source of a shape counts, also one that the shape does not select.
@@ -183,9 +186,75 @@ class RestChecksTest {
                     listOf("$P015/parameters/carrier", "$P015/parameters/zone"),
                 rates("output: Club", "carrier: rates.carrier, zone: nothing") to
                     listOf("$P015/parameters/carrier", "$P015/parameters/zone"),
+                // Nothing maps the zone at all.
+                rates("output: Club", "carrier: rates.carrier") to
+                    listOf("$P015/parameters", "$P015/parameters/carrier"),
                 // The old version has no parameter for the zone.
                 RestCases.contract("o: {$rest, output: Club, parameters: {$both}}") to
                     listOf("$P015/parameters/carrier"),
+            ),
+        )
+    }
+
+    @TestFactory
+    fun `each parameter with the name has its own owner, by its place and its source (R1_5d)`(): List<DynamicTest> {
+        // The name of a Club is a text, and that of an Amount an integer.
+        val types = "subject: Club, input: Amount, parameters: {id: name}"
+        val moved = "rest: {api: 'api#/paths/~1moved~1{id}/get', v1: 'v1#/paths/~1moved/get'}"
+        return contract.cases(
+            mapOf(
+                operation("twice~1{id}/get", types) to emptyList(),
+                operation("twice-text~1{id}/get", types) to listOf("$P015/parameters/id"),
+                RestCases.contract("o: {$moved, $types}") to emptyList(),
+                RestCases.contract("o: {$moved, subject: Club, parameters: {id: name}}") to
+                    listOf("$P015/parameters/id"),
+            ),
+        )
+    }
+
+    @TestFactory
+    fun `the variants of a union share their whole identity, or no path leads to one of them (R1_5e)`(): List<DynamicTest> {
+        fun rates(parameters: String) = operation("rates~1{carrier}/get", "output: Club, parameters: {$parameters}")
+        return contract.cases(
+            mapOf(
+                rates("carrier: sameNames.carrier, zone: sameNames.zone") to emptyList(),
+                rates("carrier: sameNames.carrier, zone: name") to listOf("$P015/parameters/carrier"),
+                rates("carrier: otherNames.carrier, zone: name") to listOf("$P015/parameters/carrier"),
+            ),
+        )
+    }
+
+    @TestFactory
+    fun `the transition that a value in the body selects names the entity too (R1_5d)`(): List<DynamicTest> {
+        val transition = "input: Search, transition: {select: /name, rules: {a: Club.close}}"
+        return contract.cases(
+            mapOf(
+                operation("clubs~1{clubId}/get", "$transition, parameters: {clubId: id}") to emptyList(),
+                operation("clubs~1{clubId}/get", "$transition, parameters: {clubId: nothing}") to
+                    listOf("$P015/parameters/clubId"),
+            ),
+        )
+    }
+
+    @TestFactory
+    fun `the wire of a list names query parameters, and not one in the path with the same name (R1_5a)`():
+        List<DynamicTest> {
+        fun pages(parameters: String) =
+            operation(
+                place = "pages~1{limit}/get",
+                keys =
+                    "output: Club, ${parameters}list: {fields: {id: {}}, " +
+                        "pagination: {strategy: offset, limit: {default: 1, max: 2}}, " +
+                        "wire: {parameters: {limit: limit, offset: offset}, response: {items: /items}}}",
+            )
+
+        return contract.cases(
+            mapOf(
+                pages("") to listOf("$P015/parameters"),
+                pages("parameters: {limit: name}, ") to emptyList(),
+                pages("parameters: {limit: size}, ") to listOf("$P015/parameters/limit"),
+                // The requirements do not hold for a parameter of the wire, so its entry is not checked.
+                pages("parameters: {limit: name, offset: name}, ") to emptyList(),
             ),
         )
     }
@@ -250,8 +319,57 @@ class RestChecksTest {
             "Parameter 'clubId' of api#/paths/~1clubs~1{clubId}/get is not mapped",
             "'x' is no path or query parameter of api#/paths/~1clubs~1{clubId}/get",
             "'x' is not a property of Club",
-            "The parameter is a string schema with format uuid and 'size' is int32, so they do not correspond",
+            "The path parameter of api#/paths/~1clubs~1{clubId}/get is a string schema with format uuid and " +
+                "'size' is int32, so they do not correspond",
             "'id' belongs to no type, because the operation names none",
+        )
+    }
+
+    @Test
+    fun `a finding says what is wrong with the identity of an element`() {
+        // when
+        val messages =
+            listOf("lines.label", "rates.carrier", "otherNames.carrier").flatMap {
+                contract.messages(
+                    operation("rates~1{carrier}/get", "output: Club, parameters: {carrier: $it, zone: name}"),
+                )
+            }
+
+        // then
+        assertThat(messages).containsExactly(
+            "'lines.label' goes through a list, but does not end at the identity of its element",
+            "'rates.carrier' is only a part of the identity of an element, without rates.zone",
+            "'otherNames.carrier' is only a part of the identity of an element, because the variants of OtherNames " +
+                "name their identity differently",
+        )
+    }
+
+    @Test
+    fun `a finding names the requirement about parameters that the contract breaks`() {
+        // given
+        val rates = "rates~1{carrier}/get"
+
+        // when
+        val requirements =
+            listOf(
+                operation("clubs~1{clubId}/get", "output: Club"),
+                operation("clubs~1{clubId}/get", "output: Club, parameters: {clubId: id, x: id}"),
+                operation("clubs~1{clubId}/get", "output: Club, parameters: {clubId: x}"),
+                operation(rates, "output: Club, parameters: {carrier: lines.label, zone: name}"),
+                operation(rates, "output: Club, parameters: {carrier: rates.carrier, zone: name}"),
+                operation(rates, "output: Club, parameters: {carrier: otherNames.carrier, zone: name}"),
+                operation("clubs~1{clubId}/get", "output: Club, parameters: {clubId: size}"),
+            ).map { contract.requirements(it) }
+
+        // then
+        assertThat(requirements).containsExactly(
+            listOf("R1.5b"),
+            listOf("R1.5c"),
+            listOf("R1.5d"),
+            listOf("R1.5e"),
+            listOf("R1.5e"),
+            listOf("R1.5e"),
+            listOf("R1.5f"),
         )
     }
 
@@ -317,6 +435,18 @@ class RestChecksTest {
                 Triple("or-nothing", "Club", false),
                 // One of the two bodies is no array.
                 Triple("mixed", "Club", false),
+                // One of the two bodies has no schema.
+                Triple("half-a-schema", "Club", false),
+                // A value that is not null is always an array, and always an object in it.
+                Triple("array-or-text", "Club", false),
+                Triple("only-null", "Club", false),
+                Triple("object-items", "Club", true),
+                Triple("object-or-text-items", "Club", false),
+                Triple("untyped-items", "Club", false),
+                Triple("null-items", "Club", false),
+                // A schema composed of objects is an object, also without a type of its own.
+                Triple("one-of", "Guest", true),
+                Triple("one-of-with-text", "Guest", false),
             ).associate { (path, type, valid) ->
                 operation("lists~1$path/get", "output: list<$type>, maxItems: 3") to
                     (if (valid) emptyList() else listOf("$P033/output"))
@@ -330,6 +460,9 @@ class RestChecksTest {
                 operation("lists~1at-most-five/get", "output: list<Club>, maxItems: 4") to emptyList(),
                 operation("lists~1at-most-five/get", "output: list<Club>, maxItems: 5") to emptyList(),
                 operation("lists~1at-most-five/get", "output: list<Club>, maxItems: 6") to listOf("$P033/maxItems"),
+                // The lowest maximum counts.
+                operation("lists~1two-maxima/get", "output: list<Club>, maxItems: 4") to emptyList(),
+                operation("lists~1two-maxima/get", "output: list<Club>, maxItems: 5") to listOf("$P033/maxItems"),
                 // Without maxItems there is nothing to compare.
                 operation("lists~1at-most-five/get", "output: list<Club>") to listOf("$P033/output"),
             ),
@@ -359,6 +492,10 @@ class RestChecksTest {
                 // An alias is a $ref to the schema, on either side.
                 mapped("ClubAlias") to emptyList(),
                 mapped("Club", path = "aliases") to emptyList(),
+                // OpenAPI 3.0 writes a description next to a $ref with an allOf. Two schemas in it make another schema.
+                mapped("Club", path = "annotated") to emptyList(),
+                mapped("Club", path = "composed") to listOf("$P033/output"),
+                mapped("Tag", path = "annotated") to listOf("$P033/output"),
                 mapped("Tag") to listOf("$P033/output"),
                 // A mapping with another source, or between two types of the contract, says nothing about this API.
                 mapped("Tag", source = "v1") to emptyList(),
@@ -368,6 +505,59 @@ class RestChecksTest {
                     mapping = "{source: Tag, target: Mark, direction: toTarget, properties: {id: {source: id}}}",
                 ) to emptyList(),
             ),
+        )
+    }
+
+    @TestFactory
+    fun `each version of the API returns the list (R2_7c, R2_7d)`(): List<DynamicTest> {
+        fun both(
+            path: String,
+            keys: String,
+        ) = RestCases.contract(
+            "o: {rest: {api: 'api#/paths/~1lists~1$path/get', v1: 'v1#/paths/~1lists~1$path/get'}, $keys}",
+        )
+
+        return contract.cases(
+            mapOf(
+                both("clubs", "output: list<Club>, maxItems: 2") to emptyList(),
+                // Only the old version has a maximum.
+                both("clubs", "output: list<Club>, maxItems: 3") to listOf("$P033/maxItems"),
+                both("numbers", "output: list<Club>, maxItems: 3") to listOf("$P033/output", "$P033/output"),
+            ),
+        )
+    }
+
+    @Test
+    fun `a finding says what is wrong with a plain list, and names its requirement`() {
+        // given
+        val list = "output: list<Club>, maxItems: 6"
+        val pages = "list: {fields: {id: {}}, pagination: {strategy: offset, limit: {default: 1, max: 2}}}"
+        val responses =
+            listOf("only-errors", "or-nothing", "half-a-schema", "object", "numbers", "at-most-five")
+                .map { operation("lists~1$it/get", list) }
+        val contracts =
+            listOf(local("output: list<Club>"), local("output: Club, maxItems: 3"), local("$list, $pages")) + responses
+
+        // when
+        val found =
+            contracts.flatMap { sections ->
+                contract.requirements(sections).zip(contract.messages(sections)) { requirement, message ->
+                    "$requirement $message"
+                }
+            }
+
+        // then
+        fun returned(path: String) = "R2.7c The output is list<Club>, but api#/paths/~1lists~1$path/get"
+        assertThat(found).containsExactly(
+            "R2.7a The output is list<Club>, and no maxItems says how long it can get",
+            "R2.7a maxItems belongs to a plain list, and the output is not list<T>",
+            "R2.7b The output is list<Club>, and a list with pages has the output Club",
+            "${returned("only-errors")} has no success response with a JSON body",
+            "${returned("or-nothing")} has a success response without a JSON body",
+            "${returned("half-a-schema")} has a JSON body without a schema",
+            "${returned("object")} does not return an array",
+            "${returned("numbers")} returns an array that does not hold Club",
+            "R2.7d maxItems is 6, but api#/paths/~1lists~1at-most-five/get returns at most 5",
         )
     }
 

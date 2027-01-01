@@ -51,6 +51,16 @@ internal object RestCases {
             kind: entity
             identity: [carrier, zone]
             properties: {carrier: {type: string}, zone: {type: string}}
+          Copy:
+            kind: entity
+            identity: [carrier, zone]
+            properties: {carrier: {type: string}, zone: {type: string}}
+          Export:
+            kind: entity
+            identity: [carrier, country]
+            properties: {carrier: {type: string}, country: {type: string}}
+          SameNames: {kind: union, discriminator: kind, variants: {rate: Rate, copy: Copy}}
+          OtherNames: {kind: union, discriminator: kind, variants: {rate: Rate, export: Export}}
           Offer:
             kind: entity
             identity: [id]
@@ -75,11 +85,46 @@ internal object RestCases {
               groups: {type: list<Group>, relation: reference}
               lines: {type: list<Line>, relation: owned}
               rates: {type: list<Rate>, relation: owned}
+              sameNames: {type: list<SameNames>, relation: reference}
+              otherNames: {type: list<OtherNames>, relation: reference}
         """.trimIndent() + "\n"
 
-    private const val API =
+    /** The schema of the response of each `/lists/<name>` that has one success response with one JSON body. */
+    private val LISTS =
+        mapOf(
+            "untyped-items" to """{"type": "array", "items": {}}""",
+            "null-items" to """{"type": "array", "items": {"type": "null"}}""",
+            "object-items" to """{"type": "array", "items": {"type": ["object", "null"]}}""",
+            "object-or-text-items" to """{"type": "array", "items": {"type": ["object", "string"]}}""",
+            "array-or-text" to """{"type": ["array", "string"], "items": {"type": "object"}}""",
+            "only-null" to """{"type": "null", "items": {"type": "object"}}""",
+            "one-of" to $$"""{"type": "array", "items": {"$ref": "#/components/schemas/Guest"}}""",
+            "one-of-with-text" to
+                $$"""{"type": "array", "items": {"anyOf": [{"$ref": "#/components/schemas/Guest"}, {"type": "string"}]}}""",
+            "annotated" to
+                $$"""{"type": "array", "items": {"allOf": [{"$ref": "#/components/schemas/ClubAlias"}], "description": "d"}}""",
+            "composed" to
+                $$"""{"type": "array", "items": {"allOf": [{"$ref": "#/components/schemas/Club"}, {"type": "object"}]}}""",
+            "two-maxima" to
+                """{"type": "array", "maxItems": 5, "items": {"type": "object"}, "allOf": [{"maxItems": 4}]}""",
+        ).entries.joinToString("") { (name, schema) ->
+            """
+              "/lists/$name": {"get": {"responses": {"200": {"description": "d",
+                "content": {"application/json": {"schema": $schema}}}}}},"""
+        }
+
+    private val API =
         $$"""
-            {"openapi": "3.1.0", "info": {"title": "clubs", "version": "1.0.0"}, "paths": {
+            {"openapi": "3.1.0", "info": {"title": "clubs", "version": "1.0.0"}, "paths": {$$LISTS
+              "/moved/{id}": {"get": {"parameters": [{"name": "id", "in": "path", "schema": {"type": "string"}}]}},
+              "/twice-text/{id}": {"get": {"parameters": [{"name": "id", "in": "path", "schema": {"type": "string"}},
+                {"name": "id", "in": "query", "schema": {"type": "string"}}]}},
+              "/pages/{limit}": {"get": {"parameters": [{"name": "limit", "in": "path", "schema": {"type": "string"}},
+                {"name": "limit", "in": "query", "schema": {"type": "integer"}},
+                {"name": "offset", "in": "query", "schema": {"type": "integer"}}]}},
+              "/lists/half-a-schema": {"get": {"responses": {"200": {"description": "d",
+                "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object"}}},
+                "application/vnd.club+json": {}}}}}},
               "/clubs/{clubId}": {"parameters": [{"$ref": "#/components/parameters/clubId"}],
                 "get": {"parameters": [{"name": "trace", "in": "header", "schema": {"type": "string"}}]}},
               "/clubs/{clubId}/lines": {"parameters": [{"$ref": "#/components/parameters/clubId"}],
@@ -157,6 +202,8 @@ internal object RestCases {
                 "items": {"$ref": "#/components/schemas/Club"}}}}}},
               "schemas": {"Club": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}},
                 "Tag": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}},
+                "Guest": {"oneOf": [{"$ref": "#/components/schemas/Club"}, {"$ref": "#/components/schemas/Guest"},
+                {"type": "null"}]},
                 "ClubAlias": {"$ref": "#/components/schemas/Club"}}
             }}
         """
@@ -164,6 +211,12 @@ internal object RestCases {
     private const val V1 =
         $$"""
             {"openapi": "3.1.0", "info": {"title": "clubs", "version": "1.0.0"}, "paths": {
+              "/moved": {"get": {"parameters": [{"name": "id", "in": "query", "schema": {"type": "integer"}}]}},
+              "/lists/clubs": {"get": {"responses": {"200": {"description": "d",
+                "content": {"application/json": {"schema": {"type": "array", "maxItems": 2,
+                "items": {"type": "object"}}}}}}}},
+              "/lists/numbers": {"get": {"responses": {"200": {"description": "d",
+                "content": {"application/json": {"schema": {"type": "array", "items": {"type": "integer"}}}}}}}},
               "/rates/{carrier}": {"get": {"parameters": [{"name": "carrier", "in": "path", "schema": {"type": "string"}}]}},
               "/clubs/suggestions": {"get": {"parameters": [{"name": "q", "in": "query",
                 "schema": {"type": "string"}}]}}

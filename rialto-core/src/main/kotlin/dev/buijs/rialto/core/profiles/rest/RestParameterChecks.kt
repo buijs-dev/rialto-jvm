@@ -18,22 +18,42 @@ import dev.buijs.rialto.core.model.api.Operation
 import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.profiles.mapping.MappingContractForm
-import dev.buijs.rialto.core.profiles.mapping.MappingEnd
 import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm
-import dev.buijs.rialto.core.profiles.mapping.MappingSide
 import dev.buijs.rialto.core.sources.OpenApiDocument
 import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
 
-/** Checks that each path and query parameter of the API corresponds to a property (R1.5, `RIALTO-P015`). */
+/**
+ * Checks that each path and query parameter of the API corresponds to a property (R1.5, `RIALTO-P015`).
+ *
+ * One entry of `parameters` is for every parameter with its name. Each of those is checked on its own, because a
+ * parameter in the path can belong to another type than one in the query (R1.5d).
+ */
 internal class RestParameterChecks(
     private val context: CheckContext,
 ) {
     private val contract = context.contract
     private val types = ContractTypes(contract)
     private val forms = MappingContractForm(contract)
+
+    /**
+     * One parameter that the operation at [reference] has.
+     *
+     * @property reference the `rest` reference, which differs per API source
+     */
+    private class Occurrence(
+        val reference: String,
+        val parameter: OpenApiDocument.Parameter,
+    )
+
+    /** What is wrong with one [Occurrence]. */
+    private class Problem(
+        val requirement: String,
+        val message: String,
+        val hint: String? = null,
+    )
 
     /** Checks the `parameters` of [operation], the operation [name] at the pointer [at]. */
     fun check(
@@ -47,9 +67,19 @@ internal class RestParameterChecks(
         }
 
         val parametersAt = at / ContractKeys.PARAMETERS
-        checkMapped(operation, bindings, wireOf(name, operation), parametersAt)
+        val declared = bindings.flatMap { binding -> binding.parameters.map { Occurrence(binding.reference, it) } }
+        val wire = wireOf(name, operation)
+        // The wire names query parameters. One in the path with the same name is another parameter.
+        val occurrences = declared.filter { it.parameter.inPath || it.parameter.name !in wire }
+        checkMapped(operation, occurrences, parametersAt)
         operation.parameters.forEach { (parameter, path) ->
-            checkEntry(operation, bindings, parameter, path, parametersAt / parameter)
+            val entryAt = parametersAt / parameter
+            if (declared.none { it.parameter.name == parameter }) {
+                val references = bindings.joinToString(" or ") { it.reference }
+                reportError(Problem(NO_PARAMETER, "'$parameter' is no path or query parameter of $references"), entryAt)
+            } else {
+                checkEntry(operation, occurrences, parameter, path, entryAt)
+            }
         }
     }
 
@@ -68,104 +98,92 @@ internal class RestParameterChecks(
             .toSet()
     }
 
-    /** Checks that `parameters` maps each parameter of each API source, except those of the [wire] (R1.5b). */
+    /** Checks that `parameters` maps each of the [occurrences] (R1.5b). */
     private fun checkMapped(
         operation: Operation,
-        bindings: List<RestBinding>,
-        wire: Set<String>,
+        occurrences: List<Occurrence>,
         at: Pointer,
     ) {
-        bindings.forEach { binding ->
-            val names = binding.parameters.map { it.name }.toSet()
-            (names - wire - operation.parameters.keys).forEach { parameter ->
-                reportError(
-                    requirement = NOT_MAPPED,
-                    message = "Parameter '$parameter' of ${binding.reference} is not mapped",
-                    pointer = at,
-                    hint = "Map it to a property, such as {$parameter: id}",
-                )
+        occurrences
+            .filter { it.parameter.name !in operation.parameters }
+            .distinctBy { it.reference to it.parameter.name }
+            .forEach {
+                val parameter = it.parameter.name
+                val problem =
+                    Problem(
+                        requirement = NOT_MAPPED,
+                        message = "Parameter '$parameter' of ${it.reference} is not mapped",
+                        hint = "Map it to a property, such as {$parameter: id}",
+                    )
+                reportError(problem, at)
             }
-        }
     }
 
-    /** Checks the entry of `parameters` that maps [parameter] to the property at [path]. */
+    /**
+     * Checks the entry that maps each of the [occurrences] with the name [parameter] to the property at [path].
+     *
+     * Each requirement is reported once, for the first parameter that breaks it. The same mistake is often in every
+     * version of the API.
+     */
     private fun checkEntry(
         operation: Operation,
-        bindings: List<RestBinding>,
+        occurrences: List<Occurrence>,
         parameter: String,
         path: String,
         at: Pointer,
     ) {
-        val declared = bindings.flatMap { it.parameters }.filter { it.name == parameter }
-        if (declared.isEmpty()) {
-            reportError(
-                requirement = NO_PARAMETER,
-                message = "'$parameter' is no path or query parameter of ${bindings.joinToString(
-                    " or ",
-                ) { it.reference }}",
-                pointer = at,
-            )
-            return
-        }
+        occurrences
+            .filter { it.parameter.name == parameter }
+            .flatMap { problemsOf(it, operation, occurrences, path) }
+            .distinctBy { it.requirement }
+            .forEach { reportError(it, at) }
+    }
 
-        val owner = ownerOf(operation, declared, path)
-        if (owner == null) {
-            val candidates = candidatesFor(operation, declared)
-            reportError(
-                requirement = NO_PROPERTY,
-                message = unresolved(path, candidates),
-                pointer = at,
-                hint =
-                    if (candidates.isEmpty()) {
-                        "Name the type that has the property as the subject of the operation"
-                    } else {
-                        null
-                    },
-            )
-            return
-        }
+    /** Returns what is wrong when [occurrence], one of the [occurrences], maps to the property at [path]. */
+    private fun problemsOf(
+        occurrence: Occurrence,
+        operation: Operation,
+        occurrences: List<Occurrence>,
+        path: String,
+    ): List<Problem> {
+        val owner =
+            ownerOf(operation, occurrence, path)
+                ?: return listOf(unresolved(path, candidatesFor(operation, occurrence)))
 
         val element = elementOn(owner, path)
         if (element != null && !element.addressed) {
-            reportError(
-                requirement = NO_IDENTITY,
-                message = "'$path' goes through a list, but does not end at the identity of its element",
-                pointer = at,
-            )
-            return
+            val message = "'$path' goes through a list, but does not end at the identity of its element"
+            return listOf(Problem(NO_IDENTITY, message))
         }
 
-        val missing = element?.let { missingFor(it, operation, bindings, parameter, owner) }.orEmpty()
-        if (missing.isNotEmpty()) {
-            reportError(
-                requirement = NO_IDENTITY,
-                message = "'$path' is only a part of the identity of an element, without ${missing.joinToString(
-                    " and ",
-                )}",
-                pointer = at,
-                hint = "Map a parameter to each part of the identity",
-            )
-        }
-
-        checkTypes(declared, owner, path, at)
+        val siblings = occurrences.filter { it.reference == occurrence.reference }
+        val partOfIdentity = element?.let { partOfIdentity(it, operation, siblings, path, owner) }
+        return listOfNotNull(partOfIdentity, otherType(occurrence, owner, path))
     }
 
     private fun unresolved(
         path: String,
         candidates: List<String>,
-    ): String =
+    ): Problem =
         if (candidates.isEmpty()) {
-            "'$path' belongs to no type, because the operation names none"
+            Problem(
+                requirement = NO_PROPERTY,
+                message = "'$path' belongs to no type, because the operation names none",
+                hint = "Name the type that has the property as the subject of the operation",
+            )
         } else {
-            "'$path' is not a property of ${candidates.joinToString(" or ")}"
+            Problem(
+                requirement = NO_PROPERTY,
+                message = "'$path' is not a property of ${candidates.joinToString(" or ")}",
+            )
         }
 
     /** Returns the first type or shape that has the property at [path], or null when none has (R1.5d). */
     private fun ownerOf(
         operation: Operation,
-        declared: List<OpenApiDocument.Parameter>,
+        occurrence: Occurrence,
         path: String,
-    ): String? = candidatesFor(operation, declared).firstOrNull { types.resolvePath(it, path) != null }
+    ): String? = candidatesFor(operation, occurrence).firstOrNull { types.resolvePath(it, path) != null }
 
     /**
      * Returns the types and shapes that can have the property of a parameter, in the order in which they count (R1.5d).
@@ -174,10 +192,10 @@ internal class RestParameterChecks(
      */
     private fun candidatesFor(
         operation: Operation,
-        declared: List<OpenApiDocument.Parameter>,
+        occurrence: Occurrence,
     ): List<String> {
         val subject = operation.subject?.type
-        return if (subject != null && declared.any { it.inPath }) {
+        return if (subject != null && occurrence.parameter.inPath) {
             listOf(subject)
         } else {
             listOfNotNull(
@@ -194,11 +212,14 @@ internal class RestParameterChecks(
      * An element of a list or set that a property path continues through.
      *
      * @property collection the path of the list or set, such as `lines` of `lines.id`
+     * @property type the named type of the element
      * @property rest the path within the element, such as `id`
-     * @property identity the identity properties of the element, which are none when it is not an entity
+     * @property identity the identity properties of the element, which are none when it is not an entity. For a union,
+     *   they are those of all its variants.
      */
     private class Element(
         val collection: String,
+        val type: String,
         val rest: String,
         val identity: Set<String>,
     ) {
@@ -220,36 +241,60 @@ internal class RestParameterChecks(
         return (segments.size - 1 downTo 1).firstNotNullOfOrNull { length ->
             val collection = segments.take(length).joinToString(".")
             elementTypeAt(owner, collection)?.let { type ->
-                Element(collection, segments.drop(length).joinToString("."), identityOf(type))
+                Element(
+                    collection = collection,
+                    type = type,
+                    rest = segments.drop(length).joinToString("."),
+                    identity = identityOf(type),
+                )
             }
         }
     }
 
     /**
-     * Returns the paths to the identity of [element] that no parameter next to [parameter] maps to (R1.5e).
+     * Returns the problem that the parameters do not give the whole identity of [element], or null when they do (R1.5e).
      *
-     * Each source that has the [parameter] needs all of them. Only a parameter of the same [owner] counts.
+     * The [siblings] are the parameters of one API source. Only those that map to a property of the same [owner] count.
+     *
+     * **Unions.** Variants can name the same identity differently (D2.6). A path only reaches the properties that they
+     * share, so no parameters can then give the whole identity.
      */
-    private fun missingFor(
+    private fun partOfIdentity(
         element: Element,
         operation: Operation,
-        bindings: List<RestBinding>,
-        parameter: String,
+        siblings: List<Occurrence>,
+        path: String,
         owner: String,
-    ): Set<String> {
-        val needed = element.identity.map { "${element.collection}.$it" }.toSet()
-        return bindings
-            .map { binding -> binding.parameters.groupBy { it.name } }
-            .filter { parameter in it }
-            .flatMap { declared ->
-                val mapped =
-                    operation.parameters.filter { (name, path) ->
-                        name in declared &&
-                            ownerOf(operation, declared.getValue(name), path)?.let(::shaped) == shaped(owner)
-                    }
+    ): Problem? {
+        val reachable = types.knownPropertiesOf(element.type)
+        val isUnion = contract.types.getValue(element.type) is TypeDecl.Union
+        if (isUnion && !reachable.keys.containsAll(element.identity)) {
+            return Problem(
+                requirement = NO_IDENTITY,
+                message =
+                    "'$path' is only a part of the identity of an element, because the variants of ${element.type} " +
+                        "name their identity differently",
+                hint = "Give the variants of ${element.type} the same identity properties",
+            )
+        }
 
-                needed - mapped.values.toSet()
-            }.toSet()
+        val mapped =
+            siblings.mapNotNull { sibling ->
+                operation.parameters[sibling.parameter.name]
+                    ?.takeIf { ownerOf(operation, sibling, it)?.let(::shaped) == shaped(owner) }
+            }
+
+        val missing = element.identity.map { "${element.collection}.$it" } - mapped.toSet()
+        if (missing.isEmpty()) {
+            return null
+        }
+
+        val parts = missing.joinToString(" and ")
+        return Problem(
+            requirement = NO_IDENTITY,
+            message = "'$path' is only a part of the identity of an element, without $parts",
+            hint = "Map a parameter to each part of the identity",
+        )
     }
 
     /** Returns the source of the shape [name], or [name] itself when it is a type. */
@@ -272,44 +317,47 @@ internal class RestParameterChecks(
         return (element as TypeExpression.Named).name
     }
 
-    /** Returns the identity properties of the type [name], which are none when it is not an entity. */
+    /** Returns the identity properties of the type [name], or those of every variant when it is a union. */
     private fun identityOf(name: String): Set<String> =
         when (val declaration = contract.types.getValue(name)) {
-            is TypeDecl.Entity -> declaration.identity.toSet()
-            is TypeDecl.Union -> types.knownPropertiesOf(name).keys
-            else -> emptySet()
+            is TypeDecl.Entity -> {
+                declaration.identity.toSet()
+            }
+            is TypeDecl.Union -> {
+                declaration.variants.values
+                    .flatMap(::identityOf)
+                    .toSet()
+            }
+            else -> {
+                emptySet()
+            }
         }
 
-    /** Checks that each of the [declared] parameters corresponds to the property at [path] of [owner] (R1.5f). */
-    private fun checkTypes(
-        declared: List<OpenApiDocument.Parameter>,
+    /** Returns the problem that [occurrence] has another type than the property at [path] of [owner] (R1.5f). */
+    private fun otherType(
+        occurrence: Occurrence,
         owner: String,
         path: String,
-        at: Pointer,
-    ) {
-        val property = forms.formOf(MappingEnd(MappingSide.of(owner, contract, context.sources), path)) ?: return
-        val mismatch =
-            declared
-                .mapNotNull { it.schema }
-                .map(MappingJsonForm::of)
-                .firstOrNull { !MappingJsonForm.correspond(it, property) }
-        if (mismatch != null) {
-            reportError(
-                requirement = OTHER_TYPE,
-                message =
-                    "The parameter is ${mismatch.describe()} and '$path' is ${property.describe()}, " +
-                        "so they do not correspond",
-                pointer = at,
-            )
+    ): Problem? {
+        val parameter = occurrence.parameter.schema?.let(MappingJsonForm::of) ?: return null
+        val property = forms.formOf(owner, path) ?: return null
+        if (MappingJsonForm.correspond(parameter, property)) {
+            return null
         }
+
+        val place = if (occurrence.parameter.inPath) "path" else "query"
+        return Problem(
+            requirement = OTHER_TYPE,
+            message =
+                "The $place parameter of ${occurrence.reference} is ${parameter.describe()} and '$path' is " +
+                    "${property.describe()}, so they do not correspond",
+        )
     }
 
     private fun reportError(
-        requirement: String,
-        message: String,
+        problem: Problem,
         pointer: Pointer,
-        hint: String? = null,
-    ) = context.error(Code.PARAMETER, message, pointer.text, hint, requirement)
+    ) = context.error(Code.PARAMETER, problem.message, pointer.text, problem.hint, problem.requirement)
 
     private companion object {
         const val NOT_MAPPED = "R1.5b"

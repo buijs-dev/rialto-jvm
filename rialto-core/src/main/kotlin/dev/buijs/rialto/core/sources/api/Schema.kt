@@ -270,6 +270,48 @@ public class Schema(
         own.size == other.own.size &&
             own.asSequence().zip(other.own.asSequence()).all { (node, theirs) -> node === theirs }
 
+    /**
+     * Returns whether this is the schema [other], or a reference to it (M3.13d).
+     *
+     * A reference is a `$ref`, a nullable reference, or an `allOf` with a `$ref` as its only schema. OpenAPI 3.0 uses
+     * such an `allOf` to write a `description` next to a reference.
+     */
+    internal fun refersTo(other: Schema): Boolean {
+        val reached = itself + named?.let { Schema(document, dialect, listOf(it.node)).itself }.orEmpty()
+        return reached.any { node -> other.itself.any { it === node } }
+    }
+
+    /**
+     * Returns whether every value other than null is an object.
+     *
+     * A schema without a `type` qualifies when it is composed of objects: each alternative of its `oneOf` or `anyOf`
+     * is then an object too.
+     */
+    internal fun holdsOnlyObjects(): Boolean {
+        val seen = IdentityHashMap<JsonNode, Unit>()
+        val open = ArrayDeque(listOf(this))
+        while (open.isNotEmpty()) {
+            val next = open.removeFirst()
+            val alternatives = if (next.types == null) next.alternatives() else emptyList()
+            if (alternatives.isEmpty() && next.types != setOf(OBJECT)) {
+                return false
+            }
+
+            open +=
+                alternatives
+                    .filter { seen.put(it, Unit) == null }
+                    .map { Schema(document, dialect, listOf(it)) }
+        }
+
+        return true
+    }
+
+    /** Returns the schemas in each `oneOf` and `anyOf` that applies, except `{type: null}`. */
+    private fun alternatives(): List<JsonNode> =
+        nodes
+            .flatMap { it.path(ONE_OF).values() + it.path(ANY_OF).values() }
+            .filter { typeName(it.path(TYPE)) != NULL }
+
     /** Returns the keys of every `discriminator.mapping`, or null when there is no such mapping. */
     internal fun discriminatorValues(): Set<String>? {
         val mappings = nodes.map { it.path(DISCRIMINATOR).path(MAPPING) }.filter { it.isObject }
@@ -419,6 +461,7 @@ public class Schema(
         private const val ITEMS = "items"
         private const val ADDITIONAL_PROPERTIES = "additionalProperties"
         private const val NULL = "null"
+        private const val OBJECT = "object"
         private const val INTEGER = "integer"
         private const val NUMBER = "number"
         private const val DISCRIMINATOR = "discriminator"

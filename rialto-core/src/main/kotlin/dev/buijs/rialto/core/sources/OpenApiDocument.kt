@@ -69,16 +69,16 @@ internal class OpenApiDocument(
                 Parameter(
                     name = it.path(NAME).asString(),
                     inPath = it.path(IN).asString() == PATH,
-                    schema = schemaOf(it) ?: jsonSchemasOf(it).firstOrNull(),
+                    schema = schemaOf(it) ?: jsonSchemasOf(it).filterNotNull().firstOrNull(),
                 )
             }
 
     /**
      * Returns, for each success response of [operation], the schemas of its JSON bodies.
      *
-     * A response without a JSON body, such as a `204`, has none.
+     * A response without a JSON body, such as a `204`, has none. The schema is null for a JSON body that declares none.
      */
-    fun successResponsesOf(operation: OpenApiOperation): List<List<Schema>> =
+    fun successResponsesOf(operation: OpenApiOperation): List<List<Schema?>> =
         document
             .at(JsonPointer.of(PATHS, operation.path, operation.method, RESPONSES))
             ?.properties()
@@ -86,13 +86,17 @@ internal class OpenApiDocument(
             .filter { (status, _) -> status.startsWith(SUCCESS) }
             .map { (_, response) -> jsonSchemasOf(followed(response)) }
 
-    /** Returns the schema of each JSON media type in the `content` of [node], a parameter or a response. */
-    private fun jsonSchemasOf(node: JsonNode): List<Schema> =
+    /**
+     * Returns the schema of each JSON media type in the `content` of [node], a parameter or a response.
+     *
+     * The schema is null for a media type that declares none.
+     */
+    private fun jsonSchemasOf(node: JsonNode): List<Schema?> =
         node
             .path(CONTENT)
             .properties()
             .filter { (mediaType, _) -> isJson(mediaType) }
-            .mapNotNull { (_, content) -> schemaOf(content) }
+            .map { (_, content) -> schemaOf(content) }
 
     /** Returns the `schema` of [node], or null when it has none. */
     private fun schemaOf(node: JsonNode): Schema? =

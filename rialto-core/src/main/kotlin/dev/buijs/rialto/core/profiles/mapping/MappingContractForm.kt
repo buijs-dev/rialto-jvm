@@ -39,9 +39,15 @@ internal class MappingContractForm(
     private enum class EntityEncoding { IDENTITY, VALUE, EITHER }
 
     /** Returns the [MappingJsonForm] in which the contract property at [end] is sent, or null when unresolved. */
-    fun formOf(end: MappingEnd): MappingJsonForm? {
-        val property = types.resolvePath(end.side.reference, end.path)?.property ?: return null
-        return formOf(property.typeExpression, encodingOf(end, property))
+    fun formOf(end: MappingEnd): MappingJsonForm? = formOf(end.side.reference, end.path)
+
+    /** Returns the form in which the property at [path] of the type or shape [owner] is sent, or null when unresolved. */
+    fun formOf(
+        owner: String,
+        path: String,
+    ): MappingJsonForm? {
+        val property = types.resolvePath(owner, path)?.property ?: return null
+        return formOf(property.typeExpression, encodingOf(shapeProperty(owner, path), property))
     }
 
     /** Returns the [MappingJsonForm] of a whole value of the type or shape [name], which is never only its identity. */
@@ -65,8 +71,9 @@ internal class MappingContractForm(
      */
     fun ownTypesOf(end: MappingEnd): List<String> {
         val property = propertyAt(end)
-        val encoding = encodingOf(end, property)
-        val commandShape = shapeProperty(end)?.shape
+        val shapeProperty = shapeProperty(end.side.reference, end.path)
+        val encoding = encodingOf(shapeProperty, property)
+        val commandShape = shapeProperty?.shape
         // A scalar maps by the table of M3.13; a contract has no collection of collections (`RIALTO-K006`).
         val contentType =
             when (val expression = expressionOf(end)) {
@@ -87,15 +94,15 @@ internal class MappingContractForm(
             .property
 
     /**
-     * Returns how the [property] at [end] is sent.
+     * Returns how the [property] is sent, given its [shapeProperty] when it belongs to a shape.
      *
      * A shape property declares this with `as`. Any other reference may be sent as its identity or as the entity.
      */
     private fun encodingOf(
-        end: MappingEnd,
+        shapeProperty: ShapeProperty?,
         property: Property,
     ): EntityEncoding =
-        when (shapeProperty(end)?.asForm) {
+        when (shapeProperty?.asForm) {
             ShapeAs.IDENTITY -> {
                 EntityEncoding.IDENTITY
             }
@@ -112,9 +119,11 @@ internal class MappingContractForm(
             }
         }
 
-    /** Returns the shape property at [end], or null when the side is not a shape. */
-    private fun shapeProperty(end: MappingEnd): ShapeProperty? =
-        contract.shapes[end.side.reference]?.properties?.get(end.path)
+    /** Returns the shape property at [path] of [owner], or null when the owner is not a shape. */
+    private fun shapeProperty(
+        owner: String,
+        path: String,
+    ): ShapeProperty? = contract.shapes[owner]?.properties?.get(path)
 
     /**
      * Returns the types or shapes by which a value of [type] is mapped on its own.

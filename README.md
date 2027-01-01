@@ -132,8 +132,9 @@ line has no `export` command.
 3. the sources the contract refers to;
 4. every reference: to types, shapes, operations, events and views, and into the sources (`api#/paths/…`,
    `db#table.column`), plus unique names and valid type expressions (`list<Shipment?>`, `decimal(8,3)`);
-5. the rules of the domain and mapping profiles, when every reference and type expression is right. A source that
-   cannot be loaded skips only the rules that read the sources, which are those of the mapping profile.
+5. the rules of the domain and mapping profiles and, of the REST profile, those of the parameters and plain lists, when
+   every reference and type expression is right. A source that cannot be loaded skips only the rules that read the
+   sources, which are those of the mapping and REST profiles.
 
 Each later profile adds its own rules to this list (see [Roadmap](#roadmap)).
 

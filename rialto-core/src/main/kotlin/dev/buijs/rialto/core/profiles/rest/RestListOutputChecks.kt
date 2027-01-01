@@ -28,7 +28,7 @@ import dev.buijs.rialto.core.validation.Pointer
  * Checks the operations with `output: list<T>`, which return a plain list (R2.7, `RIALTO-P033`).
  *
  * The schema of `T` is the one that a mapping pairs with `T` in the same API source. Without such a mapping, the items
- * only have to correspond to the form of `T` (M3.13).
+ * are objects for a type with properties, and otherwise correspond to the form of `T` (M3.13).
  */
 internal class RestListOutputChecks(
     private val context: CheckContext,
@@ -87,24 +87,22 @@ internal class RestListOutputChecks(
         at: Pointer,
     ) {
         val responses = binding.successResponses
-        val bodies = responses.flatten()
+        val declared = responses.flatten()
+        val bodies = declared.filterNotNull()
+        val items = bodies.map { it.items }
         val problem =
             when {
-                bodies.isEmpty() -> "has no success response with a JSON body"
+                declared.isEmpty() -> "has no success response with a JSON body"
                 responses.any { it.isEmpty() } -> "has a success response without a JSON body"
-                bodies.any { ARRAY !in it.types.orEmpty() } -> "does not return an array"
-                bodies.any {
-                    !holds(
-                        element,
-                        it.items,
-                        binding.source,
-                    )
-                } -> "returns an array that does not hold $element"
+                bodies.size < declared.size -> "has a JSON body without a schema"
+                // The types leave out null, so an array that can also be null is fine.
+                bodies.any { it.types != setOf(ARRAY) } -> "does not return an array"
+                !hold(element, items, binding.source) -> "returns an array that does not hold $element"
                 else -> null
             }
 
         if (problem == null) {
-            checkMaximum(binding, maximum, at / ContractKeys.MAX_ITEMS)
+            checkMaximum(binding, bodies, maximum, at / ContractKeys.MAX_ITEMS)
             return
         }
 
@@ -115,20 +113,24 @@ internal class RestListOutputChecks(
         )
     }
 
-    /** Checks that the [maximum] is not higher than the one that an array of [binding] declares (R2.7d). */
+    /** Checks that the [maximum] is not higher than the one that one of the [arrays] of [binding] declares (R2.7d). */
     private fun checkMaximum(
         binding: RestBinding,
+        arrays: List<Schema>,
         maximum: Int?,
         at: Pointer,
     ) {
+        if (maximum == null) {
+            return
+        }
+
         val allowed =
-            binding.successResponses
-                .flatten()
+            arrays
                 .flatMap { it.nodes }
                 .map { it.path(ContractKeys.MAX_ITEMS) }
                 .filter { it.isNumber }
-                .minByOrNull { it.asDouble() }
-        if (maximum != null && allowed != null && maximum > allowed.asDouble()) {
+                .minByOrNull { it.decimalValue() }
+        if (allowed != null && maximum.toBigDecimal() > allowed.decimalValue()) {
             reportError(
                 requirement = HIGHER_MAXIMUM,
                 message = "maxItems is $maximum, but ${binding.reference} returns at most ${allowed.asString()}",
@@ -137,21 +139,25 @@ internal class RestListOutputChecks(
         }
     }
 
-    /** Returns whether the [items] of an array in [source] are [element]. An array without `items` does not say so. */
-    private fun holds(
+    /**
+     * Returns whether the [items] of each array in [source] are [element].
+     *
+     * The items are null for an array that declares none, which does not say what it holds.
+     */
+    private fun hold(
         element: String,
-        items: Schema?,
+        items: List<Schema?>,
         source: String,
     ): Boolean {
-        if (items == null) {
-            return false
-        }
-
         val mapped = mappedSchemas(element, source)
-        return if (mapped.isEmpty()) {
-            MappingJsonForm.correspond(forms.formOf(element), MappingJsonForm.of(items))
-        } else {
-            mapped.any { schema -> schema.itself.any { node -> items.itself.any { it === node } } }
+        val form = forms.formOf(element)
+        return items.all { schema ->
+            when {
+                schema == null -> false
+                mapped.isNotEmpty() -> mapped.any(schema::refersTo)
+                form is MappingJsonForm.Composite -> schema.holdsOnlyObjects()
+                else -> MappingJsonForm.correspond(form, MappingJsonForm.of(schema))
+            }
         }
     }
 
@@ -164,7 +170,7 @@ internal class RestListOutputChecks(
             .filter { element == it.source || element == it.target }
             .map { if (element == it.source) it.target else it.source }
             .filter { '#' in it && SourceRef.of(it).source == source }
-            .map { (MappingSide.of(it, contract, context.sources) as MappingSide.External).schema }
+            .map { MappingSide.schemaOf(it, contract, context.sources) }
 
     private fun reportError(
         requirement: String,

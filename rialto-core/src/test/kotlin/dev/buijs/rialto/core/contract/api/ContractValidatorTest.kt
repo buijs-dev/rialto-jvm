@@ -333,9 +333,12 @@ class ContractValidatorTest {
     }
 
     @Test
-    fun `no profile is checked after a format error, and only the mapping profile waits for the sources`() {
-        // given: an identity that is no property (P001), with an unknown type (K004) or an unreadable source (S001)
-        val entity = "types: {Thing: {kind: entity, identity: [code], properties: {id: {type: %s}}}}\n"
+    fun `no profile is checked after a format error, and the mapping and REST profiles wait for the sources`() {
+        // given: an identity that is no property (P001) and a list without a maximum (P033), with an unknown type (K004)
+        // or an unreadable source (S001)
+        val entity =
+            "types: {Thing: {kind: entity, identity: [code], properties: {id: {type: %s}}}}\n" +
+                "operations: {things: {output: list<Thing>}}\n"
         val format = contractFile(name = "unknown", sections = entity.format("Nope"))
         val sources =
             contractFile(
@@ -354,7 +357,7 @@ class ContractValidatorTest {
         assertThat(codes).containsExactly(
             listOf(Code.UNRESOLVED_REFERENCE),
             listOf(Code.SOURCE_UNREADABLE, Code.MISSING_IDENTITY),
-            listOf(Code.MISSING_IDENTITY),
+            listOf(Code.MISSING_IDENTITY, Code.LIST_OUTPUT),
         )
     }
 
