@@ -26,7 +26,8 @@ profiles.
 
 - `ContractValidator.validate(file)` checks a contract and returns an `Outcome`: `Ok` with the valid contract (the
   typed `Contract` model, its document and its loaded sources) and any warnings, or `Nok` with every finding. It never
-  throws for an invalid contract, and the model is only reachable through `Ok`.
+  throws for an invalid contract, and the model is only reachable through `Ok`. Other code cannot create a
+  `ValidContract`, so a generator that gets one can rely on it.
 - Every function that can find mistakes returns an `Outcome` the same way: `ContractFiles.read` and `bundle`,
   `RemoteSources.update`.
 - The checks, in order: the format version, the JSON Schema of the specification, the sources, then every reference

@@ -43,11 +43,13 @@ import java.nio.file.Path
  * inside an [Outcome.Ok], so they can rely on a valid contract. They also do not have to read the document or load the
  * sources again.
  *
+ * Only rialto-core can create one, so that a contract that was not validated cannot pass for a valid one.
+ *
  * @property contract the model
  * @property document the bundled form that the model was mapped from, used to point at a file and line
  * @property sources the loaded OpenAPI, AsyncAPI, JSON Schema and SQL sources of the contract
  */
-public class ValidContract(
+public class ValidContract internal constructor(
     public val contract: Contract,
     public val document: LocatedDocument,
     public val sources: Sources,

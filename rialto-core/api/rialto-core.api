@@ -67,7 +67,6 @@ public final class dev/buijs/rialto/core/contract/api/ReadContract {
 }
 
 public final class dev/buijs/rialto/core/contract/api/ValidContract {
-	public fun <init> (Ldev/buijs/rialto/core/model/api/Contract;Ldev/buijs/rialto/core/document/api/LocatedDocument;Ldev/buijs/rialto/core/sources/api/Sources;)V
 	public final fun getContract ()Ldev/buijs/rialto/core/model/api/Contract;
 	public final fun getDocument ()Ldev/buijs/rialto/core/document/api/LocatedDocument;
 	public final fun getSources ()Ldev/buijs/rialto/core/sources/api/Sources;
