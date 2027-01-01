@@ -202,6 +202,9 @@ profiles.
   when the schema is inline. A reference has the form its identity ends in, also when that is a reference
   itself; one whose identity does not resolve is left to `P001`. `P051` and `P052` take their pairs from one place,
   `MappingPair`.
+- A finding about an enum mapping or about values that do not correspond names the exact rule, such as M3.5b for a value
+  without a counterpart and M3.13f for a scalar that does not fit its schema. rialto-spec has a broken and a fixed
+  contract for each, and the tests check both.
 - A time of day is the scalar `localTime`, as rialto-spec names it (`TypeExpression.Scalar.LOCAL_TIME`), and
   `time` is no type. A `localTime` and a `localDateTime` correspond to a `string` with `format: time-local` and
   `format: date-time-local` of the format registry of OpenAPI, or without a format, and never to `format: time` or

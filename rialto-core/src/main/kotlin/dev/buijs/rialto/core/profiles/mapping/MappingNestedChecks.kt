@@ -39,14 +39,14 @@ internal class MappingNestedChecks(
      *
      * @property contractTypes the contract types and shapes of which one needs a mapping of its own, or none
      * @property schema the schema at the [place], or null for a contract end or when the document declares none
-     * @property holdsOnlyNull whether the document admits no value other than null here
+     * @property holdsNoValueButNull whether the document admits no value other than null here
      */
     private class NestedEnd(
         val end: MappingEnd,
         val place: MappingMemberPlace,
         val contractTypes: List<String> = emptyList(),
         val schema: Schema? = null,
-        val holdsOnlyNull: Boolean = false,
+        val holdsNoValueButNull: Boolean = false,
     )
 
     /** Checks that [pair] has a mapping of its own in each unconverted direction when its values need one. */
@@ -164,13 +164,13 @@ internal class MappingNestedChecks(
             is MappingSide.External -> {
                 val rootSchema = schemaOf(end)
                 val placedSchema = place.of(rootSchema)
-                val onlyNull = listOfNotNull(rootSchema, placedSchema).any(::holdsOnlyNull)
-                NestedEnd(end, place, schema = placedSchema, holdsOnlyNull = onlyNull)
+                val onlyNull = listOfNotNull(rootSchema, placedSchema).any(::holdsNoValueButNull)
+                NestedEnd(end, place, schema = placedSchema, holdsNoValueButNull = onlyNull)
             }
         }
 
     /** Returns whether the types of [schema] admit no value other than null. */
-    private fun holdsOnlyNull(schema: Schema): Boolean = schema.types?.isEmpty() == true
+    private fun holdsNoValueButNull(schema: Schema): Boolean = schema.types?.isEmpty() == true
 
     /**
      * Returns whether the pair of [sourceEnd] and [targetEnd] needs a mapping of its own.
@@ -183,7 +183,7 @@ internal class MappingNestedChecks(
         targetEnd: NestedEnd,
     ): Boolean {
         val ends = listOf(sourceEnd, targetEnd)
-        if (ends.any { it.holdsOnlyNull }) {
+        if (ends.any { it.holdsNoValueButNull }) {
             return false
         }
 
@@ -246,7 +246,7 @@ internal class MappingNestedChecks(
                 } else {
                     "Name the schema under components/schemas and map it with ${describePartner(other)}"
                 },
-            requirement = "M3.13",
+            requirement = "M3.13d",
         )
     }
 

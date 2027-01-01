@@ -35,6 +35,9 @@ internal class InlineContract(
     /** Returns each finding of the contract with [sections], as `<code> <pointer>`. */
     fun findings(sections: String): List<String> = diagnostics(sections).map { "${it.code.id} ${it.location.pointer}" }
 
+    /** Returns the requirement that each finding of the contract with [sections] names. */
+    fun requirements(sections: String): List<String> = diagnostics(sections).map { it.requirement }
+
     /** Returns the message of each finding of the contract with [sections]. */
     fun messages(sections: String): List<String> = diagnostics(sections).map { it.message }
 
