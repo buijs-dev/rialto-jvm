@@ -90,7 +90,7 @@ internal class ExportDerived(
                 when {
                     property == null -> missing(at)
                     typed.type == null -> Unit
-                    else -> compare(at, property)
+                    else -> compare(at, property, typed.type)
                 }
             }
         }
@@ -163,8 +163,8 @@ internal class ExportDerived(
         private fun compare(
             at: At,
             property: Property,
+            declared: String,
         ) {
-            val declared = at.typed.type!!
             if (loose(declared) != loose(property.type)) {
                 mismatch(
                     at = at,

@@ -68,7 +68,9 @@ internal class SourceSyntaxException(
     val line: Int,
     val declaration: String? = null,
     val hint: String? = null,
-) : Exception(declaration?.let { "$it: $reason" } ?: reason)
+) : Exception() {
+    override val message: String = declaration?.let { "$it: $reason" } ?: reason
+}
 
 /**
  * The tokens of a source, with its documentation comments kept apart.

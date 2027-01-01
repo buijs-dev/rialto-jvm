@@ -106,7 +106,7 @@ class SourcesTest {
         val missing = validate(sources = api, rest = thing + mapping("api#/components/schemas/Other")).single()
         val document = load()
         val thingType =
-            document.element("api#/components/schemas/Thing")!!.path("type").asString()
+            document.element("api#/components/schemas/Thing")?.path("type")?.asString()
 
         // then
         assertThat(resolved).isEmpty()
@@ -156,7 +156,7 @@ class SourcesTest {
         assertThat(column.code).isEqualTo(Code.SOURCE_REFERENCE)
         assertThat(column.message).isEqualTo("'thing.missing' does not exist in schema.sql")
         assertThat(column.location.pointer).isEqualTo("/storage/Thing/columns/id")
-        assertThat(sources.table("db#Thing")!!.columns.keys).containsExactly("public_id", "name")
+        assertThat(sources.table("db#Thing")?.columns?.keys).containsExactly("public_id", "name")
         val columns = (sources.loaded["db"] as SourceContent.Sql).schema.mapValues { it.value.columns.keys }
         assertThat(columns).isEqualTo(mapOf("thing" to setOf("public_id", "name")))
     }
@@ -233,7 +233,7 @@ class SourcesTest {
         assertThat(sqlMigrations(work, "db/**")).hasSize(9)
         assertThat(sqlMigrations(work, "missing/*.sql")).isEmpty()
         assertThat(diagnostics).isEmpty()
-        assertThat(sources.table("db#thing")!!.columns.keys)
+        assertThat(sources.table("db#thing")?.columns?.keys)
             .containsExactly("public_id", "first", "third", "tenth", "stamped", "earlier", "later")
     }
 
@@ -295,8 +295,8 @@ class SourcesTest {
 
         // then
         assertThat(diagnostics).isEmpty()
-        assertThat(sources.table("db#thing")!!.columns.keys).containsExactly("public_id", "second", "third")
-        assertThat(sources.table("file#thing")!!.columns.keys).containsExactly("public_id")
+        assertThat(sources.table("db#thing")?.columns?.keys).containsExactly("public_id", "second", "third")
+        assertThat(sources.table("file#thing")?.columns?.keys).containsExactly("public_id")
     }
 
     @Test

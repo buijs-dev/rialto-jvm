@@ -18,6 +18,7 @@ import dev.buijs.rialto.core.sources.api.OpenApiOperation
 import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.sources.api.SchemaDialect
 import dev.buijs.rialto.core.sources.api.SourceContent
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -49,16 +50,17 @@ internal class RestBinding(
             reference: String,
             context: CheckContext,
         ): RestBinding {
-            val target = OpenApiOperation.of(reference)!!
-            val content = context.sources.loaded.getValue(target.source) as SourceContent.Document
+            val target = OpenApiOperation.of(reference).orBug("'$reference' names no operation")
+            val targetSource = target.source
+            val content = context.sources.loaded.getValue(targetSource) as SourceContent.Document
             val kind =
                 context.contract.sources
-                    .getValue(target.source)
+                    .getValue(targetSource)
                     .kind
             val document = OpenApiDocument(content.document, SchemaDialect.of(kind, content.document.root))
             return RestBinding(
                 reference = reference,
-                source = target.source,
+                source = targetSource,
                 parameters = document.parametersOf(target),
                 successResponses = document.successResponsesOf(target),
             )

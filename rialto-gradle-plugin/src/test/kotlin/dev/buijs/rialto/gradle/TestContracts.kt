@@ -22,4 +22,5 @@ import java.io.File
  * contracts of the specification. The plugin tests only check the wiring of the tasks. The tests of rialto-core and
  * rialto-cli check the rules against all test contracts.
  */
-internal fun testContracts(): File = File(object {}.javaClass.getResource("/contracts")!!.toURI())
+internal fun testContracts(): File =
+    File(requireNotNull(object {}.javaClass.getResource("/contracts")) { "There are no test contracts" }.toURI())

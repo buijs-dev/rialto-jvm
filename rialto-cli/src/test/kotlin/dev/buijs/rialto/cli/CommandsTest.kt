@@ -19,6 +19,7 @@ import dev.buijs.rialto.core.diagnostics.api.Location
 import dev.buijs.rialto.core.diagnostics.api.Severity
 import dev.buijs.rialto.core.sources.api.RemoteAccess
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -37,7 +38,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class CommandsTest {
-    private val contracts = Path.of(javaClass.getResource("/rialto-spec/examples/contracts")!!.toURI())
+    private val contracts = resourcePath("/rialto-spec/examples/contracts")
 
     /** Runs the command line in process and returns its exit code, stdout and stderr. */
     private fun run(vararg args: String): Triple<Int, String, String> {
@@ -57,6 +58,14 @@ class CommandsTest {
         assertThat(code).isZero()
         assertThat(out).startsWith("Usage:").contains("rialto --help | --version")
         assertThat(err).isEmpty()
+    }
+
+    @Test
+    fun `a file that is not in the jar fails with its name`() {
+        // expect
+        assertThatThrownBy { resourceText("missing.txt") }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("The file 'missing.txt' is not in the jar")
     }
 
     @Test

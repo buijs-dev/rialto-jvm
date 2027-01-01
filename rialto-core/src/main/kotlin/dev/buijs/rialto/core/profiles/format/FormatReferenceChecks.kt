@@ -21,6 +21,7 @@ import dev.buijs.rialto.core.sources.api.SourceContent
 import dev.buijs.rialto.core.sources.api.SourceRef
 import dev.buijs.rialto.core.sources.api.Sources
 import dev.buijs.rialto.core.utilities.JsonPointer
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -196,7 +197,8 @@ internal class FormatReferenceChecks(
         val named = ref.location.startsWith(SCHEMAS) && '/' !in ref.location.removePrefix(SCHEMAS)
         val jsonSchema = contract.sources.getValue(ref.source).kind == SourceKind.JSONSCHEMA
         val schemaSource = jsonSchema || named
-        val schema = schemaSource && context.sources.element(reference.reference)!!.isObject
+        val element = context.sources.element(reference.reference)
+        val schema = schemaSource && element.orBug("The reference '${reference.reference}' points at nothing").isObject
 
         if (!schema) {
             context.error(

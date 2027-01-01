@@ -81,5 +81,5 @@ class JavaExportSyntaxTest : ExportTestBase() {
             .isEqualTo("RIALTO-E005 16 A string literal is not closed")
     }
 
-    private fun fixture(name: String): Path = Path.of(javaClass.getResource("/export/$name")!!.toURI())
+    private fun fixture(name: String): Path = resourcePath("/export/$name")
 }

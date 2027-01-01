@@ -20,6 +20,7 @@ import dev.buijs.rialto.core.model.api.ShapeProperty
 import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.profiles.domain.DomainIdentities
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
@@ -40,7 +41,7 @@ internal class MappingContractForm(
     /** Returns the [MappingJsonForm] in which the contract property at [end] is sent, or null when unresolved. */
     fun formOf(end: MappingEnd): MappingJsonForm? {
         val property = types.resolvePath(end.side.reference, end.path)?.property ?: return null
-        return formOf(TypeExpression.parse(property.type)!!, encodingOf(end, property))
+        return formOf(property.typeExpression, encodingOf(end, property))
     }
 
     /** Returns the [MappingJsonForm] of a whole value of the type or shape [name], which is never only its identity. */
@@ -48,12 +49,11 @@ internal class MappingContractForm(
         if (name in contract.shapes) {
             MappingJsonForm.Composite
         } else {
-            formOf(TypeExpression.Named(name), EntityEncoding.VALUE)!!
+            formOf(TypeExpression.Named(name), EntityEncoding.VALUE).orBug("The type '$name' has no JSON form")
         }
 
     /** Returns the parsed [TypeExpression] of the resolved contract property at [end]. */
-    fun expressionOf(end: MappingEnd): TypeExpression =
-        TypeExpression.parse(types.resolvePath(end.side.reference, end.path)!!.property.type)!!
+    fun expressionOf(end: MappingEnd): TypeExpression = propertyAt(end).typeExpression
 
     /**
      * Returns the types or shapes at the contract [end] of which one needs a mapping of its own.
@@ -64,7 +64,7 @@ internal class MappingContractForm(
      * that command. When it can be sent as its identity and that is a value object, the value object counts too.
      */
     fun ownTypesOf(end: MappingEnd): List<String> {
-        val property = types.resolvePath(end.side.reference, end.path)!!.property
+        val property = propertyAt(end)
         val encoding = encodingOf(end, property)
         val commandShape = shapeProperty(end)?.shape
         // A scalar maps by the table of M3.13; a contract has no collection of collections (`RIALTO-K006`).
@@ -78,6 +78,13 @@ internal class MappingContractForm(
 
         return ownTypesOf(contentType, encoding, commandShape)
     }
+
+    /** Returns the contract property at [end], whose path resolves. */
+    private fun propertyAt(end: MappingEnd): Property =
+        types
+            .resolvePath(end.side.reference, end.path)
+            .orBug("The path '${end.path}' of '${end.side.reference}' does not resolve")
+            .property
 
     /**
      * Returns how the [property] at [end] is sent.
@@ -169,7 +176,9 @@ internal class MappingContractForm(
      * The identity resolves, because a value without a known form is not checked.
      */
     private fun ownIdentityTypes(type: TypeExpression.Named): List<String> {
-        val (identityType, identityEncoding) = singleIdentityOf(type)!!
+        val (identityType, identityEncoding) =
+            singleIdentityOf(type).orBug("The identity of '${type.name}' does not resolve")
+
         return ownTypesOf(identityType, identityEncoding, commandShape = null)
     }
 
@@ -196,7 +205,8 @@ internal class MappingContractForm(
             declared
         }
 
-    private fun hasCompositeIdentity(type: TypeExpression.Named): Boolean = entityBehind(type)!!.identity.size > 1
+    private fun hasCompositeIdentity(type: TypeExpression.Named): Boolean =
+        entityBehind(type).orBug("There is no entity behind '${type.name}'").identity.size > 1
 
     /**
      * Returns the form of a value of [expression], where an entity is sent with [encoding].
@@ -235,7 +245,10 @@ internal class MappingContractForm(
                 if (wrapped == null) {
                     MappingJsonForm.Composite
                 } else {
-                    formOf(TypeExpression.parse(wrapped)!!, EntityEncoding.VALUE)
+                    formOf(
+                        expression = TypeExpression.parse(wrapped).orBug("Invalid type '$wrapped'"),
+                        encoding = EntityEncoding.VALUE,
+                    )
                 }
             }
             is TypeDecl.Entity -> {
@@ -278,7 +291,13 @@ internal class MappingContractForm(
 
     /** Returns the type of the only identity property of [type] and how it is sent, or null when it does not resolve. */
     private fun singleIdentityOf(type: TypeExpression.Named): Pair<TypeExpression, EntityEncoding>? {
-        val property = identities.of(type.name)!!.firstNotNullOfOrNull { it.values.singleOrNull() } ?: return null
+        val property =
+            identities
+                .of(type.name)
+                .orBug("The type '${type.name}' has no identity")
+                .firstNotNullOfOrNull { it.values.singleOrNull() }
+                ?: return null
+
         val encoding =
             if (property.relation == PropertyRelation.REFERENCE) {
                 EntityEncoding.IDENTITY
@@ -286,6 +305,6 @@ internal class MappingContractForm(
                 EntityEncoding.VALUE
             }
 
-        return TypeExpression.parse(property.type)!! to encoding
+        return property.typeExpression to encoding
     }
 }

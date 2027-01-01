@@ -25,6 +25,7 @@ import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.utilities.JsonPointer
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.utilities.pointerOrder
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.exc.JsonNodeException
@@ -49,9 +50,10 @@ internal object ContractSchema {
 
     private val tree: JsonNode by lazy {
         // Part of this library's jar; the tests check it equals the specification's.
-        ContractSchema::class.java.getResourceAsStream("contract-1.0.0.schema.json")!!.use {
-            ContractMapper.json.readTree(it)
-        }
+        ContractSchema::class.java
+            .getResourceAsStream("contract-1.0.0.schema.json")
+            .orBug("The schema of the contract is not in the jar")
+            .use { ContractMapper.json.readTree(it) }
     }
 
     /**

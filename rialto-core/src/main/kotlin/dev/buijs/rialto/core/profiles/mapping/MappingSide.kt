@@ -22,6 +22,7 @@ import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.sources.api.SchemaDialect
 import dev.buijs.rialto.core.sources.api.SourceContent
 import dev.buijs.rialto.core.sources.api.Sources
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
@@ -116,7 +117,7 @@ internal sealed class MappingSide {
             val name = reference.substringBefore('#')
             val source = sources.loaded.getValue(name) as SourceContent.Document
             val dialect = SchemaDialect.of(contract.sources.getValue(name).kind, source.document.root)
-            val node = sources.element(reference)!!
+            val node = sources.element(reference).orBug("The reference '$reference' points at nothing")
             return External(
                 reference = reference,
                 schema = Schema(source.document, dialect, listOf(node)),

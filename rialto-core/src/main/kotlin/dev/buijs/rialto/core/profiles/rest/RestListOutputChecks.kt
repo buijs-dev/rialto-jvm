@@ -20,6 +20,7 @@ import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm
 import dev.buijs.rialto.core.profiles.mapping.MappingSide
 import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.sources.api.SourceRef
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.Pointer
 
@@ -62,7 +63,7 @@ internal class RestListOutputChecks(
             )
         }
 
-        val element = operation.outputType!!
+        val element = operation.outputType.orBug("A plain list has an output type")
         if (operation.list == null) {
             bindings.forEach { checkResponse(it, element, operation.maxItems, at) }
         } else {

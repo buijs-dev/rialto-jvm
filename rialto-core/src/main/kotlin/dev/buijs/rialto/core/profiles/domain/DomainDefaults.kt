@@ -20,6 +20,7 @@ import dev.buijs.rialto.core.model.api.PropertyRelation
 import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.schema.Ecma262
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.ContractTypes
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.JsonNodeFactory
@@ -315,7 +316,7 @@ internal class DomainDefaults(
     ): Boolean {
         val number = numberOf(value) ?: return false
         val precision = scalar.precision ?: return true
-        val scale = scalar.scale!!
+        val scale = scalar.scale.orBug("A decimal with a precision has a scale")
         val exact = number.withoutTrailingZeros()
         val fraction = maxOf(exact.scale(), 0)
         // Zero has no digits before the point, although its precision is 1.
@@ -478,7 +479,7 @@ internal class DomainDefaults(
         fun integer(
             value: JsonNode,
             range: ClosedRange<BigDecimal>,
-        ): Boolean = value.canConvertToExactIntegral() && value.decimalValueOpt().map { it in range }.orElse(false)
+        ): Boolean = value.canConvertToExactIntegral() && value.decimalValue() in range
 
         /**
          * Checks whether [text] is a UUID in its canonical form, in upper or lower case.

@@ -22,6 +22,7 @@ import dev.buijs.rialto.core.profiles.mapping.MappingEnd
 import dev.buijs.rialto.core.profiles.mapping.MappingJsonForm
 import dev.buijs.rialto.core.profiles.mapping.MappingSide
 import dev.buijs.rialto.core.sources.OpenApiDocument
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 import dev.buijs.rialto.core.validation.ContractTypes
 import dev.buijs.rialto.core.validation.Pointer
@@ -259,9 +260,9 @@ internal class RestParameterChecks(
         owner: String,
         path: String,
     ): String? {
-        val property = types.resolvePath(owner, path)!!.property
+        val property = types.resolvePath(owner, path).orBug("The path '$path' of '$owner' does not resolve").property
         val element =
-            when (val expression = TypeExpression.parse(property.type)) {
+            when (val expression = property.typeExpression) {
                 is TypeExpression.ListOf -> expression.element
                 is TypeExpression.SetOf -> expression.element
                 else -> return null

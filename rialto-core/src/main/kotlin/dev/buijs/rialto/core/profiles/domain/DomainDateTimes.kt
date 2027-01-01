@@ -14,6 +14,7 @@
 package dev.buijs.rialto.core.profiles.domain
 
 import dev.buijs.rialto.core.model.api.TypeExpression.Scalar
+import dev.buijs.rialto.core.utilities.orBug
 import java.math.BigInteger
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -116,6 +117,9 @@ internal object DomainDateTimes {
     /** Returns the text of the group [name], or null when the match has no such part. */
     private fun MatchResult.text(name: String): String? = groups[name]?.value
 
+    /** Returns the text of the group [name], which is part of this match. */
+    private fun MatchResult.required(name: String): String = text(name).orBug("The match has no group '$name'")
+
     /** Returns the number of the group [name], or 0 when the match has no such part. */
     private fun MatchResult.number(name: String): Int = text(name)?.toInt() ?: 0
 
@@ -156,7 +160,7 @@ internal object DomainDateTimes {
      * as UTC.
      */
     private fun offset(match: MatchResult): ZoneOffset? {
-        val text = match.text("offset")!!
+        val text = match.required("offset")
         if (text.equals("Z", ignoreCase = true)) {
             return ZoneOffset.UTC
         }
@@ -196,7 +200,7 @@ internal object DomainDateTimes {
      */
     private fun zoned(match: MatchResult): Boolean {
         val (dateTime, offset) = fits(match) ?: return false
-        val suffixes = SUFFIX.findAll(match.text("suffixes")!!).map { it.groupValues[1] }.toList()
+        val suffixes = SUFFIX.findAll(match.required("suffixes")).map { it.groupValues[1] }.toList()
         if (suffixes.isEmpty()) {
             return true
         }
@@ -261,7 +265,7 @@ internal object DomainDateTimes {
             return false
         }
 
-        val seconds = parts.entries.sumOf { (name, unit) -> BigInteger(match.text(name)!!) * BigInteger.valueOf(unit) }
+        val seconds = parts.entries.sumOf { (name, unit) -> match.required(name).toBigInteger() * unit.toBigInteger() }
         val nanos = BigInteger.valueOf(match.nanos().toLong())
         return seconds * NANOS_PER_SECOND + nanos <= MAX_DURATION_NANOS
     }
@@ -293,8 +297,8 @@ internal object DomainDateTimes {
         match: MatchResult,
         parts: Collection<String>,
     ): Boolean {
-        val signs = parts.map { match.text("${it}Sign")!! }.distinct()
-        return if (match.text("sign")!!.isEmpty()) signs.size == 1 else signs == listOf("")
+        val signs = parts.map { match.required("${it}Sign") }.distinct()
+        return if (match.required("sign").isEmpty()) signs.size == 1 else signs == listOf("")
     }
 
     /** Returns the value that [create] makes, or null when that date or time does not exist, such as 2026-02-30. */

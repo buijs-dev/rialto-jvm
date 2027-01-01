@@ -16,6 +16,7 @@ import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.api.MappingDirection
 import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -274,7 +275,10 @@ internal class MappingNestedChecks(
         keyword: String,
     ): String = if (nestedEnd.schema == null) "it declares no $keyword" else "its $keyword are no \$ref to a schema"
 
-    private fun schemaOf(end: MappingEnd): Schema = (end.side as MappingSide.External).at(end.path)!!
+    private fun schemaOf(end: MappingEnd): Schema =
+        (end.side as MappingSide.External)
+            .at(end.path)
+            .orBug("'${end.side.reference}' has no schema at '${end.path}'")
 
     private companion object {
         const val ARRAY = "array"

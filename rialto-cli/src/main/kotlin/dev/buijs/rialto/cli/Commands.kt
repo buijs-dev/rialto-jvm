@@ -201,11 +201,15 @@ private fun wantsHelp(args: List<String>): Boolean =
     args.firstOrNull() in setOf("-h", "help") || "--help" in args.takeWhile { it != "--" }
 
 /** Returns the version of this command line, as its build wrote it to `version.txt`. */
-private fun version(): String =
-    Options::class.java
-        .getResource("version.txt")!!
-        .readText()
-        .trim()
+private fun version(): String = resourceText("version.txt").trim()
+
+/**
+ * Returns the text of the file [name] in the jar of this command line.
+ *
+ * @throws IllegalStateException when the jar has no such file
+ */
+internal fun resourceText(name: String): String =
+    checkNotNull(Options::class.java.getResource(name)) { "The file '$name' is not in the jar" }.readText()
 
 /**
  * Runs `rialto validate` and prints the results as text, or as one JSON document with `--format json`.

@@ -221,7 +221,7 @@ class HiddenNamesTest : ExportTestBase() {
             assertThat(finding.id).isEqualTo("RIALTO-E001")
             val property = finding.message.substringBefore(": the type ")
             val type = finding.message.substringAfter(": the type ").substringBefore(" has no contract type")
-            val hint = finding.hint!!
+            val hint = finding.hint.orEmpty()
             "$property: $type | " + (listOf(ALIAS, PARAMETER).firstOrNull { it in hint } ?: hint.substringBefore(','))
         }
 

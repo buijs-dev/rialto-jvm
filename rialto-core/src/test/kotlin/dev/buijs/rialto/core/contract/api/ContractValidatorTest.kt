@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.contract.api
 
+import dev.buijs.rialto.core.bundledSchema
 import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.diagnostics.api.Diagnostic
 import dev.buijs.rialto.core.diagnostics.api.Location
@@ -22,7 +23,7 @@ import dev.buijs.rialto.core.diagnostics.api.valueOrFail
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.model.api.Contract
-import dev.buijs.rialto.core.schema.ContractSchema
+import dev.buijs.rialto.core.resourcePath
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -54,11 +55,11 @@ class ContractValidatorTest {
         return file
     }
 
-    private val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI())
+    private val spec = resourcePath("/rialto-spec")
     private val contracts = spec.resolve("examples/contracts")
 
     /** The Shipment example, a contract that uses the whole format, with its sources and its split form. */
-    private val shipment = Path.of(javaClass.getResource("/shipment")!!.toURI())
+    private val shipment = resourcePath("/shipment")
 
     /** Returns the test contracts in [directory], which are single files and roots of contracts over several files. */
     private fun testContracts(directory: String): List<Path> {
@@ -250,7 +251,7 @@ class ContractValidatorTest {
     @Test
     fun `the bundled schema equals the one in the specification`() {
         // given
-        val bundled = ContractSchema::class.java.getResource("contract-1.0.0.schema.json")!!.readText()
+        val bundled = bundledSchema()
         val specified = spec.resolve("spec/contract-1.0.0.schema.json").readText()
 
         // expect: also where a checkout ends its lines with CRLF, as Git may on Windows

@@ -80,7 +80,11 @@ internal class SqlTables {
     fun rename(
         from: SqlName,
         to: SqlName,
-    ) = create(to, tables.remove(from)!!)
+    ) {
+        val columns = columns(from)
+        drop(from)
+        create(to, columns)
+    }
 
     /** Returns the tables as a contract can name them, which is without their schema. */
     fun read(): SqlSchema.Tables {

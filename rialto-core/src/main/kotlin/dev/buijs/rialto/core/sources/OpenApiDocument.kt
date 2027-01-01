@@ -17,6 +17,7 @@ import dev.buijs.rialto.core.sources.api.OpenApiOperation
 import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.sources.api.SchemaDialect
 import dev.buijs.rialto.core.utilities.JsonPointer
+import dev.buijs.rialto.core.utilities.orBug
 import tools.jackson.databind.JsonNode
 
 /**
@@ -58,7 +59,8 @@ internal class OpenApiDocument(
 
     private fun parametersAt(pointer: String): List<Parameter> =
         document
-            .at(pointer)!!
+            .at(pointer)
+            .orBug("The document has no element at '$pointer'")
             .path(PARAMETERS)
             .values()
             .map(::followed)
@@ -106,7 +108,8 @@ internal class OpenApiDocument(
                 return document.root.path(NOTHING)
             }
 
-            current = document.at(SchemaRefs.target(reference)!!)!!
+            val target = SchemaRefs.target(reference).orBug("'$reference' points outside the document")
+            current = document.at(target).orBug("'$reference' points at nothing")
         }
 
         return current

@@ -13,6 +13,7 @@
 package dev.buijs.rialto.core.profiles.mapping
 
 import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 import tools.jackson.databind.JsonNode
 
@@ -82,7 +83,8 @@ internal class MappingOwnEntries(
     /** Returns the end that [reference] names. The format checks already made sure that it resolves. */
     private fun end(reference: String): End =
         if ('#' in reference) {
-            End.OfSchema(context.sources.element(reference)!!, reference)
+            val node = context.sources.element(reference).orBug("The reference '$reference' points at nothing")
+            End.OfSchema(node, reference)
         } else {
             End.Contract(reference)
         }

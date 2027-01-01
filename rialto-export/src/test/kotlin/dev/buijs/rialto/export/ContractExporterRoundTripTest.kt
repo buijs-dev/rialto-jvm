@@ -120,7 +120,7 @@ class ContractExporterRoundTripTest {
         assertThat(ContractValidator.validate(output)).isInstanceOf(Outcome.Ok::class.java)
     }
 
-    private val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI())
+    private val spec = resourcePath("/rialto-spec")
     private val valid = spec.resolve("examples/contracts/valid")
 
     private fun specContract(name: String): Contract =
@@ -133,5 +133,5 @@ class ContractExporterRoundTripTest {
             .valueOrFail()
             .contract
 
-    private fun fixture(name: String): Path = Path.of(javaClass.getResource("/export/$name")!!.toURI())
+    private fun fixture(name: String): Path = resourcePath("/export/$name")
 }

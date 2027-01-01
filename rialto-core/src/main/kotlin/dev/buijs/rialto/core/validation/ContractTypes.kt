@@ -17,6 +17,7 @@ import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.model.api.Property
 import dev.buijs.rialto.core.model.api.TypeDecl
 import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.utilities.orBug
 
 /**
  * Looks up the properties of types and shapes, and resolves property paths.
@@ -59,9 +60,10 @@ internal class ContractTypes(
      * The checks of the profiles use this function. By then every name resolves and no sources form a circle, so the
      * properties are always known (K1.2).
      *
-     * @throws NullPointerException when the properties are unknown, because the contract did not pass those checks
+     * @throws IllegalStateException when the properties are unknown, because the contract did not pass those checks
      */
-    fun knownPropertiesOf(name: String): Map<String, Property> = propertiesOf(name)!!
+    fun knownPropertiesOf(name: String): Map<String, Property> =
+        propertiesOf(name).orBug("The properties of '$name' are unknown")
 
     /**
      * Checks whether following the source of the projection [name], step by step, ends up in a circle.

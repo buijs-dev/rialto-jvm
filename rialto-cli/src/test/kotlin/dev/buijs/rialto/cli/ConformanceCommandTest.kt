@@ -70,7 +70,7 @@ class ConformanceCommandTest {
     @Test
     fun `this command line passes every test contract of the specification`() {
         // given
-        val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI()).toString()
+        val spec = resourcePath("/rialto-spec").toString()
 
         // when
         val (code, out, err) =

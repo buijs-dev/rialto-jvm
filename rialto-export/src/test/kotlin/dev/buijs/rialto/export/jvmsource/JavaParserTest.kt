@@ -78,7 +78,8 @@ class JavaParserTest {
         assertThat(box.doc).startsWith("/**").contains("@param code the code")
         assertThat(box.annotations.map { annotation -> annotation.name + annotation.arguments.map(::show) })
             .containsExactly("ValueObject[]", "Entity[aggregateRoot=Boolean true]", "a.b.Length[value=int 3]")
-        assertThat(box.constructor!!.map { "${it.name}: ${it.type} ${it.annotations.map(Annotation::name)}" })
+        val parameters = box.constructor.orEmpty()
+        assertThat(parameters.map { "${it.name}: ${it.type} ${it.annotations.map(Annotation::name)}" })
             .containsExactly(
                 "code: String [Length]",
                 "count: int []",
@@ -93,7 +94,7 @@ class JavaParserTest {
                 "annotatedArray: String[]? []",
                 "rest: String[]? []",
             )
-        assertThat(box.constructor.map { it.line }).containsExactlyElementsOf(8..19)
+        assertThat(parameters.map { it.line }).containsExactlyElementsOf(8..19)
         assertThat(box.supertypes.map(TypeRef::toString)).containsExactly("Comparable<Box<T>>", "Serializable")
         assertThat(box.typeParameters).containsExactly("T", "U", "V")
     }
@@ -163,7 +164,7 @@ class JavaParserTest {
                 "ANNOTATED: List<String>",
                 "TERNARY: int",
             )
-        assertThat(body.classes[6].constructor!!.map { "${it.name}: ${it.type}" }).containsExactly("a: int")
+        assertThat(body.classes[6].constructor?.map { "${it.name}: ${it.type}" }).containsExactly("a: int")
     }
 
     @Test

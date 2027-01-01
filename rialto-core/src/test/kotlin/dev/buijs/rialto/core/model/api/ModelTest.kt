@@ -327,11 +327,11 @@ class ModelTest {
             val kept = read<MappingProperty>("{members: {a: b}, unknown: keep}")
 
             // expect
-            assertThat(path.source!!.paths).containsExactly("courier.id")
+            assertThat(path.source?.paths).containsExactly("courier.id")
             assertThat(path.sourcePath).isEqualTo("courier.id")
             assertThat(path.storedVersion).isTrue()
             assertThat(forms.source).isEqualTo(MappingSourcePath.Forms("courierId", "courier"))
-            assertThat(forms.source!!.paths).containsExactly("courierId", "courier")
+            assertThat(forms.source?.paths).containsExactly("courierId", "courier")
             assertThat(forms.sourcePath).isNull()
             assertThat(forms.storedVersion).isFalse()
             assertThat(custom.sourcePath).isNull()

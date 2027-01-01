@@ -14,6 +14,7 @@
 package dev.buijs.rialto.export
 
 import dev.buijs.rialto.core.contract.api.ContractValidator
+import dev.buijs.rialto.core.diagnostics.api.Location
 import dev.buijs.rialto.core.diagnostics.api.Outcome
 import dev.buijs.rialto.core.diagnostics.api.Severity
 import dev.buijs.rialto.core.lock.api.RialtoLock
@@ -258,7 +259,7 @@ class ContractExporterTest {
         val finding = outcome.diagnostics.single()
         val location = finding.location
         assertThat(finding.id).isEqualTo("RIALTO-P002")
-        assertThat(location.file.readLines()[location.line!! - 1]).isEqualTo("sealed interface Mix")
+        assertThat(lineAt(location)).isEqualTo("sealed interface Mix")
         assertThat(rejected.readText()).contains("Mix:")
         assertThat(output.readText()).isEqualTo(before)
         assertThat(ContractExporter.typeIndexOf(output).readText()).doesNotContain("Mix")
@@ -312,7 +313,7 @@ class ContractExporterTest {
         val lines =
             diagnostics.map {
                 val location = it.location
-                "${location.file.fileName} ${location.file.readLines()[location.line!! - 1].trim()}"
+                "${location.file.fileName} ${lineAt(location).trim()}"
             }
 
         assertThat(diagnostics).allMatch { it.id.startsWith("RIALTO-P") }
@@ -959,6 +960,12 @@ class ContractExporterTest {
         val task = FutureTask(block)
         Thread(null, task, "small-stack", SMALL_STACK).apply { start() }.join()
         return task.get()
+    }
+
+    /** Returns the line of the source that [location] points at. */
+    private fun lineAt(location: Location): String {
+        val line = requireNotNull(location.line) { "$location has no line" }
+        return location.file.readLines()[line - 1]
     }
 
     private fun sources(kotlin: String): Path {

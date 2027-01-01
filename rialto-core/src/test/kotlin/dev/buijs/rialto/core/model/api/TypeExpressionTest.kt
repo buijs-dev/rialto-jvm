@@ -13,13 +13,13 @@
 
 package dev.buijs.rialto.core.model.api
 
+import dev.buijs.rialto.core.bundledSchema
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.model.api.TypeExpression.ListOf
 import dev.buijs.rialto.core.model.api.TypeExpression.MapOf
 import dev.buijs.rialto.core.model.api.TypeExpression.Named
 import dev.buijs.rialto.core.model.api.TypeExpression.Scalar
 import dev.buijs.rialto.core.model.api.TypeExpression.SetOf
-import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -39,7 +39,7 @@ class TypeExpressionTest {
     @Test
     fun `the scalars are those of the JSON Schema, and binary, which no wrapper holds`() {
         // given: the names in the pattern of the scalar that `wraps` takes
-        val schema = ContractSchema::class.java.getResource("contract-1.0.0.schema.json")!!.readText()
+        val schema = bundledSchema()
         val pattern =
             ContractMapper.json
                 .readTree(schema)
@@ -109,9 +109,9 @@ class TypeExpressionTest {
         // then
         assertThat(TypeExpression.parse("set<Tag>")).isEqualTo(SetOf(Named("Tag"), nullableElements = false))
         assertThat(map).isEqualTo(MapOf(Named("Status"), Named("Shipment"), nullableValues = true))
-        assertThat(map!!.names()).containsExactly("Status", "Shipment")
-        assertThat(TypeExpression.parse("list<Line>")!!.names()).containsExactly("Line")
-        assertThat(TypeExpression.parse("set<Tag>")!!.names()).containsExactly("Tag")
+        assertThat(map?.names()).containsExactly("Status", "Shipment")
+        assertThat(parsed("list<Line>").names()).containsExactly("Line")
+        assertThat(parsed("set<Tag>").names()).containsExactly("Tag")
         assertThat(Scalar("string").names()).isEmpty()
     }
 
@@ -121,7 +121,7 @@ class TypeExpressionTest {
         val expressions = listOf("list<Line>", "set<Tag?>", "map<Status, int32>", "Shipment", "string")
 
         // when
-        val single = expressions.map { TypeExpression.parse(it)!!.single }
+        val single = expressions.map { parsed(it).single }
 
         // then
         assertThat(
@@ -134,4 +134,7 @@ class TypeExpressionTest {
         // expect
         assertThat(Scalar("string")).matches { it.precision == null && it.scale == null }
     }
+
+    private fun parsed(text: String): TypeExpression =
+        requireNotNull(TypeExpression.parse(text)) { "'$text' is not a type" }
 }

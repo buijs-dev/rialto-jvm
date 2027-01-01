@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.profiles.domain
 
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.document.existing
 import dev.buijs.rialto.core.model.api.Property
 import dev.buijs.rialto.core.profiles.format.contractOf
 import org.assertj.core.api.Assertions.assertThat
@@ -44,7 +45,7 @@ class DomainDefaultsTest {
 
     /** Reads the default [json] in the same way as a contract, so that a number keeps its exact value. */
     private fun default(json: String): JsonNode =
-        LocatedDocument.parse(file = Path.of("contract.json"), text = "{\"default\": $json}").at("/default")!!
+        LocatedDocument.parse(file = Path.of("contract.json"), text = "{\"default\": $json}").existing("/default")
 
     /**
      * Returns a property of [type] with the [constraints].

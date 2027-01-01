@@ -71,21 +71,20 @@ internal class SourceConstants(
     /**
      * A constant of the sources.
      *
+     * @property initializer the expression that gives its value
      * @property scope the scope in which it is declared and its initializer is computed
      * @property qualified its name with its package and class, as a finding shows it
      * @property modifiers its own modifiers, with `private` for a constant of a `private` companion
      */
     private class Constant(
         val property: PropertyDecl,
+        val initializer: Expr,
         val scope: SourceScope,
         val qualified: String,
         val modifiers: Set<String> = property.modifiers,
     ) {
         val name: String
             get() = property.name
-
-        val initializer: Expr
-            get() = property.initializer!!
     }
 
     /**
@@ -114,9 +113,17 @@ internal class SourceConstants(
             val owner = if (companion) located.qualified.substringBeforeLast('.') else located.qualified
             val hidden = if (companion) located.declaration.modifiers.filter { it == "private" } else emptyList()
 
-            located.declaration.properties
-                .filter { holds && isConstant(it) }
-                .map { Constant(it, located.inside, "$owner.${it.name}", it.modifiers + hidden) }
+            located.declaration.properties.filter { holds }.mapNotNull { property ->
+                constantValue(property)?.let {
+                    Constant(
+                        property = property,
+                        initializer = it,
+                        scope = located.inside,
+                        qualified = "$owner.${property.name}",
+                        modifiers = property.modifiers + hidden,
+                    )
+                }
+            }
         }
 
     /** The constants at the top level of each package, which only Kotlin declares. */
@@ -124,8 +131,15 @@ internal class SourceConstants(
         files
             .flatMap { file ->
                 val prefix = file.packageName.ifEmpty { null }
-                file.properties.filter(::isConstant).map {
-                    Constant(it, SourceScope(file, emptyList()), listOfNotNull(prefix, it.name).joinToString("."))
+                file.properties.mapNotNull { property ->
+                    constantValue(property)?.let {
+                        Constant(
+                            property = property,
+                            initializer = it,
+                            scope = SourceScope(file, emptyList()),
+                            qualified = listOfNotNull(prefix, property.name).joinToString("."),
+                        )
+                    }
                 }
             }.groupBy { it.qualified.substringBeforeLast('.', "") }
 
@@ -512,12 +526,12 @@ internal class SourceConstants(
     ): List<Constant> = filter { scope.sees(it.modifiers, it.scope, inherited) }
 
     /**
-     * Checks whether [property] is a constant with a value.
+     * Returns the initializer of [property], or null when it is not a constant with a value.
      *
      * The Java parser also marks a constant field with `const`.
      */
-    private fun isConstant(property: PropertyDecl): Boolean =
-        "const" in property.modifiers && property.initializer != null
+    private fun constantValue(property: PropertyDecl): Expr? =
+        property.initializer?.takeIf { "const" in property.modifiers }
 
     /**
      * Returns the constant type that [type] names in [scope], as the imports of its file find it.
