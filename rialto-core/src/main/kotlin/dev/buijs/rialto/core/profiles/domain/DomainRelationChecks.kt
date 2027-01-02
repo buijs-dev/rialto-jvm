@@ -82,9 +82,12 @@ internal class DomainRelationChecks(
     private fun owned(related: Related): DomainOwned? {
         val expression = related.declaration.typeExpression
         val entities = entities(expression.single)
-        val identityReference = related.relation == PropertyRelation.REFERENCE && identityType(expression)
-        if (entities == null && !identityReference) {
-            relationType(related)
+        if (entities == null) {
+            val identityReference = related.relation == PropertyRelation.REFERENCE && identityType(expression)
+            if (!identityReference) {
+                relationType(related)
+            }
+
             return null
         }
 
@@ -97,7 +100,7 @@ internal class DomainRelationChecks(
             return null
         }
 
-        return DomainOwned(related.owner, related.property, entities!!)
+        return DomainOwned(related.owner, related.property, entities)
     }
 
     /** Reports that the type of [related] does not allow its relation (D3.9). */

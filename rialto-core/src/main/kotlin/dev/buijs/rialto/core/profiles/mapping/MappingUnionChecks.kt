@@ -210,7 +210,7 @@ internal class MappingUnionChecks(
                     )
                 }
 
-                variantSchema?.let { MappingOwnEntries.schema(side, it) }
+                variantSchema?.let { MappingOwnEntries.schema(side.reference.substringBefore('#'), it) }
             }
         }
 

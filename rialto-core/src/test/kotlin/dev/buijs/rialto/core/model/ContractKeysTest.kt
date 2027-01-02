@@ -13,8 +13,8 @@
 
 package dev.buijs.rialto.core.model
 
+import dev.buijs.rialto.core.bundledSchema
 import dev.buijs.rialto.core.document.ContractMapper
-import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
@@ -28,9 +28,7 @@ import tools.jackson.databind.JsonNode
 class ContractKeysTest {
     /** The JSON Schema of the validator, which `ContractValidatorTest` keeps equal to the one of the specification. */
     private val schema: JsonNode =
-        ContractSchema::class.java
-            .getResourceAsStream("contract-1.0.0.schema.json")!!
-            .use(ContractMapper.json::readTree)
+        ContractMapper.json.readTree(bundledSchema())
 
     /**
      * The value of each constant in [ContractKeys], by the name of the constant.

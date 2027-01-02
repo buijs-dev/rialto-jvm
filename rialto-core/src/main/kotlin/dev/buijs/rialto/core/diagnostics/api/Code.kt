@@ -319,8 +319,8 @@ public enum class Code(
         id = "RIALTO-P033",
         requirement = "R2.7",
         summary =
-            "output: list<T> lacks maxItems, its success response is not an array of T, or it is " +
-                "also a list operation",
+            "output: list<T> lacks maxItems or has a higher one than the API, its success response is " +
+                "not an array of T, or it is also a list operation",
     ),
     ACTOR_SUBJECT(
         id = "RIALTO-P034",

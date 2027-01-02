@@ -14,6 +14,7 @@
 package dev.buijs.rialto.core.profiles.domain
 
 import dev.buijs.rialto.core.model.api.TypeExpression
+import dev.buijs.rialto.core.utilities.orBug
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
@@ -102,7 +103,7 @@ internal class DomainNumberRange private constructor(
                 }
                 else -> {
                     // Only a decimal(p,s) has a precision, and then also a scale.
-                    scalar.precision?.let { decimal(it, scalar.scale!!) }
+                    scalar.precision?.let { decimal(it, scalar.scale.orBug("A decimal with a precision has a scale")) }
                 }
             }
 

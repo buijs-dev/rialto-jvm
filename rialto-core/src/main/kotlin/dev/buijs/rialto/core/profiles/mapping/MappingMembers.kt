@@ -104,6 +104,16 @@ internal enum class MappingMemberPlace(
             is TypeExpression.SetOf -> type.element
             else -> null
         }
+
+    companion object {
+        /** Returns the place of the values in a property of type [type], which are its elements when it is a list. */
+        fun within(type: TypeExpression): MappingMemberPlace =
+            when (type) {
+                is TypeExpression.ListOf, is TypeExpression.SetOf -> ELEMENTS
+                is TypeExpression.MapOf -> MAP_VALUES
+                else -> VALUE
+            }
+    }
 }
 
 /** Looks up the [MappingMembers] at a path of a mapping side. */

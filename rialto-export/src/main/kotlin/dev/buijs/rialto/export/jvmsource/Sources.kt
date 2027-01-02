@@ -76,9 +76,9 @@ internal class Sources(
                 files += read(path, language)
             } catch (e: SourceSyntaxException) {
                 unreadable +=
-                    UnreadableSource(path, language, e.line, e.message!!, UnreadableSource.Reason.SYNTAX, e.hint)
+                    UnreadableSource(path, language, e.line, e.message, UnreadableSource.Reason.SYNTAX, e.hint)
             } catch (e: NotUtf8Exception) {
-                unreadable += UnreadableSource(path, language, e.line, e.message!!, UnreadableSource.Reason.ENCODING)
+                unreadable += UnreadableSource(path, language, e.line, e.message, UnreadableSource.Reason.ENCODING)
             } catch (e: IOException) {
                 val message = "The source cannot be read: ${osMessage(e)}"
                 unreadable += UnreadableSource(path, language, null, message, UnreadableSource.Reason.ACCESS)
@@ -126,7 +126,7 @@ internal class Sources(
     }
 
     private class NotUtf8Exception(
-        message: String,
+        override val message: String,
         val line: Int,
     ) : Exception(message)
 

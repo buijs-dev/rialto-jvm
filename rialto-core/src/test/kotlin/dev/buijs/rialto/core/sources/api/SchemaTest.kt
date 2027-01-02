@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.sources.api
 
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.document.existing
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.node.ObjectNode
@@ -107,7 +108,7 @@ class SchemaTest {
         // when
         val schemas =
             listOf("Either", "Listed").map {
-                Schema(document, SchemaDialect.DRAFT_2020_12, listOf(document.at($$"/$defs/$$it")!!))
+                Schema(document, SchemaDialect.DRAFT_2020_12, listOf(document.existing($$"/$defs/$$it")))
             }
 
         // then
@@ -161,7 +162,7 @@ class SchemaTest {
 
         // expect
         assertThat(either.types).containsExactly("string")
-        assertThat(either.enum!!.map { it.asString() }).containsExactly("a", "b")
+        assertThat(either.enum?.map { it.asString() }).containsExactly("a", "b")
         assertThat(either.nullable).isTrue()
     }
 
@@ -253,9 +254,9 @@ class SchemaTest {
     private fun schema(
         name: String,
         dialect: SchemaDialect = SchemaDialect.DRAFT_2020_12,
-    ) = Schema(DOCUMENT, dialect, listOf(DOCUMENT.at($$"/$defs/$$name")!!))
+    ) = Schema(DOCUMENT, dialect, listOf(DOCUMENT.existing($$"/$defs/$$name")))
 
-    private fun Schema.enumOf(property: String) = properties.getValue(property).enum!!.map { it.asString() }
+    private fun Schema.enumOf(property: String) = properties.getValue(property).enum?.map { it.asString() }
 
     private companion object {
         val DOCUMENT =

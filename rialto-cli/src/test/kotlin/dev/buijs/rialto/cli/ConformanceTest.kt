@@ -246,7 +246,7 @@ class ConformanceTest {
         // then
         assertThat(runner.isAlive).isFalse()
         assertThat(thrown).isInstanceOf(InterruptedException::class.java)
-        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false)).isFalse()
+        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false) ?: true).isFalse()
     }
 
     @Test
@@ -278,8 +278,8 @@ class ConformanceTest {
         val file = contract("valid/a-slow.yaml", "# tool: sleep")
         val otherFile = contract("valid/b-slow.yaml", "# tool: sleep")
         val processes = ConformanceProcesses()
-        val slow = processes.start(ProcessBuilder(tool + file.toString()))!!
-        val other = processes.start(ProcessBuilder(tool + otherFile.toString()))!!
+        val slow = launch(processes, file)
+        val other = launch(processes, otherFile)
         started(file)
         started(otherFile)
 
@@ -357,7 +357,7 @@ class ConformanceTest {
 
         // then
         assertThat(ended).isTrue()
-        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false)).isFalse()
+        assertThat(ProcessHandle.of(pid).map { it.isAlive }.orElse(false) ?: true).isFalse()
         assertThat(output.readText()).doesNotContain("bug in rialto")
         assertThat(Path.of("${file.resolveSibling("b-later.yaml")}.started")).doesNotExist()
     }
@@ -446,6 +446,12 @@ class ConformanceTest {
 
         return started.readText().toLong()
     }
+
+    /** Starts the tool on [file] in [processes], which are not stopped yet. */
+    private fun launch(
+        processes: ConformanceProcesses,
+        file: Path,
+    ): Process = requireNotNull(processes.start(ProcessBuilder(tool + file.toString()))) { "The processes are stopped" }
 
     /**
      * A process whose children the system refuses to list, as in a sandbox on macOS.

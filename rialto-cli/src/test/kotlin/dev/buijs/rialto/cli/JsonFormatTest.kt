@@ -23,7 +23,7 @@ import java.nio.file.Path
 import kotlin.io.path.writeText
 
 class JsonFormatTest {
-    private val contracts = Path.of(javaClass.getResource("/rialto-spec/examples/contracts")!!.toURI())
+    private val contracts = resourcePath("/rialto-spec/examples/contracts")
 
     private fun run(vararg args: String): Pair<Int, String> {
         val out = ByteArrayOutputStream()

@@ -225,7 +225,9 @@ class PropertyRulesTest : ExportTestBase() {
 
     /** Returns the default of each property of the one value of [contract], as JSON. */
     private fun defaults(contract: Contract): List<String> =
-        (contract.types.values.single() as TypeDecl.Value).properties.values.map { it.default!!.value.toString() }
+        (contract.types.values.single() as TypeDecl.Value).properties.map { (name, property) ->
+            requireNotNull(property.default) { "'$name' has no default" }.value.toString()
+        }
 
     private companion object {
         /** Members passed by position as an array spread with `*`, alone and after a single member. */

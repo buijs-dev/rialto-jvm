@@ -74,6 +74,6 @@ internal class MappingTypeChecks(
     private fun formOf(end: MappingEnd): MappingJsonForm? =
         when (val side = end.side) {
             is MappingSide.External -> side.at(end.path)?.let(MappingJsonForm::of)
-            is MappingSide.Internal -> contractForm.formOf(end)
+            is MappingSide.Internal -> contractForm.formOf(end.contractProperty)
         }
 }

@@ -18,6 +18,7 @@ import dev.buijs.rialto.core.contract.api.ContractValidator
 import dev.buijs.rialto.core.diagnostics.api.Outcome
 import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.profiles.format.contractOf
+import dev.buijs.rialto.core.resourcePath
 import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -73,7 +74,7 @@ class RequirementsTest {
             }
 
             rows.forEach { row ->
-                assertThat(identifiers).describedAs(row.identifier).containsAll(row.prerequisites)
+                assertThat(identifiers).describedAs(row.identifier).containsAll(row.prerequisites.flatten())
                 assertThat(row.requirements).describedAs(row.identifier).allMatch {
                     Regex("$prefix\\d+\\.\\d+").matches(it)
                 }
@@ -84,13 +85,13 @@ class RequirementsTest {
     @Test
     fun `every capability detected of a profile with a table is in that table`() {
         // given
-        val models = TEST_CONTRACTS.mapNotNull(::modelOf) + modelOf(SHIPMENT.resolve("shipment.rialto.yaml"))!!
+        val models = TEST_CONTRACTS.mapNotNull(::modelOf) + shipmentModel()
 
         // when
         val detected = models.flatMap { Requirements.of(it) }.filter { !it.strategy && it.profile in TABLES }
 
         // then
-        assertThat(detected.map { it.profile }).contains("domain", "mapping")
+        assertThat(detected.map { it.profile }).contains("domain", "mapping", "rest")
         detected.forEach { requirement ->
             val identifiers = TABLES.getValue(requirement.profile).second.map { it.identifier }
             assertThat(identifiers).describedAs(requirement.pointer).contains(requirement.identifier)
@@ -101,13 +102,15 @@ class RequirementsTest {
     fun `every capability detected comes with its prerequisites`() {
         // given
         val prerequisites = TABLES.values.flatMap { it.second }.associate { it.identifier to it.prerequisites }
-        val models = TEST_CONTRACTS.mapNotNull(::modelOf) + modelOf(SHIPMENT.resolve("shipment.rialto.yaml"))!!
+        val models = TEST_CONTRACTS.mapNotNull(::modelOf) + shipmentModel()
 
         // expect
         models.forEach { contract ->
             val detected = Requirements.of(contract).map { it.identifier }
             detected.forEach { identifier ->
-                assertThat(detected).describedAs(identifier).containsAll(prerequisites[identifier].orEmpty())
+                prerequisites[identifier].orEmpty().forEach { alternatives ->
+                    assertThat(detected).describedAs(identifier).containsAnyElementsOf(alternatives)
+                }
             }
         }
     }
@@ -152,7 +155,7 @@ class RequirementsTest {
         // when
         val found =
             Requirements
-                .of(modelOf(SHIPMENT.resolve("shipment.rialto.yaml"))!!)
+                .of(shipmentModel())
                 .map { "${it.notation} at ${it.pointer}" }
 
         // then
@@ -284,18 +287,33 @@ class RequirementsTest {
         return (ContractValidator.model(document) as Outcome.Ok).value
     }
 
-    /** One row of the capability table of a profile, for one capability. */
+    /** Returns the model of the Shipment example. */
+    private fun shipmentModel(): Contract =
+        requireNotNull(modelOf(SHIPMENT.resolve("shipment.rialto.yaml"))) { "The Shipment example has no model" }
+
+    /**
+     * One row of the capability table of a profile, for one capability.
+     *
+     * @property prerequisites what the capability needs, each as its alternatives: `a or b` needs one of the two
+     */
     private data class Row(
         val identifier: String,
-        val prerequisites: List<String>,
+        val prerequisites: List<List<String>>,
         val requirements: List<String>,
     )
 
     private companion object {
         const val LINE = "# capabilities: "
-        val SPEC: Path = Path.of(RequirementsTest::class.java.getResource("/rialto-spec")!!.toURI())
+        val SPEC: Path = resourcePath("/rialto-spec")
         val CONTRACTS: Path = SPEC.resolve("examples/contracts")
-        val SHIPMENT: Path = Path.of(RequirementsTest::class.java.getResource("/shipment")!!.toURI())
+        val SHIPMENT: Path = resourcePath("/shipment")
+
+        /** Returns the prerequisites in [cell], such as `domain.shape` or `rest.client or rest.server`. */
+        private fun prerequisitesOf(cell: String): List<List<String>> =
+            cell
+                .split(',')
+                .map { part -> part.split(" or ").map { it.trim() }.filter { it != "—" } }
+                .filter { it.isNotEmpty() }
 
         /** The test contracts, which are single files and roots of contracts over several files. */
         val TEST_CONTRACTS: List<Path> =
@@ -314,7 +332,10 @@ class RequirementsTest {
         val TABLES: Map<String, Pair<String, List<Row>>> =
             SPEC.resolve("spec/profiles").listDirectoryEntries("*.md").associate { file ->
                 val text = file.readText()
-                val prefix = Regex("Requirements use the prefix ([A-Z]+)").find(text)!!.groupValues[1]
+                val prefix =
+                    requireNotNull(Regex("Requirements use the prefix ([A-Z]+)").find(text)) {
+                        "$file does not name the prefix of its requirements"
+                    }.groupValues[1]
                 val rows =
                     text
                         .substringAfter("## Capabilities")
@@ -325,7 +346,7 @@ class RequirementsTest {
                             val cells = line.trim('|').split('|').map { it.trim() }
                             Row(
                                 identifier = cells[0].trim('`'),
-                                prerequisites = Regex("[a-z][a-z0-9.-]+").findAll(cells[2]).map { it.value }.toList(),
+                                prerequisites = prerequisitesOf(cells[2]),
                                 requirements = cells[3].split(',').map { it.trim() },
                             )
                         }

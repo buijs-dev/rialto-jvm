@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.profiles.mapping
 
+import dev.buijs.rialto.core.document.api.LocatedDocument
 import dev.buijs.rialto.core.model.api.Contract
 import dev.buijs.rialto.core.model.api.Property
 import dev.buijs.rialto.core.model.api.ShapeUpdateStrategy
@@ -22,6 +23,7 @@ import dev.buijs.rialto.core.sources.api.Schema
 import dev.buijs.rialto.core.sources.api.SchemaDialect
 import dev.buijs.rialto.core.sources.api.SourceContent
 import dev.buijs.rialto.core.sources.api.Sources
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.ContractTypes
 
 /**
@@ -113,15 +115,38 @@ internal sealed class MappingSide {
             contract: Contract,
             sources: Sources,
         ): External {
-            val name = reference.substringBefore('#')
-            val source = sources.loaded.getValue(name) as SourceContent.Document
-            val dialect = SchemaDialect.of(contract.sources.getValue(name).kind, source.document.root)
-            val node = sources.element(reference)!!
+            val (document, dialect) = documentOf(reference, contract, sources)
             return External(
                 reference = reference,
-                schema = Schema(source.document, dialect, listOf(node)),
-                variants = SchemaVariants(source.document, dialect),
+                schema = schemaOf(reference, contract, sources),
+                variants = SchemaVariants(document, dialect),
             )
+        }
+
+        /**
+         * Returns the schema that [reference] names, in a contract whose references all resolve.
+         *
+         * Use this when only the schema matters. An [External] also looks for the unions in the whole document.
+         */
+        fun schemaOf(
+            reference: String,
+            contract: Contract,
+            sources: Sources,
+        ): Schema {
+            val (document, dialect) = documentOf(reference, contract, sources)
+            val node = sources.element(reference).orBug("The reference '$reference' points at nothing")
+            return Schema(document, dialect, listOf(node))
+        }
+
+        /** Returns the document that [reference] points into, and how its schemas are read. */
+        private fun documentOf(
+            reference: String,
+            contract: Contract,
+            sources: Sources,
+        ): Pair<LocatedDocument, SchemaDialect> {
+            val name = reference.substringBefore('#')
+            val document = (sources.loaded.getValue(name) as SourceContent.Document).document
+            return document to SchemaDialect.of(contract.sources.getValue(name).kind, document.root)
         }
 
         private fun internal(

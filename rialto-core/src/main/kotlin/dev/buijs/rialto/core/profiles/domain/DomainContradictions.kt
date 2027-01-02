@@ -15,6 +15,7 @@ package dev.buijs.rialto.core.profiles.domain
 
 import dev.buijs.rialto.core.model.ContractKeys
 import dev.buijs.rialto.core.model.api.Bounded
+import dev.buijs.rialto.core.utilities.orBug
 import java.math.BigDecimal
 
 /** The bounds that a property declares, by their key in the contract. */
@@ -79,7 +80,7 @@ private fun DomainBounds.between(
     return when {
         crossed -> DomainContradiction(pair.toList(), "has $lower above its $upper")
         range == null || lower !in NUMBER_BOUNDS -> null
-        edge(lower, range)!! <= edge(upper, range)!! -> null
+        knownEdge(lower, range) <= knownEdge(upper, range) -> null
         else -> DomainContradiction(pair.toList(), "has no ${range.type} between its $lower and $upper")
     }
 }
@@ -92,6 +93,12 @@ private fun DomainBounds.edge(
     val exclusive = key in EXCLUSIVE
     return if (key in LOWER) range.first(getValue(key), exclusive) else range.last(getValue(key), exclusive)
 }
+
+/** Returns the [edge] of the bound [key], which is not [outside] of [range]. */
+private fun DomainBounds.knownEdge(
+    key: String,
+    range: DomainNumberRange,
+): BigDecimal = edge(key, range).orBug("No ${range.type} meets the $key")
 
 private val LOWER = setOf(ContractKeys.MINIMUM, ContractKeys.EXCLUSIVE_MINIMUM)
 

@@ -24,6 +24,7 @@ are in `rialto-core`, package `dev.buijs.rialto.core`, unless the table names an
 | `profiles.format.FormatPropertyPathChecks`, `FormatNameChecks` | The paths of projections and shapes (`RIALTO-K004`); a name that is both a type and a shape (`RIALTO-K005`) |
 | `profiles.domain.DomainChecks` | The domain profile: `DomainTypeChecks` (`P001`, `P002`, `P012`), `DomainContradictionChecks` with `DomainDefaults` (`P047`), `DomainPropertyRuleChecks` (`P038`), `DomainRelationChecks` (`P048`, `P049`), `DomainShapeChecks` (`P014`, `P046`) |
 | `profiles.mapping.MappingChecks` | The mapping profile, per entry: `MappingNameChecks`, `MappingCoverageChecks` and `MappingUnnamedChecks` (`P025`, with the required properties without coverage in `MappingUncovered` and the properties a path can go into in `MappingPlaces`), `MappingPresenceChecks` (`P039`), `MappingValueChecks` (`P050`), `MappingNullChecks` (`P051`), `MappingTypeChecks` (`P052`, with the forms and the table of M3.13 in `MappingJsonForm`), `MappingUnionChecks` (the variants of a union, M3.10), `MappingOwnEntries` (whether two values have a mapping of their own, M4.1); `MappingPair` gives the pairs of `P051` and `P052`, and `MappingSide` and `Schema` are the two sides of an entry |
+| `profiles.rest.RestChecks` | The REST profile, per operation: `RestParameterChecks` (`P015`, with the property of a parameter in `RestParameterOwners`, the identity of an element in `RestParameterIdentity`, and the types and the mapping of an object in `RestParameterTypes`) and `RestListOutputChecks` (`P033`); `RestBinding` is one OpenAPI operation that `rest` refers to, read by `sources.OpenApiDocument` |
 | `capabilities.api.Requirements` | The capabilities and strategies a contract uses, per profile |
 | `schema.ContractSchema` | The JSON Schema of the format, and `check`, which turns each violation into a `RIALTO-K002` |
 | `schema.Ecma262` | ECMA-262 regular expressions (joni): the one engine for `pattern`, in the JSON Schema and for defaults |
@@ -77,7 +78,7 @@ the author sees every mistake they can find in one run. Step 7 only runs on a co
 | 4. Model | Stop | The sources and the checks read the model |
 | 5. Sources | Go on | A source that cannot be loaded is a finding, but the checks that do not read the sources still run |
 | 6. Format checks | Go on | Every reference, name, source and type expression is judged; each finding goes through `CheckContext` |
-| 7. Profile checks | Skipped after an error of step 6 | A profile rule looks up every name it meets, so it relies on each reference resolving. `MappingChecks` (`needsSources`) also needs every source loaded, because an external side is a schema in a source; `DomainChecks` still runs when a source failed |
+| 7. Profile checks | Skipped after an error of step 6 | A profile rule looks up every name it meets, so it relies on each reference resolving. `MappingChecks` and `RestChecks` (`needsSources`) also need every source loaded, because an external side is a schema in a source, and the parameters and responses are in the OpenAPI documents; `DomainChecks` still runs when a source failed |
 
 - **The version check** reads `rialto` as a string, with `""` when it is missing. Anything other than
   `SUPPORTED_VERSION` is `RIALTO-K003` at `/rialto`, with the message `Contract format '<version>' is not supported` and
@@ -99,7 +100,7 @@ the author sees every mistake they can find in one run. Step 7 only runs on a co
   fails. `FormatChecks` runs first and walks the sections in the order of the document: each section lists its
   references and type expressions (`Contract.storageReferences()`, `Contract.typeExpressions()`, …), and
   `FormatReferenceChecks`, `FormatTypeExpressionChecks`, `FormatPropertyPathChecks`, `FormatNameChecks` and `FormatDialectChecks` judge them.
-  `ContractValidator.checks` is the list of the profiles, `DomainChecks` and `MappingChecks`: a new profile is a new
+  `ContractValidator.checks` is the list of the profiles, `DomainChecks`, `MappingChecks` and `RestChecks`: a new profile is a new
   `ContractChecks` in that list, not a change to `validate`. What it checks in each is in the guides of
   [sources and references](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/sources-and-references.md)
   and [types](https://github.com/buijs-dev/rialto-spec/blob/develop/docs/guides/types.md).
@@ -195,8 +196,8 @@ YAML form that JSON cannot express (K1.11), has the line and column of that elem
   checks. It is internal: whoever creates one also reads it and hands the findings on in an `Outcome` or a list.
 - **`Code`** has an `id`, the first `requirement` it enforces and a `summary` per code. A test requires the ids to
   equal the codes of the specification's standard table, in order, and each requirement to be one of that code's
-  requirements. The `P` codes of the domain and mapping profiles are reported; those of the other profiles come with
-  their slice.
+  requirements. The `P` codes of the domain and mapping profiles are reported, and `P015` and `P033` of the REST
+  profile; the others come with their slice.
 
 ## Output
 
@@ -234,7 +235,7 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 | The contract or a fragment cannot be read, is no single document, has a duplicate key or is no mapping | One `K001` for that file, at the line where a parse error is; the run stops after step 1 |
 | An error in step 1 to 4 | `Outcome.Nok` with the findings so far; the next steps do not run |
 | The model rejects a document the schema accepted | One `K002` at the rejected element, not a crash |
-| A source cannot be loaded | Its finding is kept; the format checks and the domain profile still run, the mapping profile does not |
+| A source cannot be loaded | Its finding is kept; the format checks and the domain profile still run, the mapping and REST profiles do not |
 | An invalid contract | `Outcome.Nok`; `validate` does not throw |
 | An `Outcome` built against its invariant | `IllegalArgumentException`: an `Ok` with an error or a `Nok` without one is a bug |
 | An unexpected exception in the command line | `error: rialto failed unexpectedly. This is a bug in rialto; please report it:`, the stack trace, exit `70` |
@@ -243,11 +244,12 @@ On success it writes the marker file `build/rialto/validate/valid`, so Gradle ca
 
 | Test class | What it covers |
 |---|---|
-| `ContractValidatorTest` | Every valid test contract of the specification has no findings; every invalid one produces the codes of its `# expect:` lines; line, column and pointer of a finding; a finding in a fragment names it; `Code` equals the standard table; the bundled schema equals the specification's; `checks` holds the domain and mapping profiles; no profile runs after a format error and only mapping waits for the sources; a type gets the schema findings of its kind; a misfit of the model stops before the sources |
+| `ContractValidatorTest` | Every valid test contract of the specification has no findings; every invalid one produces the codes of its `# expect:` lines; line, column and pointer of a finding; a finding in a fragment names it; `Code` equals the standard table; the bundled schema equals the specification's; `checks` holds the domain, mapping and REST profiles; no profile runs after a format error, and mapping and REST wait for the sources; a type gets the schema findings of its kind; a misfit of the model stops before the sources |
 | `LoadingTest` | Positions in YAML and JSON; the nearest ancestor; `K001` for a duplicate key, a second document, a parse error, no mapping and a missing file; `K003` with its hint; `K002` at its pointer and at the root; an integer beyond 32 bits; a misfit; the text form of a diagnostic and a location; the invariants of `Outcome` |
 | `LocatedDocumentTest` | The parser by extension; JSON in a YAML file read as YAML; numbers JSON keeps that YAML would read otherwise; no mapping; an empty document |
 | `JsonYamlTest` | K1.11: each kind of tag, anchor, alias and key that is not a string, at its line and column; the core tags and quoted keys pass; a source document and a JSON contract are not checked |
 | `ContractMapperTest` | Strict JSON; YAML 1.2 with the core schema, without octal numbers; how the mappers write YAML |
+| `RestChecksTest` | `P015` and `P033` over whole contracts with OpenAPI documents: each requirement of R1.5 and R2.7, several versions of the API, and the messages |
 | `FormatChecksTest` | The Shipment example gives nothing; the findings of all rules follow the order of the document |
 | `format.*Test` | Per file of `profiles.format`, on the Shipment example (`ShipmentExample`): each reference or type that points at nothing gives its code at its pointer, and changes that stay valid give nothing; `ReferencesTest`, `ReferencesTypesTest` and `ReferencesStorageTest` also check the references a section lists, without validating |
 | `domain.DomainChecksTest`, `DomainDefaultsTest` | The rules of the domain profile on small contracts (`InlineContract`): bounds and defaults, kinds and identities, relations and ownership, shape constraints, create coverage; each default against its type and constraints |

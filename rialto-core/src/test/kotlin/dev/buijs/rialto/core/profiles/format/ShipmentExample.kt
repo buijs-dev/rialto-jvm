@@ -17,6 +17,7 @@ import dev.buijs.rialto.core.contract.api.ContractValidator
 import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.model.api.Contract
+import dev.buijs.rialto.core.resourcePath
 import dev.buijs.rialto.core.validation.Pointer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -72,7 +73,7 @@ internal fun external(
 internal class ShipmentExample(
     private val work: Path,
 ) {
-    private val shipment = Path.of(javaClass.getResource("/shipment")!!.toURI())
+    private val shipment = resourcePath("/shipment")
 
     private val original: ObjectNode by lazy {
         listOf("openapi.json", "openapi-v1.json", "asyncapi.json", "schema.sql").forEach {

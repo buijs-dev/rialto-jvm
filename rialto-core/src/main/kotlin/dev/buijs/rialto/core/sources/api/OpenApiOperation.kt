@@ -37,13 +37,20 @@ public data class OpenApiOperation(
         /** Returns the operation [reference] names, or null when it does not point at `/paths/<path>/<method>`. */
         public fun of(reference: String): OpenApiOperation? {
             val ref = SourceRef.of(reference)
-            val segments = JsonPointer.segments(ref.location) ?: return null
+            val segments =
+                JsonPointer.segments(ref.location)
+                    ?: return null
+
             if (segments.size != 3 || segments.first() != "paths") {
                 return null
             }
 
             val (_, path, method) = segments
-            return if (method in METHODS) OpenApiOperation(ref.source, path, method) else null
+            return if (method in METHODS) {
+                OpenApiOperation(ref.source, path, method)
+            } else {
+                null
+            }
         }
     }
 }

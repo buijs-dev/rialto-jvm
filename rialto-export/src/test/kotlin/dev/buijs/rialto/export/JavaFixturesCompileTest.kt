@@ -91,7 +91,7 @@ class JavaFixturesCompileTest {
         // when
         val versions =
             (AnnotationSignature.ALL.keys + listOf("Phase", "RoleKind")).associateWith { name ->
-                val bytes = ANNOTATIONS.getResourceAsStream("$name.class")!!.use { it.readAllBytes() }
+                val bytes = classBytes(name)
                 ClassFile.of().parse(bytes).majorVersion()
             }
 
@@ -115,6 +115,11 @@ class JavaFixturesCompileTest {
         assertThat(versions.values.distinct()).containsExactly(listOf(2, 2))
     }
 
+    /** Returns the compiled class of the annotation or enum [name]. */
+    private fun classBytes(name: String): ByteArray =
+        requireNotNull(ANNOTATIONS.getResourceAsStream("$name.class")) { "There is no class '$name'" }
+            .use { it.readAllBytes() }
+
     private fun compile() {
         val compiler = ToolProvider.getSystemJavaCompiler()
         val errors = StringWriter()
@@ -135,8 +140,10 @@ class JavaFixturesCompileTest {
             model
                 .findAttribute(Attributes.permittedSubclasses())
                 .map { it.permittedSubclasses().map { c -> c.asInternalName() } }
-                .orElse(emptyList())
-                .filterNot(ANONYMOUS::containsMatchIn)
+                ?.orElse(emptyList())
+                ?.filterNot(ANONYMOUS::containsMatchIn)
+                ?: emptyList()
+
         val entries = model.fields().filter { it.flags().has(AccessFlag.ENUM) }.map { it.fieldName().stringValue() }
         return listOfNotNull(
             record?.let { "$name record ${it.components().map { c -> c.name().stringValue() }}" },
@@ -152,7 +159,7 @@ class JavaFixturesCompileTest {
         constants: SourceConstants,
     ): List<String> {
         val name = qualified(model.thisClass().asInternalName())
-        val located = classes.qualified(name)!!
+        val located = requireNotNull(classes.qualified(name)) { "The sources have no class '$name'" }
         val declaration = located.declaration
         val subtypes =
             classes.all
@@ -249,7 +256,7 @@ class JavaFixturesCompileTest {
     private companion object {
         val FIXTURES =
             listOf("constants-java", "domain-java", "property-rules-java", "syntax-java").flatMap { name ->
-                val directory = Path.of(JavaFixturesCompileTest::class.java.getResource("/export/$name")!!.toURI())
+                val directory = resourcePath("/export/$name")
                 directory
                     .walk()
                     .filter { it.extension == "java" }

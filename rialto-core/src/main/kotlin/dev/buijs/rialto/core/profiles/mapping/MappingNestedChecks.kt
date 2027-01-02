@@ -14,8 +14,8 @@ package dev.buijs.rialto.core.profiles.mapping
 
 import dev.buijs.rialto.core.diagnostics.api.Code
 import dev.buijs.rialto.core.model.api.MappingDirection
-import dev.buijs.rialto.core.model.api.TypeExpression
 import dev.buijs.rialto.core.sources.api.Schema
+import dev.buijs.rialto.core.utilities.orBug
 import dev.buijs.rialto.core.validation.CheckContext
 
 /**
@@ -124,11 +124,7 @@ internal class MappingNestedChecks(
     private fun contractPlaceOf(end: MappingEnd): MappingMemberPlace? =
         when (end.side) {
             is MappingSide.Internal -> {
-                when (contractForm.expressionOf(end)) {
-                    is TypeExpression.ListOf, is TypeExpression.SetOf -> MappingMemberPlace.ELEMENTS
-                    is TypeExpression.MapOf -> MappingMemberPlace.MAP_VALUES
-                    else -> MappingMemberPlace.VALUE
-                }
+                MappingMemberPlace.within(contractForm.expressionOf(end.contractProperty))
             }
             is MappingSide.External -> {
                 null
@@ -159,18 +155,15 @@ internal class MappingNestedChecks(
     ): NestedEnd =
         when (end.side) {
             is MappingSide.Internal -> {
-                NestedEnd(end, place, contractTypes = contractForm.ownTypesOf(end))
+                NestedEnd(end, place, contractTypes = contractForm.ownTypesOf(end.contractProperty))
             }
             is MappingSide.External -> {
                 val rootSchema = schemaOf(end)
                 val placedSchema = place.of(rootSchema)
-                val onlyNull = listOfNotNull(rootSchema, placedSchema).any(::holdsNoValueButNull)
+                val onlyNull = listOfNotNull(rootSchema, placedSchema).any { it.holdsOnlyNull }
                 NestedEnd(end, place, schema = placedSchema, holdsNoValueButNull = onlyNull)
             }
         }
-
-    /** Returns whether the types of [schema] admit no value other than null. */
-    private fun holdsNoValueButNull(schema: Schema): Boolean = schema.types?.isEmpty() == true
 
     /**
      * Returns whether the pair of [sourceEnd] and [targetEnd] needs a mapping of its own.
@@ -209,8 +202,14 @@ internal class MappingNestedChecks(
      */
     private fun ownMappingEndsOf(nestedEnd: NestedEnd): List<MappingOwnEntries.End> =
         when (val side = nestedEnd.end.side) {
-            is MappingSide.Internal -> nestedEnd.contractTypes.map(MappingOwnEntries.End::Contract)
-            is MappingSide.External -> listOfNotNull(nestedEnd.schema?.named).map { MappingOwnEntries.schema(side, it) }
+            is MappingSide.Internal -> {
+                nestedEnd.contractTypes.map(MappingOwnEntries.End::Contract)
+            }
+            is MappingSide.External -> {
+                listOfNotNull(nestedEnd.schema?.named).map {
+                    MappingOwnEntries.schema(side.reference.substringBefore('#'), it)
+                }
+            }
         }
 
     /**
@@ -274,7 +273,10 @@ internal class MappingNestedChecks(
         keyword: String,
     ): String = if (nestedEnd.schema == null) "it declares no $keyword" else "its $keyword are no \$ref to a schema"
 
-    private fun schemaOf(end: MappingEnd): Schema = (end.side as MappingSide.External).at(end.path)!!
+    private fun schemaOf(end: MappingEnd): Schema =
+        (end.side as MappingSide.External)
+            .at(end.path)
+            .orBug("'${end.side.reference}' has no schema at '${end.path}'")
 
     private companion object {
         const val ARRAY = "array"

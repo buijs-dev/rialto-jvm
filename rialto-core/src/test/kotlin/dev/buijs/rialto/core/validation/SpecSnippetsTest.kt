@@ -16,6 +16,7 @@ package dev.buijs.rialto.core.validation
 import dev.buijs.rialto.core.diagnostics.api.Diagnostic
 import dev.buijs.rialto.core.document.ContractMapper
 import dev.buijs.rialto.core.document.api.LocatedDocument
+import dev.buijs.rialto.core.resourcePath
 import dev.buijs.rialto.core.schema.ContractSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -34,7 +35,7 @@ import kotlin.io.path.readText
  * The specification under test is the published artifact or a checkout of rialto-spec.
  */
 class SpecSnippetsTest {
-    private val spec = Path.of(javaClass.getResource("/rialto-spec")!!.toURI())
+    private val spec = resourcePath("/rialto-spec")
 
     /**
      * The top-level keys of a contract. A block with only these keys and extensions is a contract or a fragment of one.

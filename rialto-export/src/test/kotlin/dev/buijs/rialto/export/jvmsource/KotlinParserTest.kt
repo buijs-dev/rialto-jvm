@@ -40,8 +40,8 @@ class KotlinParserTest {
         assertThat(
             file.classes
                 .first()
-                .constructor!!
-                .map { "${it.name}: ${it.type}" },
+                .constructor
+                ?.map { "${it.name}: ${it.type}" },
         ).containsExactly("a: String")
         assertThat(file.properties.map { "${it.name} ${it.modifiers} ${show(it.initializer)}" })
             .containsExactly(
@@ -67,7 +67,8 @@ class KotlinParserTest {
         ).isEqualTo("CLASS Box [public, data] /** A box. */")
         assertThat(box.annotations.map { annotation -> annotation.name + annotation.arguments.map(::show) })
             .containsExactly("Value[]", "Entity[aggregateRoot=Boolean true]")
-        assertThat(box.constructor!!.map { "${it.name}: ${it.type} ${it.annotations.map(Annotation::name)}" })
+        val parameters = box.constructor.orEmpty()
+        assertThat(parameters.map { "${it.name}: ${it.type} ${it.annotations.map(Annotation::name)}" })
             .containsExactly(
                 "code: String [Length]",
                 "items: Int []",
@@ -90,15 +91,15 @@ class KotlinParserTest {
                 "split: String [Length]",
             )
         assertThat(
-            box.constructor
+            parameters
                 .last()
                 .annotations
                 .single()
                 .arguments
                 .map(::show),
         ).containsExactly("maxLength=int 3")
-        assertThat(box.constructor.filter { it.vararg }.map { it.name }).containsExactly("items")
-        assertThat(box.constructor.filterNot { it.property }.map { it.name }).containsExactly("plain")
+        assertThat(parameters.filter { it.vararg }.map { it.name }).containsExactly("items")
+        assertThat(parameters.filterNot { it.property }.map { it.name }).containsExactly("plain")
         assertThat(box.supertypes.map(TypeRef::toString)).containsExactly("Base<T>", "Iface", "Other")
         assertThat(box.typeParameters).containsExactly("T")
     }
@@ -254,7 +255,12 @@ class KotlinParserTest {
     @Test
     fun `an annotation before a type takes the parentheses after it, unless they are of a function type`() {
         // when
-        val parameters = file(ANNOTATED_TYPES).classes.single().constructor!!
+        val parameters =
+            file(ANNOTATED_TYPES)
+                .classes
+                .single()
+                .constructor
+                .orEmpty()
 
         // then
         assertThat(parameters.map { "${it.name}: ${it.type}" })
@@ -282,7 +288,7 @@ class KotlinParserTest {
 
         // then
         assertThat(plain.doc).isNull()
-        assertThat(plain.constructor!!.single().doc).isEqualTo("/** The code. */")
+        assertThat(plain.constructor?.single()?.doc).isEqualTo("/** The code. */")
         assertThat(plain.classes.map { "${it.name} ${it.doc}" }).containsExactly("Nested /** A nested class. */")
     }
 
@@ -364,7 +370,12 @@ class KotlinParserTest {
     @Test
     fun `a default value is read past, also with commas in type arguments and comparisons`() {
         // when
-        val parameters = file(DEFAULTS).classes.single().constructor!!
+        val parameters =
+            file(DEFAULTS)
+                .classes
+                .single()
+                .constructor
+                .orEmpty()
 
         // then
         assertThat(parameters.map { "${it.name}: ${it.type}" })

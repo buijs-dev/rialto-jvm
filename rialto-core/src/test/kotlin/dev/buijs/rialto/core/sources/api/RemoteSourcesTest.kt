@@ -19,6 +19,7 @@ import dev.buijs.rialto.core.diagnostics.api.Location
 import dev.buijs.rialto.core.diagnostics.api.Outcome
 import dev.buijs.rialto.core.diagnostics.api.valueOrFail
 import dev.buijs.rialto.core.lock.api.RialtoLock
+import dev.buijs.rialto.core.resourcePath
 import dev.buijs.rialto.core.sources.remote.RialtoCache
 import dev.buijs.rialto.core.utilities.FileLocks
 import dev.buijs.rialto.core.utilities.sha256
@@ -54,7 +55,7 @@ class RemoteSourcesTest {
 
     private val url = URL
 
-    private val shipment = Path.of(javaClass.getResource("/shipment")!!.toURI())
+    private val shipment = resourcePath("/shipment")
 
     private var served: ByteArray? = null
 
@@ -65,6 +66,9 @@ class RemoteSourcesTest {
     private lateinit var fetch: (URI) -> ByteArray
 
     private var lockTimeout = FileLocks.TIMEOUT
+
+    /** Returns the remote source as [fetch] serves it, and fails as a network does when there is none. */
+    private fun servedBytes(): ByteArray = served ?: error("offline")
 
     /** Remote sources served by [fetch], with no network. */
     private val access get() = RemoteAccess(fetch = { fetch(it) }, lockTimeout = lockTimeout)
@@ -82,7 +86,7 @@ class RemoteSourcesTest {
         fetch =
             { uri: URI ->
                 fetched++
-                if (uri.toString() == url) served ?: error("offline") else error("404")
+                if (uri.toString() == url) servedBytes() else error("404")
             }
 
         listOf(
@@ -111,7 +115,7 @@ class RemoteSourcesTest {
     fun `fetches a new remote source, locks it and reads it offline from the cache (K4_1, K4_3)`() {
         // expect
         assertThat(codes()).isEmpty()
-        assertThat(lock()).contains("\"$url\": \"${sha256(served!!)}\"")
+        assertThat(lock()).contains("\"$url\": \"${sha256(servedBytes())}\"")
 
         // given
         served = null
@@ -125,7 +129,7 @@ class RemoteSourcesTest {
     fun `reads JSON that YAML does not, from a URL that does not say it serves JSON`() {
         // given: tabs before the keys
         val bare = "https://api.example.com/v3/api-docs"
-        val tabbed = served!!.decodeToString().replace("  ", "\t").encodeToByteArray()
+        val tabbed = servedBytes().decodeToString().replace("  ", "\t").encodeToByteArray()
         contract.writeText(contract.readText().replace(url, bare))
         fetch = { tabbed }
 
@@ -140,7 +144,7 @@ class RemoteSourcesTest {
         codes()
         val before = lock()
         cache.toFile().deleteRecursively()
-        served = served!! + " ".toByteArray()
+        served = servedBytes() + " ".toByteArray()
 
         // expect
         assertThat(codes()).containsExactly("RIALTO-S004")
@@ -151,7 +155,7 @@ class RemoteSourcesTest {
 
         // then
         assertThat(update.diagnostics).isEmpty()
-        assertThat(update.valueOrFail()).singleElement().matches { it.url == url && it.after == sha256(served!!) }
+        assertThat(update.valueOrFail()).singleElement().matches { it.url == url && it.after == sha256(servedBytes()) }
         assertThat(codes()).isEmpty()
     }
 
@@ -254,7 +258,7 @@ class RemoteSourcesTest {
     fun `the scheme of a remote source may be in any case`() {
         // given
         contract.writeText(contract.readText().replace(url, url.replace("https://", "HTTPS://")))
-        fetch = { served!! }
+        fetch = { servedBytes() }
 
         // expect
         assertThat(ContractValidator.validate(contract, access = access).diagnostics).isEmpty()
@@ -288,7 +292,7 @@ class RemoteSourcesTest {
     fun `drops the entries of sources the contract no longer uses, and reads a cached source without fetching`() {
         // given
         codes()
-        val hash = sha256(served!!)
+        val hash = sha256(servedBytes())
         lockFile.writeText(
             OWNER + "sources:\n  \"$url\": \"$hash\"\n  \"https://old.example/a.json\": \"$hash\"\n",
         )
@@ -530,13 +534,13 @@ class RemoteSourcesTest {
         val other = "https://example.com/other.json"
         fetch = { uri ->
             anotherRunPins(other to otherVersion)
-            if (uri.toString() == url) served!! else error("404")
+            if (uri.toString() == url) servedBytes() else error("404")
         }
 
         // expect
         assertThat(codes()).isEmpty()
         assertThat(RialtoLock.of(contract).read().sources)
-            .containsExactlyInAnyOrderEntriesOf(mapOf(url to sha256(served!!), other to otherVersion))
+            .containsExactlyInAnyOrderEntriesOf(mapOf(url to sha256(servedBytes()), other to otherVersion))
     }
 
     @Test
@@ -544,7 +548,7 @@ class RemoteSourcesTest {
         // given
         fetch = { uri ->
             anotherRunPins(url to otherVersion)
-            if (uri.toString() == url) served!! else error("404")
+            if (uri.toString() == url) servedBytes() else error("404")
         }
 
         // when
@@ -592,7 +596,7 @@ class RemoteSourcesTest {
         fetch = { uri ->
             fetched++
             when (uri.toString()) {
-                url -> served ?: error("offline")
+                url -> servedBytes()
                 other -> payments
                 else -> error("404")
             }
@@ -616,7 +620,7 @@ class RemoteSourcesTest {
         // given: the API of billing changes upstream
         val changed = payments + " ".toByteArray()
         cache.resolve("sha256").toFile().deleteRecursively()
-        fetch = { uri -> if (uri.toString() == other) changed else served!! }
+        fetch = { uri -> if (uri.toString() == other) changed else servedBytes() }
 
         // expect: a build of the other contract leaves it alone, and billing still sees the change
         assertThat(codes()).isEmpty()
@@ -650,7 +654,7 @@ class RemoteSourcesTest {
     fun `a lock that only drops unused entries and cannot be written is left as it is`() {
         // given
         codes()
-        val hash = sha256(served!!)
+        val hash = sha256(servedBytes())
         val text = OWNER + "sources:\n  \"$url\": \"$hash\"\n  \"https://old.example/a.json\": \"$hash\"\n"
         lockFile.writeText(text)
         org.junit.jupiter.api.Assumptions
@@ -721,7 +725,7 @@ class RemoteSourcesTest {
         // given
         codes()
         val text =
-            lock() + "  \"https://old.example/a.json\": \"${sha256(served!!)}\"\n"
+            lock() + "  \"https://old.example/a.json\": \"${sha256(servedBytes())}\"\n"
         lockFile.writeText(text)
 
         // expect

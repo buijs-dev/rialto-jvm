@@ -66,7 +66,7 @@ class LoadingTest {
         val document = LocatedDocument.parse(file, "a:\n  b: [x, y]\n  \"c/d~e\": 1\n")
 
         // then
-        assertThat(document.at("/a/b/1")!!.asString()).isEqualTo("y")
+        assertThat(document.existing("/a/b/1").asString()).isEqualTo("y")
         assertThat(document.positions[""]).isEqualTo(Position(file, 1, 1))
         assertThat(document.positions["/a"]).isEqualTo(Position(file, 1, 1))
         assertThat(document.positions["/a/b"]).isEqualTo(Position(file, 2, 3))
@@ -88,14 +88,14 @@ class LoadingTest {
         val document = LocatedDocument.read(file)
 
         // then
-        assertThat(document.at("/types/A/members/0")!!.asString()).isEqualTo("a")
+        assertThat(document.existing("/types/A/members/0").asString()).isEqualTo("a")
         assertThat(document.locate("/types/A").line).isEqualTo(3)
         assertThat(document.locate("/types/A").column).isEqualTo(5)
-        assertThat(document.at("/n")!!.bigIntegerValue().toString()).isEqualTo("12345678901234567890")
-        assertThat(document.at("/f")!!.decimalValue().toString()).isEqualTo("1.5")
-        assertThat(document.at("/t")!!.booleanValue()).isTrue()
-        assertThat(document.at("/no")!!.booleanValue()).isFalse()
-        assertThat(document.at("/z")!!.isNull).isTrue()
+        assertThat(document.existing("/n").bigIntegerValue().toString()).isEqualTo("12345678901234567890")
+        assertThat(document.existing("/f").decimalValue().toString()).isEqualTo("1.5")
+        assertThat(document.existing("/t").booleanValue()).isTrue()
+        assertThat(document.existing("/no").booleanValue()).isFalse()
+        assertThat(document.existing("/z").isNull).isTrue()
         assertThat(document.at("/missing")).isNull()
         assertThat(document.at("types/A")).isNull()
         assertThat(document.at("")).isEqualTo(document.root)
@@ -112,17 +112,17 @@ class LoadingTest {
             )
 
         // then
-        assertThat(document.at("/tilde")!!.isNull).isTrue()
-        assertThat(document.at("/null")!!.isNull).isTrue()
-        assertThat(document.at("/yes")!!.stringValue()).isEqualTo("yes")
-        assertThat(document.at("/no")!!.stringValue()).isEqualTo("no")
-        assertThat(document.at("/true")!!.booleanValue()).isTrue()
-        assertThat(document.at("/zero")!!.intValue()).isEqualTo(444)
-        assertThat(document.at("/octal")!!.intValue()).isEqualTo(12)
-        assertThat(document.at("/hex")!!.intValue()).isEqualTo(31)
-        assertThat(document.at("/under")!!.stringValue()).isEqualTo("1_000")
-        assertThat(document.at("/plus")!!.intValue()).isEqualTo(12)
-        assertThat(document.at("/quoted")!!.stringValue()).isEqualTo("~")
+        assertThat(document.existing("/tilde").isNull).isTrue()
+        assertThat(document.existing("/null").isNull).isTrue()
+        assertThat(document.existing("/yes").stringValue()).isEqualTo("yes")
+        assertThat(document.existing("/no").stringValue()).isEqualTo("no")
+        assertThat(document.existing("/true").booleanValue()).isTrue()
+        assertThat(document.existing("/zero").intValue()).isEqualTo(444)
+        assertThat(document.existing("/octal").intValue()).isEqualTo(12)
+        assertThat(document.existing("/hex").intValue()).isEqualTo(31)
+        assertThat(document.existing("/under").stringValue()).isEqualTo("1_000")
+        assertThat(document.existing("/plus").intValue()).isEqualTo(12)
+        assertThat(document.existing("/quoted").stringValue()).isEqualTo("~")
     }
 
     @Test

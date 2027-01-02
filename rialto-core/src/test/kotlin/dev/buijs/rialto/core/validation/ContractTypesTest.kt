@@ -90,7 +90,7 @@ class ContractTypesTest {
         val contract = Contract(rialto = "1.0.0", info = ContractInfo("orders", "1.0.0"), types = types)
 
         // expect
-        assertThat(contract.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
+        assertThat(contract.propertiesOf("ShipmentCity")?.get("city")?.nullable).isTrue()
         assertThat(contract.propertiesOf("Status")).isEmpty()
         assertThat(contract.propertiesOf("Nope")).isNull()
     }
@@ -98,8 +98,8 @@ class ContractTypesTest {
     @Test
     fun `entities and value objects have their own properties`() {
         // expect
-        assertThat(lookup.propertiesOf("Line")!!.keys).containsExactly("id", "quantity")
-        assertThat(lookup.propertiesOf("Address")!!.keys).containsExactly("city")
+        assertThat(lookup.propertiesOf("Line")?.keys).containsExactly("id", "quantity")
+        assertThat(lookup.propertiesOf("Address")?.keys).containsExactly("city")
     }
 
     @Test
@@ -123,7 +123,7 @@ class ContractTypesTest {
             ).propertiesOf("Party")
 
         // then
-        assertThat(shared!!.keys).containsExactly("id")
+        assertThat(shared?.keys).containsExactly("id")
         assertThat(sharedWithGuest).isEmpty()
         assertThat(sharedWithKeyless).containsOnlyKeys("name")
     }
@@ -164,7 +164,7 @@ class ContractTypesTest {
         // then
         assertThat(lookup.propertiesOf("NodeView"))
             .containsExactly(entry("id", Property("uuid")), entry("parentId", Property("uuid")))
-        assertThat(lookup.resolvePath("Node", "parent.parentId")!!.property).isEqualTo(Property("uuid"))
+        assertThat(lookup.resolvePath("Node", "parent.parentId")?.property).isEqualTo(Property("uuid"))
     }
 
     @Test
@@ -210,16 +210,16 @@ class ContractTypesTest {
     @Test
     fun `a scalar stands for itself, a wrapper for the scalar it wraps, and anything else for none`() {
         // expect
-        assertThat(lookup.scalarOf(TypeExpression.parse("string")!!)).isEqualTo(TypeExpression.parse("string"))
+        assertThat(lookup.scalarOf(Property("string").typeExpression)).isEqualTo(TypeExpression.parse("string"))
         assertThat(lookup.scalarOf(TypeExpression.Named("Codes"))).isNull()
         assertThat(lookup.scalarOf(TypeExpression.Named("Address"))).isNull()
-        assertThat(lookup.scalarOf(TypeExpression.parse("list<string>")!!)).isNull()
+        assertThat(lookup.scalarOf(Property("list<string>").typeExpression)).isNull()
     }
 
     @Test
     fun `a shape has the properties of its source, an enum none, and an unknown name cannot be told`() {
         // expect
-        assertThat(lookup.propertiesOf("CreateOrder")!!.keys).contains("lines")
+        assertThat(lookup.propertiesOf("CreateOrder")?.keys).contains("lines")
         assertThat(lookup.propertiesOf("Status")).isEmpty()
         assertThat(lookup.propertiesOf("Lost")).isNull()
         assertThat(lookup.propertiesOf("Nope")).isNull()
@@ -232,18 +232,18 @@ class ContractTypesTest {
             .isEqualTo(ContractTypes.ResolvedPath(Property("string"), crossesCollection = false, nullable = false))
         assertThat(lookup.resolvePath("Order", "lines.quantity"))
             .isEqualTo(ContractTypes.ResolvedPath(Property("int32"), crossesCollection = true, nullable = false))
-        assertThat(lookup.resolvePath("Order", "tags.name")!!.crossesCollection).isTrue()
+        assertThat(lookup.resolvePath("Order", "tags.name")?.crossesCollection).isTrue()
     }
 
     @Test
     fun `a path through a nullable property can end in null, also through a chain of projections`() {
         // expect
-        val city = lookup.resolvePath("Shipment", "address.city")!!
-        assertThat(city.property.nullable).isFalse()
-        assertThat(city.nullable).isTrue()
-        assertThat(lookup.propertiesOf("ShipmentCity")!!.getValue("city").nullable).isTrue()
-        assertThat(lookup.propertiesOf("CityOfCity")!!.getValue("c").nullable).isTrue()
-        assertThat(lookup.resolvePath("Shipment", "id")!!.nullable).isFalse()
+        val city = lookup.resolvePath("Shipment", "address.city")
+        assertThat(city?.property?.nullable).isFalse()
+        assertThat(city?.nullable).isTrue()
+        assertThat(lookup.propertiesOf("ShipmentCity")?.get("city")?.nullable).isTrue()
+        assertThat(lookup.propertiesOf("CityOfCity")?.get("c")?.nullable).isTrue()
+        assertThat(lookup.resolvePath("Shipment", "id")?.nullable).isFalse()
     }
 
     @Test

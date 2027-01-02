@@ -13,6 +13,7 @@
 
 package dev.buijs.rialto.core.document.api
 
+import dev.buijs.rialto.core.document.existing
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -36,7 +37,7 @@ class LocatedDocumentTest {
         val document = LocatedDocument.parse(Path.of(name), """{"a": [1, "x"]}""")
 
         // then
-        assertThat(document.at("/a/1")!!.stringValue()).isEqualTo("x")
+        assertThat(document.existing("/a/1").stringValue()).isEqualTo("x")
         assertThatThrownBy { LocatedDocument.parse(Path.of(name), "{\"a\": 1 // comment\n}") }
             .isInstanceOf(JacksonException::class.java)
         assertThatThrownBy { LocatedDocument.parse(Path.of(name), "a: 1\n") }
@@ -50,8 +51,8 @@ class LocatedDocumentTest {
         val document = LocatedDocument.parse(Path.of(name), "# comment\na: [1, x]\nyes: no\n")
 
         // then
-        assertThat(document.at("/a/1")!!.stringValue()).isEqualTo("x")
-        assertThat(document.at("/yes")!!.stringValue()).isEqualTo("no")
+        assertThat(document.existing("/a/1").stringValue()).isEqualTo("x")
+        assertThat(document.existing("/yes").stringValue()).isEqualTo("no")
     }
 
     @Test
@@ -60,8 +61,8 @@ class LocatedDocumentTest {
         val document = LocatedDocument.parse(Path.of("c.yaml"), """{"a": 0444, "b": yes}""")
 
         // then
-        assertThat(document.at("/a")!!.intValue()).isEqualTo(444)
-        assertThat(document.at("/b")!!.stringValue()).isEqualTo("yes")
+        assertThat(document.existing("/a").intValue()).isEqualTo(444)
+        assertThat(document.existing("/b").stringValue()).isEqualTo("yes")
     }
 
     @Test
@@ -70,8 +71,8 @@ class LocatedDocumentTest {
         val document = LocatedDocument.parse(Path.of("c.json"), """{"big": 12345678901234567890, "f": 1e3}""")
 
         // then
-        assertThat(document.at("/big")!!.bigIntegerValue().toString()).isEqualTo("12345678901234567890")
-        assertThat(document.at("/f")!!.doubleValue()).isEqualTo(1000.0)
+        assertThat(document.existing("/big").bigIntegerValue().toString()).isEqualTo("12345678901234567890")
+        assertThat(document.existing("/f").doubleValue()).isEqualTo(1000.0)
     }
 
     @ParameterizedTest(name = "{0}: {1}")

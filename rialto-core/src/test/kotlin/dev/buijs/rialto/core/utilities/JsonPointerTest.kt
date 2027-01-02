@@ -79,7 +79,10 @@ class JsonPointerTest {
 
     @Test
     fun `a pointer taken apart and joined again is the same`() {
-        // expect
-        assertThat(JsonPointer.of(JsonPointer.segments("/a~1b/~0c")!!)).isEqualTo("/a~1b/~0c")
+        // when
+        val joined = JsonPointer.segments("/a~1b/~0c")?.let(JsonPointer::of)
+
+        // then
+        assertThat(joined).isEqualTo("/a~1b/~0c")
     }
 }
